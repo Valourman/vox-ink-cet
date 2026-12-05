@@ -2,17 +2,23 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import type {
   PronounceAccent,
   PronounceCacheStats,
-  PronounceEngineMode
+  PronounceEngineMode,
+  PronounceSentenceProvider
 } from '@shared/types/domain'
 import { useShallow } from 'zustand/react/shallow'
 import { cn } from '../../lib/cn'
 import { call } from '../../lib/ipc'
 import {
+  AI_TTS_VOICE_OPTIONS,
+  EDGE_NEURAL_VOICE_OPTIONS,
+  SAMPLE_SENTENCE_FOR_PREVIEW,
+  SENTENCE_PROVIDER_OPTIONS,
   clearMemoryPronounceCache,
   getPronounceState,
   listEnglishVoices,
   speakSentence,
   speakWord,
+  subscribePronounceFallback,
   subscribePronounceState,
   subscribeVoices
 } from '../../lib/pronounce'
@@ -29,11 +35,28 @@ import {
   Select,
   SlidersIcon,
   Slider,
+  Spinner,
   TrashIcon,
   VolumeIcon,
   toast,
   type SelectOption
 } from '../ui'
+
+const FALLBACK_TOAST_COOLDOWN_MS = 60_000
+let fallbackToastBound = false
+let lastFallbackToastAt = 0
+
+function ensureFallbackToastListener(): void {
+  if (fallbackToastBound) return
+  fallbackToastBound = true
+  subscribePronounceFallback((event) => {
+    if (event.kind !== 'sentence') return
+    const now = Date.now()
+    if (now - lastFallbackToastAt < FALLBACK_TOAST_COOLDOWN_MS) return
+    lastFallbackToastAt = now
+    toast.info('在线例句语音暂不可用，已自动切换系统离线语音朗读')
+  })
+}
 
 export function formatPronounceCacheBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
@@ -62,6 +85,27 @@ export function buildVoiceSelectOptions(voices: readonly SpeechSynthesisVoice[])
       value: voice.voiceURI
     }))
   ]
+}
+
+export function buildSentenceProviderSelectOptions(): SelectOption[] {
+  return SENTENCE_PROVIDER_OPTIONS.map((item) => ({
+    label: item.label,
+    value: item.value
+  }))
+}
+
+export function buildEdgeNeuralVoiceSelectOptions(accent: PronounceAccent): SelectOption[] {
+  return EDGE_NEURAL_VOICE_OPTIONS.filter((v) => v.accent === accent).map((v) => ({
+    label: v.label,
+    value: v.value
+  }))
+}
+
+export function buildAiTtsVoiceSelectOptions(): SelectOption[] {
+  return AI_TTS_VOICE_OPTIONS.map((v) => ({
+    label: v.label,
+    value: v.value
+  }))
 }
 
 export function usePronounceCacheManager(autoLoad = true): {
@@ -260,7 +304,7 @@ interface SentencePronounceButtonProps {
 }
 
 /**
- * 例句朗读按钮，播放当前例句时呈现脉冲高亮态。
+ * 例句朗读按钮：支持加载微态、播放脉冲高亮态与在线降级离线语音轻提示。
  */
 export function SentencePronounceButton({
   sentence,
@@ -269,17 +313,37 @@ export function SentencePronounceButton({
   label = '朗读例句',
   className
 }: SentencePronounceButtonProps): React.JSX.Element {
-  const globalAccent = useSettingsStore((s) => s.vocabPronounceAccent)
+  useEffect(() => {
+    ensureFallbackToastListener()
+  }, [])
+
+  const { globalAccent, engine } = useSettingsStore(
+    useShallow((s) => ({
+      globalAccent: s.vocabPronounceAccent,
+      engine: s.vocabPronounceEngine
+    }))
+  )
   const playback = useSyncExternalStore(subscribePronounceState, getPronounceState)
 
   const targetAccent = accent ?? globalAccent
   const normalizedSentence = sentence.replace(/\s+/g, ' ').trim()
-  const isPlaying =
+  const isCurrent =
     playback.playing &&
     playback.kind === 'sentence' &&
     Boolean(normalizedSentence) &&
     playback.text === normalizedSentence &&
     playback.accent === targetAccent
+
+  const isLoading = isCurrent && playback.loading
+  const isOfflineFallback = isCurrent && !playback.loading && engine === 'hybrid' && playback.source === 'offline'
+
+  const buttonTitle = isLoading
+    ? '正在获取例句自然语音…'
+    : isOfflineFallback
+      ? '在线语音暂不可用，当前以系统离线语音朗读'
+      : label
+
+  const displayLabel = isLoading ? '加载中…' : isOfflineFallback ? '离线朗读' : label
 
   const handlePlay = (): void => {
     speakSentence(sentence, accent ? { accent } : {})
@@ -288,13 +352,17 @@ export function SentencePronounceButton({
   if (compact) {
     return (
       <IconButton
-        label={label}
+        label={buttonTitle}
         size="sm"
-        active={isPlaying}
+        active={isCurrent}
         onClick={handlePlay}
-        className={cn(isPlaying && 'ring-1 ring-accent/35', className)}
+        className={cn(isCurrent && 'ring-1 ring-accent/35', className)}
       >
-        <VolumeIcon size="xs" className={cn(isPlaying && 'animate-pulse')} />
+        {isLoading ? (
+          <Spinner size="sm" label="正在获取例句语音" />
+        ) : (
+          <VolumeIcon size="xs" className={cn(isCurrent && 'animate-pulse')} />
+        )}
       </IconButton>
     )
   }
@@ -302,20 +370,25 @@ export function SentencePronounceButton({
   return (
     <button
       type="button"
-      aria-label={label}
-      aria-pressed={isPlaying}
-      title={label}
+      aria-label={buttonTitle}
+      aria-pressed={isCurrent}
+      aria-busy={isLoading}
+      title={buttonTitle}
       onClick={handlePlay}
       className={cn(
         'inline-flex h-7 shrink-0 items-center gap-1 rounded-pill border px-2 text-caption font-medium transition-colors duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/40',
-        isPlaying
+        isCurrent
           ? 'border-accent/65 bg-accent-soft text-accent shadow-sm ring-1 ring-accent/30'
           : 'border-line bg-surface-sunken/80 text-ink-2 hover:border-accent/50 hover:bg-accent-soft hover:text-accent',
         className
       )}
     >
-      <VolumeIcon size="xs" className={cn(isPlaying && 'animate-pulse')} />
-      <span>{label}</span>
+      {isLoading ? (
+        <Spinner size="sm" className="h-3 w-3" label="正在获取例句语音" />
+      ) : (
+        <VolumeIcon size="xs" className={cn(isCurrent && 'animate-pulse')} />
+      )}
+      <span>{displayLabel}</span>
     </button>
   )
 }
@@ -331,6 +404,14 @@ function PronounceSettingsBody(): React.JSX.Element {
     setAccent,
     engine,
     setEngine,
+    sentenceProvider,
+    setSentenceProvider,
+    neuralVoiceUS,
+    setNeuralVoiceUS,
+    neuralVoiceUK,
+    setNeuralVoiceUK,
+    aiTtsVoice,
+    setAiTtsVoice,
     rate,
     setRate,
     repeat,
@@ -345,6 +426,14 @@ function PronounceSettingsBody(): React.JSX.Element {
       setAccent: s.setVocabPronounceAccent,
       engine: s.vocabPronounceEngine,
       setEngine: s.setVocabPronounceEngine,
+      sentenceProvider: s.vocabSentenceProvider,
+      setSentenceProvider: s.setVocabSentenceProvider,
+      neuralVoiceUS: s.vocabNeuralVoiceUS,
+      setNeuralVoiceUS: s.setVocabNeuralVoiceUS,
+      neuralVoiceUK: s.vocabNeuralVoiceUK,
+      setNeuralVoiceUK: s.setVocabNeuralVoiceUK,
+      aiTtsVoice: s.vocabAiTtsVoice,
+      setAiTtsVoice: s.setVocabAiTtsVoice,
       rate: s.vocabPronounceRate,
       setRate: s.setVocabPronounceRate,
       repeat: s.vocabPronounceRepeat,
@@ -358,8 +447,14 @@ function PronounceSettingsBody(): React.JSX.Element {
 
   const voices = useEnglishVoices(accent)
   const voiceOptions = buildVoiceSelectOptions(voices)
-  const currentVoice = accent === 'uk' ? voiceUK : voiceUS
-  const setCurrentVoice = accent === 'uk' ? setVoiceUK : setVoiceUS
+  const sentenceProviderOptions = buildSentenceProviderSelectOptions()
+  const edgeVoiceOptions = buildEdgeNeuralVoiceSelectOptions(accent)
+  const aiVoiceOptions = buildAiTtsVoiceSelectOptions()
+
+  const currentOfflineVoice = accent === 'uk' ? voiceUK : voiceUS
+  const setCurrentOfflineVoice = accent === 'uk' ? setVoiceUK : setVoiceUS
+  const currentNeuralVoice = accent === 'uk' ? neuralVoiceUK : neuralVoiceUS
+  const setCurrentNeuralVoice = accent === 'uk' ? setNeuralVoiceUK : setNeuralVoiceUS
 
   const { stats, clearing, refresh, clear } = usePronounceCacheManager(false)
 
@@ -379,14 +474,24 @@ function PronounceSettingsBody(): React.JSX.Element {
     <div ref={containerRef} className="space-y-3.5">
       <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
         <span className="text-fine font-semibold text-ink">发音与朗读设置</span>
-        <Button
-          size="xs"
-          variant="subtle"
-          leftIcon={<VolumeIcon size="xs" />}
-          onClick={() => speakWord('schedule')}
-        >
-          试听
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button
+            size="xs"
+            variant="subtle"
+            leftIcon={<VolumeIcon size="xs" />}
+            onClick={() => speakWord('schedule')}
+          >
+            试听词
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            leftIcon={<VolumeIcon size="xs" />}
+            onClick={() => speakSentence(SAMPLE_SENTENCE_FOR_PREVIEW)}
+          >
+            试听例句
+          </Button>
+        </div>
       </div>
 
       <div className="space-y-1.5">
@@ -413,11 +518,43 @@ function PronounceSettingsBody(): React.JSX.Element {
           value={engine}
           onChange={setEngine}
           options={[
-            { label: '真人缓存', value: 'hybrid' },
+            { label: '自然在线缓存', value: 'hybrid' },
             { label: '纯离线', value: 'offline' }
           ]}
         />
       </div>
+
+      {engine === 'hybrid' && (
+        <div className="space-y-2">
+          <Select
+            label="例句在线语音引擎"
+            size="sm"
+            options={sentenceProviderOptions}
+            value={sentenceProvider}
+            onChange={(e) => setSentenceProvider(e.target.value as PronounceSentenceProvider)}
+          />
+
+          {sentenceProvider === 'edge' && (
+            <Select
+              label={`${accent === 'uk' ? '英式' : '美式'}微软神经音色`}
+              size="sm"
+              options={edgeVoiceOptions}
+              value={currentNeuralVoice}
+              onChange={(e) => setCurrentNeuralVoice(e.target.value)}
+            />
+          )}
+
+          {sentenceProvider === 'ai' && (
+            <Select
+              label="AI 语音音色"
+              size="sm"
+              options={aiVoiceOptions}
+              value={aiTtsVoice}
+              onChange={(e) => setAiTtsVoice(e.target.value)}
+            />
+          )}
+        </div>
+      )}
 
       <Slider
         label="朗读语速"
@@ -448,12 +585,12 @@ function PronounceSettingsBody(): React.JSX.Element {
       <div className="space-y-1.5">
         <div className="flex items-end gap-2">
           <Select
-            label={`${accent === 'uk' ? '英式' : '美式'}离线音色`}
+            label={`${accent === 'uk' ? '英式' : '美式'}离线兜底音色`}
             size="sm"
             containerClassName="min-w-0 flex-1"
             options={voiceOptions}
-            value={currentVoice}
-            onChange={(e) => setCurrentVoice(e.target.value)}
+            value={currentOfflineVoice}
+            onChange={(e) => setCurrentOfflineVoice(e.target.value)}
           />
           <Button
             size="sm"
@@ -515,7 +652,7 @@ export function PronounceSettingsPopover({
           className={cn(open && 'border-accent/55 bg-accent-soft text-accent', className)}
         >
           <span className="whitespace-nowrap">
-            {accent === 'uk' ? 'UK' : 'US'} · {engine === 'hybrid' ? '真人' : '离线'} ·{' '}
+            {accent === 'uk' ? 'UK' : 'US'} · {engine === 'hybrid' ? '自然' : '离线'} ·{' '}
             {rate.toFixed(2)}x{repeat > 1 ? ` ×${repeat}` : ''}
           </span>
         </Button>

@@ -4,32 +4,49 @@ import { pronounceService } from '../services/media/pronounce.service'
 import { typedValidatedHandle, typedValidatedHandleAsync } from './helpers'
 
 const accentSchema = z.enum(['us', 'uk'])
+const kindSchema = z.enum(['word', 'sentence'])
+const providerSchema = z.enum(['auto', 'google', 'edge', 'baidu', 'ai'])
 
 const resolveSchema = z.object({
   text: z.string().max(500),
-  accent: accentSchema
+  accent: accentSchema,
+  kind: kindSchema.optional(),
+  provider: providerSchema.optional(),
+  voice: z.string().max(120).optional()
 })
 
 const prefetchSchema = z.object({
   texts: z.array(z.string().max(500)).max(50),
-  accent: accentSchema
+  accent: accentSchema,
+  kind: kindSchema.optional(),
+  provider: providerSchema.optional(),
+  voice: z.string().max(120).optional()
 })
 
 export function registerPronounceIpc(): void {
   typedValidatedHandleAsync(
     IPC.VOCAB_PRONOUNCE_RESOLVE,
     resolveSchema,
-    '解析单词发音参数不合法',
-    (input) => pronounceService.resolvePronunciation(input.text, input.accent),
+    '解析发音参数不合法',
+    (input) =>
+      pronounceService.resolvePronunciation(input.text, input.accent, {
+        kind: input.kind,
+        provider: input.provider,
+        voice: input.voice
+      }),
     'UNKNOWN'
   )
 
   typedValidatedHandle(
     IPC.VOCAB_PRONOUNCE_PREFETCH,
     prefetchSchema,
-    '预取单词发音参数不合法',
+    '预取发音参数不合法',
     (input) => {
-      void pronounceService.prefetchPronunciations(input.texts, input.accent)
+      void pronounceService.prefetchPronunciations(input.texts, input.accent, {
+        kind: input.kind,
+        provider: input.provider,
+        voice: input.voice
+      })
     },
     'UNKNOWN'
   )

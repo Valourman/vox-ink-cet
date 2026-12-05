@@ -37,6 +37,7 @@ interface WordLookupPopoverProps {
   onClose: () => void
   sourceQuestionId?: number | null
   sourceContext?: string | null
+  sourceContextZh?: string | null
 }
 
 function supportsPositionArea(): boolean {
@@ -51,7 +52,8 @@ export default function WordLookupPopover({
   y = 0,
   onClose,
   sourceQuestionId,
-  sourceContext
+  sourceContext,
+  sourceContextZh
 }: WordLookupPopoverProps): React.JSX.Element {
   const rawId = useId()
   const anchorName = `--word-lookup-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`
@@ -243,13 +245,18 @@ export default function WordLookupPopover({
     const reqSeq = ++addSeqRef.current
     setAdding(true)
     try {
+      const effectiveContext = sourceContext?.trim() || result?.exampleEn?.trim() || null
+      const effectiveContextZh = sourceContext?.trim()
+        ? (sourceContextZh?.trim() || null)
+        : (result?.exampleZh?.trim() || null)
       await call(() =>
         window.api.vocab.add({
           word: targetWord,
           definition: customDef || result?.definition || '暂无释义',
           phonetic: result?.phonetic,
           sourceQuestionId,
-          sourceContext
+          sourceContext: effectiveContext,
+          sourceContextZh: effectiveContextZh
         })
       )
       if (!mountedRef.current || currentWordRef.current !== reqWord || addSeqRef.current !== reqSeq) {

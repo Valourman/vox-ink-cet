@@ -10,6 +10,7 @@ import {
   serializeWordbookEntries
 } from '../services/vocab/custom-wordbook-parser.service'
 import { lookupWordAiEnriched, lookupWordEnriched } from '../services/vocab/vocab-lookup.service'
+import { translateExampleWithAi } from '../services/vocab/vocab-ai-lookup.service'
 import { isAborted, toAiFailure } from '../services/agent/agent-runtime'
 import { scanPaperOptions } from '../services/vocab/option-scan.service'
 import { IpcFailure, guard, guardAsync, ipcFail } from '../utils/errors'
@@ -23,7 +24,8 @@ const addInputSchema = z.object({
   definition: z.string().max(2000),
   phonetic: z.string().max(100).nullable().optional(),
   sourceQuestionId: z.number().int().positive().nullable().optional(),
-  sourceContext: z.string().max(500).nullable().optional()
+  sourceContext: z.string().max(500).nullable().optional(),
+  sourceContextZh: z.string().max(800).nullable().optional()
 })
 
 const addBatchInputSchema = z.object({
@@ -48,6 +50,21 @@ const lookupInputSchema = z.object({
 const lookupAiInputSchema = z.object({
   word: z.string().trim().min(1).max(120),
   context: z.string().max(800).nullable().optional(),
+  requestId: z.string().trim().min(1).max(128).optional(),
+  forceRefresh: z.boolean().optional()
+})
+
+const translateExampleInputSchema = z.object({
+  word: z.string().trim().min(1).max(120),
+  exampleEn: z.string().trim().min(1).max(1000),
+  vocabId: z.number().int().positive().optional(),
+  bookId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[a-zA-Z0-9_-]+$/)
+    .optional(),
   requestId: z.string().trim().min(1).max(128).optional(),
   forceRefresh: z.boolean().optional()
 })
@@ -216,6 +233,21 @@ export function registerVocabIpc(): void {
         }
         const failure = toAiFailure(error)
         throw failure ?? new IpcFailure('ABORTED', '已取消 AI 查词')
+      }
+    }, 'UNKNOWN')
+  )
+
+  ipcMain.handle(IPC.VOCAB_TRANSLATE_EXAMPLE, (_e, raw: unknown) =>
+    guardAsync(async () => {
+      const parsed = parseOrFail(translateExampleInputSchema, raw, '例句翻译参数不合法')
+      try {
+        return await translateExampleWithAi(parsed)
+      } catch (error) {
+        if (isAborted(error)) {
+          throw new IpcFailure('ABORTED', '已取消例句翻译')
+        }
+        const failure = toAiFailure(error)
+        throw failure ?? new IpcFailure('ABORTED', '已取消例句翻译')
       }
     }, 'UNKNOWN')
   )

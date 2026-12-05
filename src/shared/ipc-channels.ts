@@ -40,6 +40,7 @@ export const IPC = {
   VOCAB_LIST: 'vocab:list',
   VOCAB_LOOKUP: 'vocab:lookup',
   VOCAB_LOOKUP_AI: 'vocab:lookup-ai',
+  VOCAB_TRANSLATE_EXAMPLE: 'vocab:translate-example',
   VOCAB_SCAN_OPTIONS: 'vocab:scan-options',
   VOCAB_REVIEW: 'vocab:review',
   VOCAB_DELETE: 'vocab:delete',

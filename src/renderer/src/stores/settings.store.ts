@@ -5,6 +5,7 @@ import type {
   AttemptMode,
   PronounceAccent,
   PronounceEngineMode,
+  PronounceSentenceProvider,
   VocabStudyMethod
 } from '@shared/types/domain'
 import {
@@ -64,6 +65,10 @@ export const DEFAULT_VOCAB_PRONOUNCE_RATE = 0.95
 export const MIN_VOCAB_PRONOUNCE_RATE = 0.7
 export const MAX_VOCAB_PRONOUNCE_RATE = 1.3
 export const DEFAULT_VOCAB_PRONOUNCE_REPEAT: 1 | 2 | 3 = 1
+export const DEFAULT_VOCAB_SENTENCE_PROVIDER: PronounceSentenceProvider = 'auto'
+export const DEFAULT_VOCAB_NEURAL_VOICE_US = 'en-US-AriaNeural'
+export const DEFAULT_VOCAB_NEURAL_VOICE_UK = 'en-GB-SoniaNeural'
+export const DEFAULT_VOCAB_AI_TTS_VOICE = 'alloy'
 
 export type CustomStudyMethodInput = Omit<
   VocabStudyMethod,
@@ -118,6 +123,14 @@ export interface SettingsState {
   vocabPronounceVoiceUS: string
   /** 英式系统语音偏好名称（为空时自动选择） */
   vocabPronounceVoiceUK: string
+  /** 例句在线 TTS 偏好源（auto 智能优选 / google / baidu / edge / ai） */
+  vocabSentenceProvider: PronounceSentenceProvider
+  /** 微软神经语音美式音色偏好 */
+  vocabNeuralVoiceUS: string
+  /** 微软神经语音英式音色偏好 */
+  vocabNeuralVoiceUK: string
+  /** AI（OpenAI 兼容）TTS 音色偏好 */
+  vocabAiTtsVoice: string
   /** 当前激活的背词学习方法 ID */
   activeStudyMethodId: string
   /** 用户保存的自定义背词学习方法列表 */
@@ -171,6 +184,10 @@ export interface SettingsState {
   setVocabPronounceRepeat: (repeat: 1 | 2 | 3) => void
   setVocabPronounceVoiceUS: (voice: string) => void
   setVocabPronounceVoiceUK: (voice: string) => void
+  setVocabSentenceProvider: (provider: PronounceSentenceProvider) => void
+  setVocabNeuralVoiceUS: (voice: string) => void
+  setVocabNeuralVoiceUK: (voice: string) => void
+  setVocabAiTtsVoice: (voice: string) => void
   selectStudyMethod: (id: string) => void
   createCustomStudyMethod: (input: CustomStudyMethodInput) => VocabStudyMethod | null
   updateCustomStudyMethod: (id: string, patch: CustomStudyMethodPatch) => VocabStudyMethod | null
@@ -233,6 +250,10 @@ function isPronounceAccent(val: unknown): val is PronounceAccent {
 
 function isPronounceEngineMode(val: unknown): val is PronounceEngineMode {
   return val === 'hybrid' || val === 'offline'
+}
+
+function isPronounceSentenceProvider(val: unknown): val is PronounceSentenceProvider {
+  return val === 'auto' || val === 'google' || val === 'edge' || val === 'baidu' || val === 'ai'
 }
 
 function clampPronounceRate(raw: unknown, fallback: number): number {
@@ -529,6 +550,23 @@ export function mergeSettingsState(
     typeof raw.vocabPronounceVoiceUK === 'string'
       ? raw.vocabPronounceVoiceUK.trim()
       : currentState.vocabPronounceVoiceUK
+  const vocabSentenceProvider: PronounceSentenceProvider = isPronounceSentenceProvider(
+    raw.vocabSentenceProvider
+  )
+    ? raw.vocabSentenceProvider
+    : currentState.vocabSentenceProvider
+  const vocabNeuralVoiceUS =
+    typeof raw.vocabNeuralVoiceUS === 'string' && raw.vocabNeuralVoiceUS.trim()
+      ? raw.vocabNeuralVoiceUS.trim()
+      : currentState.vocabNeuralVoiceUS
+  const vocabNeuralVoiceUK =
+    typeof raw.vocabNeuralVoiceUK === 'string' && raw.vocabNeuralVoiceUK.trim()
+      ? raw.vocabNeuralVoiceUK.trim()
+      : currentState.vocabNeuralVoiceUK
+  const vocabAiTtsVoice =
+    typeof raw.vocabAiTtsVoice === 'string' && raw.vocabAiTtsVoice.trim()
+      ? raw.vocabAiTtsVoice.trim()
+      : currentState.vocabAiTtsVoice
   const customStudyMethods =
     raw.customStudyMethods !== undefined
       ? sanitizeCustomStudyMethods(raw.customStudyMethods)
@@ -561,6 +599,10 @@ export function mergeSettingsState(
     vocabPronounceRepeat,
     vocabPronounceVoiceUS,
     vocabPronounceVoiceUK,
+    vocabSentenceProvider,
+    vocabNeuralVoiceUS,
+    vocabNeuralVoiceUK,
+    vocabAiTtsVoice,
     activeStudyMethodId,
     customStudyMethods,
     themeMode,
@@ -631,6 +673,10 @@ export const useSettingsStore = create<SettingsState>()(
       vocabPronounceRepeat: DEFAULT_VOCAB_PRONOUNCE_REPEAT,
       vocabPronounceVoiceUS: '',
       vocabPronounceVoiceUK: '',
+      vocabSentenceProvider: DEFAULT_VOCAB_SENTENCE_PROVIDER,
+      vocabNeuralVoiceUS: DEFAULT_VOCAB_NEURAL_VOICE_US,
+      vocabNeuralVoiceUK: DEFAULT_VOCAB_NEURAL_VOICE_UK,
+      vocabAiTtsVoice: DEFAULT_VOCAB_AI_TTS_VOICE,
       activeStudyMethodId: DEFAULT_STUDY_METHOD_ID,
       customStudyMethods: [],
       themeMode: 'system',
@@ -677,6 +723,25 @@ export const useSettingsStore = create<SettingsState>()(
         set({ vocabPronounceVoiceUS: typeof voice === 'string' ? voice.trim() : '' }),
       setVocabPronounceVoiceUK: (voice) =>
         set({ vocabPronounceVoiceUK: typeof voice === 'string' ? voice.trim() : '' }),
+      setVocabSentenceProvider: (provider) => {
+        if (!isPronounceSentenceProvider(provider)) return
+        set({ vocabSentenceProvider: provider })
+      },
+      setVocabNeuralVoiceUS: (voice) => {
+        const trimmed = typeof voice === 'string' ? voice.trim() : ''
+        if (!trimmed) return
+        set({ vocabNeuralVoiceUS: trimmed })
+      },
+      setVocabNeuralVoiceUK: (voice) => {
+        const trimmed = typeof voice === 'string' ? voice.trim() : ''
+        if (!trimmed) return
+        set({ vocabNeuralVoiceUK: trimmed })
+      },
+      setVocabAiTtsVoice: (voice) => {
+        const trimmed = typeof voice === 'string' ? voice.trim() : ''
+        if (!trimmed) return
+        set({ vocabAiTtsVoice: trimmed })
+      },
       selectStudyMethod: (id) => {
         const state = get()
         const exists =

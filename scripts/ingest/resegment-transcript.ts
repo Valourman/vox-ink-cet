@@ -249,29 +249,19 @@ function splitCombinedItem(item: SentenceSeed): SentenceSeed[] {
     ]
   }
 
-  // 尽量按句分配 textZh
+  // 仅当中文句数与拆分后的英文句数严格相等时才 1:1 保留译文；
+  // 句数不相等时将受影响句全部置为 null 待重译，绝不再把多句合译塞给首句造成串台。
   const zhParts = item.textZh ? splitZhSentences(item.textZh) : []
   const alignedZh = zhParts.length === expanded.length
 
-  return expanded.map((text, idx) => {
-    let textZh: string | null = null
-    if (alignedZh) {
-      textZh = zhParts[idx]
-    } else if (item.textZh) {
-      // 句数不完全相等时，保留完整翻译到非结构句的第一句（若全是结构句则放第一句）
-      const firstBodyIdx = expanded.findIndex((t) => !isStructureOrQuestionLine(t))
-      const targetIdx = firstBodyIdx >= 0 ? firstBodyIdx : 0
-      if (idx === targetIdx) textZh = item.textZh
-    }
-    return {
-      section: item.section,
-      speaker: isStructureOrQuestionLine(text) ? null : item.speaker,
-      textEn: text,
-      textZh,
-      startMs: item.startMs,
-      endMs: item.endMs
-    }
-  })
+  return expanded.map((text, idx) => ({
+    section: item.section,
+    speaker: isStructureOrQuestionLine(text) ? null : item.speaker,
+    textEn: text,
+    textZh: alignedZh ? zhParts[idx] : null,
+    startMs: item.startMs,
+    endMs: item.endMs
+  }))
 }
 
 function needsMergeWithNext(

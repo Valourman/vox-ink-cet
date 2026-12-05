@@ -1,6 +1,15 @@
-import type { PronounceAccent, PronounceEngineMode } from '@shared/types/domain'
+import type {
+  PronounceAccent,
+  PronounceEngineMode,
+  PronounceSentenceProvider
+} from '@shared/types/domain'
 import { useShallow } from 'zustand/react/shallow'
-import { speakWord } from '../../lib/pronounce'
+import {
+  SAMPLE_SENTENCE_FOR_PREVIEW,
+  SENTENCE_PROVIDER_OPTIONS,
+  speakSentence,
+  speakWord
+} from '../../lib/pronounce'
 import {
   MAX_VOCAB_PRONOUNCE_RATE,
   MIN_VOCAB_PRONOUNCE_RATE,
@@ -23,6 +32,9 @@ import {
   VolumeIcon
 } from '../ui'
 import {
+  buildAiTtsVoiceSelectOptions,
+  buildEdgeNeuralVoiceSelectOptions,
+  buildSentenceProviderSelectOptions,
   buildVoiceSelectOptions,
   formatPronounceCacheBytes,
   useEnglishVoices,
@@ -62,7 +74,15 @@ export function PreferencesSection({
     vocabPronounceVoiceUS,
     setVocabPronounceVoiceUS,
     vocabPronounceVoiceUK,
-    setVocabPronounceVoiceUK
+    setVocabPronounceVoiceUK,
+    vocabSentenceProvider,
+    setVocabSentenceProvider,
+    vocabNeuralVoiceUS,
+    setVocabNeuralVoiceUS,
+    vocabNeuralVoiceUK,
+    setVocabNeuralVoiceUK,
+    vocabAiTtsVoice,
+    setVocabAiTtsVoice
   } = useSettingsStore(
     useShallow((s) => ({
       hideTranscript: s.hideTranscript,
@@ -90,12 +110,26 @@ export function PreferencesSection({
       vocabPronounceVoiceUS: s.vocabPronounceVoiceUS,
       setVocabPronounceVoiceUS: s.setVocabPronounceVoiceUS,
       vocabPronounceVoiceUK: s.vocabPronounceVoiceUK,
-      setVocabPronounceVoiceUK: s.setVocabPronounceVoiceUK
+      setVocabPronounceVoiceUK: s.setVocabPronounceVoiceUK,
+      vocabSentenceProvider: s.vocabSentenceProvider,
+      setVocabSentenceProvider: s.setVocabSentenceProvider,
+      vocabNeuralVoiceUS: s.vocabNeuralVoiceUS,
+      setVocabNeuralVoiceUS: s.setVocabNeuralVoiceUS,
+      vocabNeuralVoiceUK: s.vocabNeuralVoiceUK,
+      setVocabNeuralVoiceUK: s.setVocabNeuralVoiceUK,
+      vocabAiTtsVoice: s.vocabAiTtsVoice,
+      setVocabAiTtsVoice: s.setVocabAiTtsVoice
     }))
   )
 
   const usVoiceOptions = buildVoiceSelectOptions(useEnglishVoices('us'))
   const ukVoiceOptions = buildVoiceSelectOptions(useEnglishVoices('uk'))
+  const sentenceProviderOptions = buildSentenceProviderSelectOptions()
+  const usNeuralVoiceOptions = buildEdgeNeuralVoiceSelectOptions('us')
+  const ukNeuralVoiceOptions = buildEdgeNeuralVoiceSelectOptions('uk')
+  const aiTtsVoiceOptions = buildAiTtsVoiceSelectOptions()
+  const activeSentenceProviderHint =
+    SENTENCE_PROVIDER_OPTIONS.find((item) => item.value === vocabSentenceProvider)?.hint ?? ''
   const {
     stats: cacheStats,
     loading: cacheLoading,
@@ -198,14 +232,24 @@ export function PreferencesSection({
         index="01-C"
         ruled
         aside={
-          <Button
-            size="xs"
-            variant="outline"
-            leftIcon={<VolumeIcon size="xs" />}
-            onClick={() => speakWord('pronunciation')}
-          >
-            试听当前发音
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="xs"
+              variant="subtle"
+              leftIcon={<VolumeIcon size="xs" />}
+              onClick={() => speakWord('pronunciation')}
+            >
+              试听单词
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              leftIcon={<VolumeIcon size="xs" />}
+              onClick={() => speakSentence(SAMPLE_SENTENCE_FOR_PREVIEW)}
+            >
+              试听例句
+            </Button>
+          </div>
         }
       >
         词汇发音与朗读引擎
@@ -242,15 +286,68 @@ export function PreferencesSection({
             value={vocabPronounceEngine}
             onChange={setVocabPronounceEngine}
             options={[
-              { label: '真人缓存优先', value: 'hybrid' },
+              { label: '自然在线缓存', value: 'hybrid' },
               { label: '纯离线系统语音', value: 'offline' }
             ]}
           />
           <p className="text-caption text-ink-3">
-            真人缓存由主进程代理下载并持久化落盘，断网或超时时自动无缝降级为离线语音。
+            单词走词典真人录音、例句走多源自然语音并自动落盘缓存，断网时无缝降级为离线语音。
           </p>
         </div>
       </div>
+
+      {vocabPronounceEngine === 'hybrid' && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Select
+              label="例句在线语音引擎"
+              size="sm"
+              options={sentenceProviderOptions}
+              value={vocabSentenceProvider}
+              onChange={(e) =>
+                setVocabSentenceProvider(e.target.value as PronounceSentenceProvider)
+              }
+            />
+            {activeSentenceProviderHint && (
+              <p className="text-caption text-ink-3">{activeSentenceProviderHint}</p>
+            )}
+          </div>
+
+          {vocabSentenceProvider === 'edge' && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Select
+                label="美式神经音色"
+                size="sm"
+                options={usNeuralVoiceOptions}
+                value={vocabNeuralVoiceUS}
+                onChange={(e) => setVocabNeuralVoiceUS(e.target.value)}
+              />
+              <Select
+                label="英式神经音色"
+                size="sm"
+                options={ukNeuralVoiceOptions}
+                value={vocabNeuralVoiceUK}
+                onChange={(e) => setVocabNeuralVoiceUK(e.target.value)}
+              />
+            </div>
+          )}
+
+          {vocabSentenceProvider === 'ai' && (
+            <div className="space-y-1.5">
+              <Select
+                label="AI 语音音色"
+                size="sm"
+                options={aiTtsVoiceOptions}
+                value={vocabAiTtsVoice}
+                onChange={(e) => setVocabAiTtsVoice(e.target.value)}
+              />
+              <p className="text-caption text-ink-3">
+                复用下方「AI 服务」凭证调用 <code>/audio/speech</code>，如当前接口不支持将自动回落免费自然源。
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">

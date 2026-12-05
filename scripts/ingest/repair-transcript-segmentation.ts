@@ -98,8 +98,26 @@ function splitZhSentences(textZh: string): string[] {
     .filter((s) => s !== '')
 }
 
+function isValidInheritedZh(textEn: string, textZh: string | null): boolean {
+  if (!textZh) return false
+  const zh = textZh.replace(/\s+/g, ' ').trim()
+  if (!zh || !/[\u4e00-\u9fff]/.test(zh)) return false
+  // 句首为闭合标点或末尾缺失正常标点，通常是跨句截断残留
+  if (/^[”’」』）)，、。？！；：]/.test(zh)) return false
+  if (zh.length >= 6 && !/[。！？…”’"」』）)!?.]$/.test(zh)) return false
+
+  const enWords = (textEn.match(/[A-Za-z]+/g) ?? []).length
+  const zhChars = (zh.match(/[\u4e00-\u9fff]/g) ?? []).length
+  const ratio = zhChars / Math.max(1, enWords)
+  if (enWords >= 8 && ratio < 0.75) return false
+  if (enWords >= 5 && ratio > 3.6 && zhChars >= 30) return false
+  return true
+}
+
 /**
  * 将旧碎片句子的 textZh / speaker 按英文词重合与时间区间映射回重解析后的新句子列表。
+ * 防串台原则：当英文重切导致中英句数不匹配、映射有歧义或结果比例异常时，
+ * 宁可将受影响句的 textZh 置为 null 待重译，绝不强行错拼相邻句译文。
  */
 function inheritZhAndSpeaker(
   newSentences: Array<{
@@ -123,7 +141,9 @@ function inheritZhAndSpeaker(
   endMs: number
   matched: boolean
 }> {
-  // 预处理旧行：如果旧行内部跨越句末标点且中文翻译句数刚好匹配，先细拆提高映射精度
+  // 预处理旧行：
+  // - 若旧行内部跨越句末标点且中英句数严格相等，则 1:1 细拆；
+  // - 若旧行英文跨越多句但中文句数不等，无法可靠切分，置 textZh = null 避免整段串台到单一新句。
   const oldPieces: Array<{
     section: SectionCode
     speaker: string | null
@@ -155,6 +175,17 @@ function inheritZhAndSpeaker(
         })
         cursor = end
       })
+    } else if (enParts.length > 1) {
+      // 中英句数不匹配，丢弃该跨句旧译文（保留 speaker 投票与英文词对齐）
+      oldPieces.push({
+        section: row.section,
+        speaker: row.speaker,
+        textEn: row.textEn,
+        textZh: null,
+        startMs: row.startMs,
+        endMs: row.endMs,
+        words: new Set(tokenize(row.textEn))
+      })
     } else {
       oldPieces.push({
         section: row.section,
@@ -170,6 +201,7 @@ function inheritZhAndSpeaker(
 
   const newWordSets = newSentences.map((s) => new Set(tokenize(s.textEn)))
   const zhAcc: Array<string | null> = new Array(newSentences.length).fill(null)
+  const zhTainted: boolean[] = new Array(newSentences.length).fill(false)
   const spkVote: Array<Map<string, number>> = newSentences.map(() => new Map())
 
   let searchStart = 0
@@ -178,6 +210,8 @@ function inheritZhAndSpeaker(
 
     let bestIdx = -1
     let bestScore = 0
+    let bestShared = 0
+    let secondShared = 0
     // 在单调滑窗内搜索最佳匹配新句（避免远端常见短句串台）
     const limit = Math.min(newSentences.length, searchStart + 12)
     for (let i = Math.max(0, searchStart - 2); i < limit; i++) {
@@ -195,23 +229,29 @@ function inheritZhAndSpeaker(
       const ratio = shared / Math.max(1, piece.words.size)
       const score = shared * 10 + ratio * 5 + (overlap > 0 ? Math.min(3, overlap / 1000) : 0)
       if (score > bestScore) {
+        secondShared = bestShared
         bestScore = score
+        bestShared = shared
         bestIdx = i
+      } else if (shared > secondShared) {
+        secondShared = shared
       }
     }
 
-    if (bestIdx >= 0) {
-      // 只有真有实质词匹配（>=2 词，或片断本身只有 1 词且命中）才继承，避免新增首句被借词污染
-      if (bestScore >= 10) {
-        if (piece.textZh) {
-          zhAcc[bestIdx] = joinZh(zhAcc[bestIdx], piece.textZh)
-        }
-        if (piece.speaker && isDialogueSection(level, newSentences[bestIdx].section)) {
-          const curMap = spkVote[bestIdx]
-          curMap.set(piece.speaker, (curMap.get(piece.speaker) ?? 0) + piece.textEn.length)
-        }
-        if (bestIdx > searchStart) searchStart = bestIdx
+    if (bestIdx >= 0 && bestScore >= 10) {
+      const pieceCoverage = bestShared / Math.max(1, piece.words.size)
+      const ambiguousSpan = secondShared >= 3 && pieceCoverage < 0.65
+      if (!piece.textZh || ambiguousSpan) {
+        // 旧片断译文缺失或跨越多个新句：标记受影响新句为不可靠，宁可留空待重译
+        zhTainted[bestIdx] = true
+      } else if (!zhTainted[bestIdx]) {
+        zhAcc[bestIdx] = joinZh(zhAcc[bestIdx], piece.textZh)
       }
+      if (piece.speaker && isDialogueSection(level, newSentences[bestIdx].section)) {
+        const curMap = spkVote[bestIdx]
+        curMap.set(piece.speaker, (curMap.get(piece.speaker) ?? 0) + piece.textEn.length)
+      }
+      if (bestIdx > searchStart) searchStart = bestIdx
     }
   }
 
@@ -228,10 +268,11 @@ function inheritZhAndSpeaker(
       }
       speaker = topSpk
     }
+    const candidateZh = zhTainted[idx] ? null : zhAcc[idx]
     return {
       ...s,
       speaker,
-      textZh: zhAcc[idx]
+      textZh: isValidInheritedZh(s.textEn, candidateZh) ? candidateZh : null
     }
   })
 }

@@ -272,6 +272,7 @@ export interface VocabAddInput {
   phonetic?: string | null
   sourceQuestionId?: number | null
   sourceContext?: string | null
+  sourceContextZh?: string | null
 }
 
 export interface VocabBatchAddResult {
@@ -286,6 +287,7 @@ export interface VocabItem {
   definition: string
   sourceQuestionId: number | null
   sourceContext?: string | null
+  sourceContextZh?: string | null
   srsEase: number
   srsIntervalDays: number
   srsReps: number
@@ -327,6 +329,21 @@ export interface VocabLookupAiInput {
   context?: string | null
   requestId?: string
   forceRefresh?: boolean
+}
+
+export interface VocabTranslateExampleInput {
+  word: string
+  exampleEn: string
+  vocabId?: number
+  bookId?: WordbookId
+  requestId?: string
+  forceRefresh?: boolean
+}
+
+export interface VocabTranslateExampleResult {
+  exampleZh: string
+  cached: boolean
+  source: 'local' | 'ai'
 }
 
 export interface OptionScanWord {
@@ -608,20 +625,44 @@ export type PronounceAccent = 'us' | 'uk'
 
 export type PronounceEngineMode = 'hybrid' | 'offline'
 
+export type PronounceKind = 'word' | 'sentence'
+
+/** 例句在线 TTS 偏好源：auto 自动优选 / google / edge / baidu / ai */
+export type PronounceSentenceProvider = 'auto' | 'google' | 'edge' | 'baidu' | 'ai'
+
+export type PronounceResolveSource =
+  | 'cache'
+  | 'online'
+  | 'online-dict'
+  | 'online-neural'
+  | 'online-tts'
+  | 'unavailable'
+
 export interface PronounceResolveInput {
   text: string
   accent: PronounceAccent
+  /** 朗读内容类型：单词走词典真人优先，例句走多源自然 TTS（默认 'word'） */
+  kind?: PronounceKind
+  /** 例句在线 TTS 偏好源（默认 'auto'） */
+  provider?: PronounceSentenceProvider
+  /** 可选指定在线音色（如 Edge Neural 音色或 OpenAI TTS voice） */
+  voice?: string
 }
 
 export interface PronounceResolveResult {
   audioUrl: string | null
   cached: boolean
-  source: 'cache' | 'online' | 'unavailable'
+  source: PronounceResolveSource
+  /** 实际命中的上游标识（如 'youdao' | 'google' | 'edge' | 'baidu' | 'ai'） */
+  provider?: string
 }
 
 export interface PronouncePrefetchInput {
   texts: string[]
   accent: PronounceAccent
+  kind?: PronounceKind
+  provider?: PronounceSentenceProvider
+  voice?: string
 }
 
 export interface PronounceCacheStats {

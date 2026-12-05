@@ -1,12 +1,19 @@
 /**
- * 词汇与例句发音播放引擎（双引擎：有道在线缓存 + 本地 Web Speech API 离线兜底）
+ * 词汇与例句发音播放引擎（分流双引擎：词典真人/多源自然 TTS 磁盘缓存 + Web Speech API 离线兜底）
  *
- * 1. `hybrid` 模式优先查内存 LRU（上限 500）或经主进程代理缓存后返回 `cet6-audio://` URL，
- *    使用单例 `HTMLAudioElement` 播放（支持 0.7x–1.3x 变速不变调）；
- * 2. 若离线、超时或 `<audio>` 报错，无缝降级为 Web Speech API（同时支持 en-US / en-GB 打分与指定音色）；
+ * 1. `hybrid` 模式区分 `kind: 'word' | 'sentence'`：
+ *    - 单词/短语优先有道真人录音，失败走多源自然 TTS 兜底；
+ *    - 例句直接走多源自然 TTS 瀑布流（Google / 百度 / Edge Neural / 可选 AI TTS，含熔断冷却与系统代理适配）；
+ *    - 解析结果经内存 LRU（上限 500）与主进程 v2 命名空间磁盘缓存复用，使用单例 `HTMLAudioElement` 播放（支持 0.7x–1.3x 变速不变调）；
+ * 2. 若离线、超时或 `<audio>` 报错，无缝降级为 Web Speech API，并在 playback 状态中标明 `source: 'offline'`；
  * 3. 支持 1/2/3 遍连播（遍间 420ms）、请求序号（requestSeq）防串音中断、以及超时守卫确保白噪音闪避必归位。
  */
-import type { PronounceAccent, PronounceEngineMode } from '@shared/types/domain'
+import type {
+  PronounceAccent,
+  PronounceEngineMode,
+  PronounceKind,
+  PronounceSentenceProvider
+} from '@shared/types/domain'
 import {
   MAX_VOCAB_PRONOUNCE_RATE,
   MIN_VOCAB_PRONOUNCE_RATE,
@@ -19,6 +26,10 @@ export interface SpeakOptions {
   accent?: PronounceAccent
   /** 指定音源模式（不传则跟随全局 settings.vocabPronounceEngine） */
   engine?: PronounceEngineMode
+  /** 指定例句在线 TTS 偏好源（不传则跟随全局 settings.vocabSentenceProvider） */
+  provider?: PronounceSentenceProvider
+  /** 指定在线神经音色（不传则跟随全局对应音色设置） */
+  onlineVoice?: string
   /** 语速 0.7 ~ 1.3（不传则跟随全局 settings.vocabPronounceRate） */
   rate?: number
   /** 连播次数 1 / 2 / 3（单词不传跟随全局设置，例句默认 1） */
@@ -33,30 +44,114 @@ export type SpeakUSOptions = SpeakOptions
 
 export interface PronouncePlaybackState {
   playing: boolean
+  loading: boolean
   text: string | null
   accent: PronounceAccent | null
-  kind: 'word' | 'sentence' | null
+  kind: PronounceKind | null
+  /** 实际播放来源：cache 本地磁盘缓存 / online 在线合成 / offline 系统离线语音 */
+  source: 'cache' | 'online' | 'offline' | null
+  /** 实际命中的上游标识（如 'youdao-dict' | 'google-tts' | 'baidu-tts' | 'edge-neural' | 'openai-tts' | 'webspeech'） */
+  provider: string | null
 }
+
+export interface PronounceFallbackEvent {
+  text: string
+  accent: PronounceAccent
+  kind: PronounceKind
+}
+
+export const SENTENCE_PROVIDER_OPTIONS: ReadonlyArray<{
+  value: PronounceSentenceProvider
+  label: string
+  shortLabel: string
+  hint: string
+}> = [
+  {
+    value: 'auto',
+    label: '智能优选（推荐）',
+    shortLabel: '智能',
+    hint: '按网络环境自动选择最稳自然语音并缓存，遇超时自动熔断切换'
+  },
+  {
+    value: 'google',
+    label: 'Google 自然语音',
+    shortLabel: 'Google',
+    hint: '清晰自然的美/英长句朗读，超长句自动无感分片拼接'
+  },
+  {
+    value: 'baidu',
+    label: '百度自然语音（国内直连）',
+    shortLabel: '百度',
+    hint: '无需代理国内直连稳定可用，支持美式与英式整句朗读'
+  },
+  {
+    value: 'edge',
+    label: '微软神经语音（Neural）',
+    shortLabel: '微软',
+    hint: '主播级神经网络音色（可选男女声），若当前网络不可达将自动切换备源'
+  },
+  {
+    value: 'ai',
+    label: 'AI 语音（复用 AI 配置）',
+    shortLabel: 'AI',
+    hint: '调用「AI 配置」中兼容 OpenAI 的 /audio/speech 接口，失败自动降级'
+  }
+]
+
+export const EDGE_NEURAL_VOICE_OPTIONS: ReadonlyArray<{
+  value: string
+  label: string
+  accent: PronounceAccent
+}> = [
+  { value: 'en-US-AriaNeural', label: 'Aria（美式女声·自然）', accent: 'us' },
+  { value: 'en-US-AndrewNeural', label: 'Andrew（美式男声·播音）', accent: 'us' },
+  { value: 'en-US-JennyNeural', label: 'Jenny（美式女声·亲和）', accent: 'us' },
+  { value: 'en-US-GuyNeural', label: 'Guy（美式男声·新闻）', accent: 'us' },
+  { value: 'en-GB-SoniaNeural', label: 'Sonia（英式女声·自然）', accent: 'uk' },
+  { value: 'en-GB-RyanNeural', label: 'Ryan（英式男声·清晰）', accent: 'uk' },
+  { value: 'en-GB-LibbyNeural', label: 'Libby（英式女声·柔和）', accent: 'uk' }
+]
+
+export const AI_TTS_VOICE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'alloy', label: 'Alloy（均衡自然）' },
+  { value: 'nova', label: 'Nova（清亮女声）' },
+  { value: 'shimmer', label: 'Shimmer（柔和女声）' },
+  { value: 'echo', label: 'Echo（沉稳男声）' },
+  { value: 'fable', label: 'Fable（叙事英伦感）' },
+  { value: 'onyx', label: 'Onyx（低沉播音）' }
+]
+
+export const SAMPLE_SENTENCE_FOR_PREVIEW =
+  'Consistent daily practice makes your listening skills remarkably sharper.'
 
 const VOICES_WAIT_TIMEOUT_MS = 220
 const CANCEL_SETTLE_DELAY_MS = 32
 const AUTO_DEDUPE_WINDOW_MS = 450
 const REPEAT_GAP_MS = 420
 const AUDIO_URL_CACHE_MAX = 500
-const ONLINE_TEXT_MAX_LEN = 200
+const ONLINE_TEXT_MAX_LEN = 500
 const PLAYBACK_GUARD_MIN_MS = 10000
-const PLAYBACK_GUARD_MAX_MS = 30000
+const PLAYBACK_GUARD_MAX_MS = 35000
 
 const IDLE_STATE: PronouncePlaybackState = {
   playing: false,
+  loading: false,
   text: null,
   accent: null,
-  kind: null
+  kind: null,
+  source: null,
+  provider: null
 }
 
-const audioUrlCache = new Map<string, string>()
+interface CachedAudioEntry {
+  audioUrl: string
+  provider: string | null
+}
+
+const audioUrlCache = new Map<string, CachedAudioEntry>()
 const voiceListeners = new Set<() => void>()
 const stateListeners = new Set<(state: PronouncePlaybackState) => void>()
+const fallbackListeners = new Set<(event: PronounceFallbackEvent) => void>()
 
 let cachedVoices: SpeechSynthesisVoice[] = []
 let voicesListenerBound = false
@@ -73,9 +168,12 @@ let lastAutoAt = 0
 function setPlaybackState(next: PronouncePlaybackState): void {
   if (
     currentState.playing === next.playing &&
+    currentState.loading === next.loading &&
     currentState.text === next.text &&
     currentState.accent === next.accent &&
-    currentState.kind === next.kind
+    currentState.kind === next.kind &&
+    currentState.source === next.source &&
+    currentState.provider === next.provider
   ) {
     return
   }
@@ -100,6 +198,26 @@ export function subscribePronounceState(cb: (state: PronouncePlaybackState) => v
   }
 }
 
+/** 订阅“混合模式在线音源失败、自动降级至系统离线语音”事件（用于轻提示） */
+export function subscribePronounceFallback(
+  cb: (event: PronounceFallbackEvent) => void
+): () => void {
+  fallbackListeners.add(cb)
+  return () => {
+    fallbackListeners.delete(cb)
+  }
+}
+
+function notifyFallback(event: PronounceFallbackEvent): void {
+  for (const listener of fallbackListeners) {
+    try {
+      listener(event)
+    } catch {
+      // ignore
+    }
+  }
+}
+
 function getSynth(): SpeechSynthesis | null {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null
   return window.speechSynthesis
@@ -119,11 +237,37 @@ function clampRate(raw: number): number {
   return Math.round(clamped * 100) / 100
 }
 
-function cacheKeyOf(text: string, accent: PronounceAccent): string {
-  return `${accent}:${text.toLowerCase()}`
+function resolveOnlineVoiceForSettings(
+  provider: PronounceSentenceProvider,
+  accent: PronounceAccent,
+  explicitVoice?: string
+): string | undefined {
+  if (explicitVoice?.trim()) return explicitVoice.trim()
+  const settings = useSettingsStore.getState()
+  if (provider === 'edge') {
+    return accent === 'uk' ? settings.vocabNeuralVoiceUK : settings.vocabNeuralVoiceUS
+  }
+  if (provider === 'ai') {
+    return settings.vocabAiTtsVoice
+  }
+  return undefined
 }
 
-function getCachedAudioUrl(key: string): string | null {
+function cacheKeyOf(
+  text: string,
+  accent: PronounceAccent,
+  kind: PronounceKind,
+  provider: PronounceSentenceProvider,
+  voice?: string
+): string {
+  if (kind === 'word') {
+    return `word:${accent}:${text.toLowerCase()}`
+  }
+  const voiceKey = provider === 'edge' || provider === 'ai' ? (voice ?? '').toLowerCase() : ''
+  return `sentence:${accent}:${provider}:${voiceKey}:${text.toLowerCase()}`
+}
+
+function getCachedAudio(key: string): CachedAudioEntry | null {
   const hit = audioUrlCache.get(key)
   if (!hit) return null
   // LRU 刷新
@@ -132,7 +276,7 @@ function getCachedAudioUrl(key: string): string | null {
   return hit
 }
 
-function setCachedAudioUrl(key: string, url: string): void {
+function setCachedAudio(key: string, entry: CachedAudioEntry): void {
   if (audioUrlCache.has(key)) {
     audioUrlCache.delete(key)
   } else if (audioUrlCache.size >= AUDIO_URL_CACHE_MAX) {
@@ -141,7 +285,7 @@ function setCachedAudioUrl(key: string, url: string): void {
       audioUrlCache.delete(oldestKey)
     }
   }
-  audioUrlCache.set(key, url)
+  audioUrlCache.set(key, entry)
 }
 
 export function clearMemoryPronounceCache(): void {
@@ -591,23 +735,39 @@ async function playWebSpeechOnce(
   })
 }
 
-async function resolveOnlineAudioUrl(
+interface ResolvedOnlineAudio {
+  audioUrl: string
+  source: 'cache' | 'online'
+  provider: string | null
+}
+
+async function resolveOnlineAudio(
   text: string,
-  accent: PronounceAccent
-): Promise<string | null> {
+  accent: PronounceAccent,
+  kind: PronounceKind,
+  provider: PronounceSentenceProvider,
+  voice?: string
+): Promise<ResolvedOnlineAudio | null> {
   if (text.length > ONLINE_TEXT_MAX_LEN) return null
-  const key = cacheKeyOf(text, accent)
-  const cached = getCachedAudioUrl(key)
-  if (cached) return cached
+  const key = cacheKeyOf(text, accent, kind, provider, voice)
+  const cached = getCachedAudio(key)
+  if (cached) {
+    return { audioUrl: cached.audioUrl, source: 'cache', provider: cached.provider }
+  }
 
   const resolver = typeof window !== 'undefined' ? window.api?.vocab?.resolvePronunciation : undefined
   if (!resolver) return null
 
   try {
-    const res = await resolver({ text, accent })
+    const res = await resolver({ text, accent, kind, provider, voice })
     if (res?.audioUrl) {
-      setCachedAudioUrl(key, res.audioUrl)
-      return res.audioUrl
+      const resolvedProvider = res.provider ?? null
+      setCachedAudio(key, { audioUrl: res.audioUrl, provider: resolvedProvider })
+      return {
+        audioUrl: res.audioUrl,
+        source: res.cached || res.source === 'cache' ? 'cache' : 'online',
+        provider: resolvedProvider
+      }
     }
   } catch {
     // 主进程解析异常静默回退
@@ -617,12 +777,14 @@ async function resolveOnlineAudioUrl(
 
 async function runPlaybackSequence(
   text: string,
-  kind: 'word' | 'sentence',
+  kind: PronounceKind,
   options: SpeakOptions
 ): Promise<void> {
   const settings = useSettingsStore.getState()
   const accent: PronounceAccent = options.accent ?? settings.vocabPronounceAccent
   const engine: PronounceEngineMode = options.engine ?? settings.vocabPronounceEngine
+  const provider: PronounceSentenceProvider = options.provider ?? settings.vocabSentenceProvider
+  const onlineVoice = resolveOnlineVoiceForSettings(provider, accent, options.onlineVoice)
   const rate = clampRate(options.rate ?? settings.vocabPronounceRate)
   const repeat: 1 | 2 | 3 = options.repeat ?? (kind === 'sentence' ? 1 : settings.vocabPronounceRepeat)
   const preferredVoiceURI =
@@ -645,12 +807,25 @@ async function runPlaybackSequence(
     // ignore
   }
 
+  const memKey = cacheKeyOf(text, accent, kind, provider, onlineVoice)
+  const willFetchOnline =
+    engine === 'hybrid' && text.length <= ONLINE_TEXT_MAX_LEN && !audioUrlCache.has(memKey)
+
   setForegroundAudioActive('speech', true)
-  setPlaybackState({ playing: true, text, accent, kind })
+  setPlaybackState({
+    playing: true,
+    loading: willFetchOnline,
+    text,
+    accent,
+    kind,
+    source: engine === 'offline' ? 'offline' : null,
+    provider: engine === 'offline' ? 'webspeech' : null
+  })
   armSafetyGuard(text, requestSeq)
 
-  let resolvedUrl: string | null = null
+  let resolved: ResolvedOnlineAudio | null = null
   let audioFailed = false
+  let fallbackNotified = false
 
   try {
     for (let i = 0; i < repeat; i += 1) {
@@ -660,19 +835,28 @@ async function runPlaybackSequence(
       let playedViaAudio = false
 
       if (engine === 'hybrid' && !audioFailed && text.length <= ONLINE_TEXT_MAX_LEN) {
-        if (!resolvedUrl) {
-          resolvedUrl = await resolveOnlineAudioUrl(text, accent)
+        if (!resolved) {
+          resolved = await resolveOnlineAudio(text, accent, kind, provider, onlineVoice)
           if (requestSeq !== speakRequestSeq) return
         }
-        if (resolvedUrl) {
-          const status = await playAudioUrlOnce(resolvedUrl, rate, requestSeq)
+        if (resolved) {
+          setPlaybackState({
+            playing: true,
+            loading: false,
+            text,
+            accent,
+            kind,
+            source: resolved.source,
+            provider: resolved.provider
+          })
+          const status = await playAudioUrlOnce(resolved.audioUrl, rate, requestSeq)
           if (status === 'aborted' || requestSeq !== speakRequestSeq) return
           if (status === 'ok') {
             playedViaAudio = true
           } else {
             audioFailed = true
-            audioUrlCache.delete(cacheKeyOf(text, accent))
-            resolvedUrl = null
+            audioUrlCache.delete(memKey)
+            resolved = null
           }
         } else {
           audioFailed = true
@@ -680,6 +864,19 @@ async function runPlaybackSequence(
       }
 
       if (!playedViaAudio) {
+        setPlaybackState({
+          playing: true,
+          loading: false,
+          text,
+          accent,
+          kind,
+          source: 'offline',
+          provider: 'webspeech'
+        })
+        if (engine === 'hybrid' && !fallbackNotified) {
+          fallbackNotified = true
+          notifyFallback({ text, accent, kind })
+        }
         const speechOk = await playWebSpeechOnce(
           text,
           accent,
@@ -747,7 +944,7 @@ export function speakWord(rawText: string, options: SpeakOptions = {}): void {
   void runPlaybackSequence(text, 'word', options)
 }
 
-/** 播放英文例句（默认单遍，遵循全局口音、音源与语速设置） */
+/** 播放英文例句（默认单遍，走多源自然 TTS 瀑布流并持久化缓存） */
 export function speakSentence(sentence: string, options: SpeakOptions = {}): void {
   const text = normalizeText(sentence)
   if (!text) return
@@ -775,7 +972,7 @@ export function prefetchWords(words: string[], accent?: PronounceAccent): void {
   for (const raw of words) {
     const normalized = normalizeText(raw)
     if (!normalized || normalized.length > ONLINE_TEXT_MAX_LEN) continue
-    const key = cacheKeyOf(normalized, targetAccent)
+    const key = cacheKeyOf(normalized, targetAccent, 'word', settings.vocabSentenceProvider)
     if (seen.has(key) || audioUrlCache.has(key)) continue
     seen.add(key)
     pending.push(normalized)
@@ -783,7 +980,41 @@ export function prefetchWords(words: string[], accent?: PronounceAccent): void {
   }
 
   if (pending.length === 0) return
-  void prefetcher({ texts: pending, accent: targetAccent }).catch(() => {})
+  void prefetcher({ texts: pending, accent: targetAccent, kind: 'word' }).catch(() => {})
+}
+
+/** 静默预取当前与下张卡片的英文例句音频（仅 hybrid 模式生效，最多 4 条），实现点击秒播 */
+export function prefetchSentences(sentences: string[], accent?: PronounceAccent): void {
+  const settings = useSettingsStore.getState()
+  if (settings.vocabPronounceEngine !== 'hybrid') return
+
+  const targetAccent = accent ?? settings.vocabPronounceAccent
+  const provider = settings.vocabSentenceProvider
+  const voice = resolveOnlineVoiceForSettings(provider, targetAccent)
+  const prefetcher =
+    typeof window !== 'undefined' ? window.api?.vocab?.prefetchPronunciations : undefined
+  if (!prefetcher) return
+
+  const pending: string[] = []
+  const seen = new Set<string>()
+  for (const raw of sentences) {
+    const normalized = normalizeText(raw)
+    if (!normalized || normalized.length > ONLINE_TEXT_MAX_LEN) continue
+    const key = cacheKeyOf(normalized, targetAccent, 'sentence', provider, voice)
+    if (seen.has(key) || audioUrlCache.has(key)) continue
+    seen.add(key)
+    pending.push(normalized)
+    if (pending.length >= 4) break
+  }
+
+  if (pending.length === 0) return
+  void prefetcher({
+    texts: pending,
+    accent: targetAccent,
+    kind: 'sentence',
+    provider,
+    voice
+  }).catch(() => {})
 }
 
 /** 提前预热 voices 列表（可在进入词汇页面时调用，减少首次播报延迟） */

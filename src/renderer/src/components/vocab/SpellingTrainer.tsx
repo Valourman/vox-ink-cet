@@ -11,7 +11,7 @@ import {
   matchesShortcut
 } from '../../lib/shortcuts'
 import { useSettingsStore } from '../../stores/settings.store'
-import { Badge, Button, InlineAlert, Kbd } from '../ui'
+import { Badge, Button, InlineAlert, Kbd, SparklesIcon, Spinner } from '../ui'
 import { SentencePronounceButton, USPronounceButton } from './PronounceControls'
 
 interface SpellingTrainerProps {
@@ -20,6 +20,8 @@ interface SpellingTrainerProps {
   variant?: 'spelling' | 'cloze'
   onComplete: (rating: number) => void
   onMarkFamiliar?: () => void
+  onTranslateExample?: () => void
+  translatingExample?: boolean
 }
 
 interface SentenceSegment {
@@ -27,8 +29,322 @@ interface SentenceSegment {
   content: string
 }
 
+const IRREGULAR_FORMS: Record<string, readonly string[]> = {
+  arise: ['arose', 'arisen'],
+  awake: ['awoke', 'awoken'],
+  be: ['am', 'is', 'are', 'was', 'were', 'been', 'being'],
+  bear: ['bore', 'born', 'borne'],
+  beat: ['beaten'],
+  become: ['became'],
+  begin: ['began', 'begun', 'beginning'],
+  bend: ['bent'],
+  bind: ['bound'],
+  bite: ['bit', 'bitten', 'biting'],
+  bleed: ['bled'],
+  blow: ['blew', 'blown'],
+  break: ['broke', 'broken'],
+  breed: ['bred'],
+  bring: ['brought'],
+  build: ['built'],
+  burn: ['burnt'],
+  buy: ['bought'],
+  catch: ['caught'],
+  choose: ['chose', 'chosen', 'choosing'],
+  cling: ['clung'],
+  come: ['came', 'coming'],
+  creep: ['crept'],
+  deal: ['dealt'],
+  dig: ['dug', 'digging'],
+  do: ['does', 'did', 'done'],
+  draw: ['drew', 'drawn'],
+  dream: ['dreamt'],
+  drink: ['drank', 'drunk'],
+  drive: ['drove', 'driven', 'driving'],
+  eat: ['ate', 'eaten'],
+  fall: ['fell', 'fallen'],
+  feed: ['fed'],
+  feel: ['felt'],
+  fight: ['fought'],
+  find: ['found'],
+  flee: ['fled'],
+  fling: ['flung'],
+  fly: ['flew', 'flown', 'flies'],
+  forbid: ['forbade', 'forbidden'],
+  forget: ['forgot', 'forgotten', 'forgetting'],
+  forgive: ['forgave', 'forgiven', 'forgiving'],
+  freeze: ['froze', 'frozen', 'freezing'],
+  get: ['got', 'gotten', 'getting'],
+  give: ['gave', 'given', 'giving'],
+  go: ['goes', 'went', 'gone'],
+  grind: ['ground'],
+  grow: ['grew', 'grown'],
+  hang: ['hung'],
+  have: ['has', 'had', 'having'],
+  hear: ['heard'],
+  hide: ['hid', 'hidden', 'hiding'],
+  hold: ['held'],
+  keep: ['kept'],
+  kneel: ['knelt'],
+  know: ['knew', 'known'],
+  lay: ['laid'],
+  lead: ['led'],
+  lean: ['leant'],
+  leap: ['leapt'],
+  learn: ['learnt'],
+  leave: ['left', 'leaving'],
+  lend: ['lent'],
+  lie: ['lay', 'lain', 'lying'],
+  light: ['lit'],
+  lose: ['lost', 'losing'],
+  make: ['made', 'making'],
+  mean: ['meant'],
+  meet: ['met'],
+  mislead: ['misled'],
+  overcome: ['overcame', 'overcoming'],
+  overtake: ['overtook', 'overtaken', 'overtaking'],
+  pay: ['paid'],
+  prove: ['proven', 'proving'],
+  rebuild: ['rebuilt'],
+  ride: ['rode', 'ridden', 'riding'],
+  ring: ['rang', 'rung'],
+  rise: ['rose', 'risen', 'rising'],
+  run: ['ran', 'running'],
+  say: ['said'],
+  see: ['saw', 'seen'],
+  seek: ['sought'],
+  sell: ['sold'],
+  send: ['sent'],
+  sew: ['sewn'],
+  shake: ['shook', 'shaken', 'shaking'],
+  shine: ['shone', 'shining'],
+  shoot: ['shot'],
+  show: ['shown'],
+  shrink: ['shrank', 'shrunk'],
+  sing: ['sang', 'sung'],
+  sink: ['sank', 'sunk', 'sunken'],
+  sit: ['sat', 'sitting'],
+  sleep: ['slept'],
+  slide: ['slid', 'sliding'],
+  smell: ['smelt'],
+  sow: ['sown'],
+  speak: ['spoke', 'spoken'],
+  speed: ['sped'],
+  spell: ['spelt'],
+  spend: ['spent'],
+  spill: ['spilt'],
+  spin: ['spun', 'spinning'],
+  spit: ['spat', 'spitting'],
+  spoil: ['spoilt'],
+  spring: ['sprang', 'sprung'],
+  stand: ['stood'],
+  steal: ['stole', 'stolen'],
+  stick: ['stuck'],
+  sting: ['stung'],
+  stink: ['stank', 'stunk'],
+  stride: ['strode', 'stridden', 'striding'],
+  strike: ['struck', 'stricken', 'striking'],
+  string: ['strung'],
+  strive: ['strove', 'striven', 'striving'],
+  swear: ['swore', 'sworn'],
+  sweep: ['swept'],
+  swell: ['swollen'],
+  swing: ['swung'],
+  swim: ['swam', 'swum', 'swimming'],
+  take: ['took', 'taken', 'taking'],
+  teach: ['taught'],
+  tear: ['tore', 'torn'],
+  tell: ['told'],
+  think: ['thought'],
+  throw: ['threw', 'thrown'],
+  tread: ['trod', 'trodden'],
+  undergo: ['underwent', 'undergone', 'undergoes'],
+  understand: ['understood'],
+  undertake: ['undertook', 'undertaken', 'undertaking'],
+  undo: ['undid', 'undone', 'undoes'],
+  uphold: ['upheld'],
+  wake: ['woke', 'woken', 'waking'],
+  wear: ['wore', 'worn'],
+  weave: ['wove', 'woven', 'weaving'],
+  weep: ['wept'],
+  win: ['won', 'winning'],
+  wind: ['wound'],
+  withdraw: ['withdrew', 'withdrawn'],
+  withhold: ['withheld'],
+  withstand: ['withstood'],
+  wring: ['wrung'],
+  write: ['wrote', 'written', 'writing'],
+  // 常见不规则名词复数与形容词比较级
+  child: ['children'],
+  foot: ['feet'],
+  tooth: ['teeth'],
+  goose: ['geese'],
+  man: ['men'],
+  woman: ['women'],
+  mouse: ['mice'],
+  ox: ['oxen'],
+  person: ['people'],
+  criterion: ['criteria'],
+  phenomenon: ['phenomena'],
+  datum: ['data'],
+  medium: ['media'],
+  curriculum: ['curricula'],
+  thesis: ['theses'],
+  crisis: ['crises'],
+  analysis: ['analyses'],
+  basis: ['bases'],
+  hypothesis: ['hypotheses'],
+  oasis: ['oases'],
+  diagnosis: ['diagnoses'],
+  index: ['indices'],
+  appendix: ['appendices'],
+  focus: ['foci'],
+  radius: ['radii'],
+  stimulus: ['stimuli'],
+  nucleus: ['nuclei'],
+  fungus: ['fungi'],
+  cactus: ['cacti'],
+  alumnus: ['alumni'],
+  formula: ['formulae'],
+  bacterium: ['bacteria'],
+  antenna: ['antennae'],
+  good: ['better', 'best'],
+  bad: ['worse', 'worst'],
+  far: ['farther', 'further', 'farthest', 'furthest'],
+  little: ['less', 'least']
+}
+
+const SPELLING_VARIANT_PAIRS: readonly (readonly [string, string])[] = [
+  ['tyre', 'tire'],
+  ['gaol', 'jail'],
+  ['grey', 'gray'],
+  ['defence', 'defense'],
+  ['offence', 'offense'],
+  ['licence', 'license'],
+  ['practise', 'practice'],
+  ['plough', 'plow'],
+  ['mould', 'mold'],
+  ['cheque', 'check'],
+  ['programme', 'program'],
+  ['catalogue', 'catalog'],
+  ['dialogue', 'dialog'],
+  ['jewellery', 'jewelry'],
+  ['aluminium', 'aluminum'],
+  ['aeroplane', 'airplane'],
+  ['pyjamas', 'pajamas'],
+  ['fulfil', 'fulfill'],
+  ['enrol', 'enroll'],
+  ['skilful', 'skillful'],
+  ['ageing', 'aging'],
+  ['judgement', 'judgment'],
+  ['centre', 'center'],
+  ['theatre', 'theater'],
+  ['fibre', 'fiber'],
+  ['metre', 'meter'],
+  ['litre', 'liter'],
+  ['calibre', 'caliber'],
+  ['hotdog', 'hot dog'],
+  ['influenza', 'flu']
+]
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function getSpellingVariants(word: string): string[] {
+  const lower = word.toLowerCase()
+  const out = new Set<string>([lower])
+  for (const [a, b] of SPELLING_VARIANT_PAIRS) {
+    if (lower === a) out.add(b)
+    else if (lower === b) out.add(a)
+  }
+  if (lower.endsWith('our') && lower.length > 4) out.add(`${lower.slice(0, -3)}or`)
+  else if (lower.endsWith('or') && lower.length > 4) out.add(`${lower.slice(0, -2)}our`)
+  if (lower.endsWith('ise') && lower.length > 4) out.add(`${lower.slice(0, -3)}ize`)
+  else if (lower.endsWith('ize') && lower.length > 4) out.add(`${lower.slice(0, -3)}ise`)
+  if (lower.endsWith('yse') && lower.length > 4) out.add(`${lower.slice(0, -3)}yze`)
+  else if (lower.endsWith('yze') && lower.length > 4) out.add(`${lower.slice(0, -3)}yse`)
+  if (lower.endsWith('ogue') && lower.length > 5) out.add(lower.slice(0, -2))
+  if (lower.includes('-')) {
+    out.add(lower.replace(/-/g, ' '))
+    out.add(lower.replace(/-/g, ''))
+  }
+  return Array.from(out)
+}
+
+function expandSingleWordForms(word: string): string[] {
+  const forms = new Set<string>()
+  const bases = getSpellingVariants(word)
+
+  for (const base of bases) {
+    forms.add(base)
+    const irregular = IRREGULAR_FORMS[base]
+    if (irregular) {
+      for (const f of irregular) forms.add(f)
+    }
+
+    if (base.includes(' ')) continue
+
+    // 常规后缀
+    forms.add(`${base}s`)
+    forms.add(`${base}es`)
+    forms.add(`${base}ed`)
+    forms.add(`${base}ing`)
+    forms.add(`${base}er`)
+    forms.add(`${base}est`)
+    forms.add(`${base}ly`)
+
+    // 去尾 e（如 hire -> hiring/hired, cope -> coping, bite -> biting, pave -> paving）
+    if (base.endsWith('e') && base.length >= 3 && !base.endsWith('ee')) {
+      const stem = base.slice(0, -1)
+      forms.add(`${base}d`)
+      forms.add(`${base}r`)
+      forms.add(`${base}st`)
+      forms.add(`${stem}ing`)
+      forms.add(`${stem}ed`)
+      forms.add(`${stem}er`)
+      forms.add(`${stem}est`)
+      forms.add(`${stem}able`)
+    }
+
+    // 尾 ie -> ying（die -> dying, lie -> lying）
+    if (base.endsWith('ie') && base.length >= 3) {
+      forms.add(`${base.slice(0, -2)}ying`)
+    }
+
+    // 辅音 + y -> ies / ied / ier / iest / ily（defy -> defies/defied）
+    if (/[bcdfghjklmnpqrstvwxz]y$/.test(base) && base.length >= 3) {
+      const stem = base.slice(0, -1)
+      forms.add(`${stem}ies`)
+      forms.add(`${stem}ied`)
+      forms.add(`${stem}ier`)
+      forms.add(`${stem}iest`)
+      forms.add(`${stem}ily`)
+    }
+
+    // -f / -fe -> -ves（leaf -> leaves, life -> lives）
+    if (base.endsWith('fe') && base.length >= 4) {
+      forms.add(`${base.slice(0, -2)}ves`)
+    } else if (base.endsWith('f') && base.length >= 3) {
+      forms.add(`${base.slice(0, -1)}ves`)
+    }
+
+    // 尾 c -> cked / cking（panic -> panicked）
+    if (base.endsWith('c') && base.length >= 4) {
+      forms.add(`${base}ked`)
+      forms.add(`${base}king`)
+    }
+
+    // 双写尾辅音（stop -> stopped/stopping, commit -> committed, occur -> occurred）
+    if (/[aeiou][bcdfghlmnprstvz]$/.test(base) && base.length >= 3) {
+      const last = base[base.length - 1]!
+      forms.add(`${base}${last}ed`)
+      forms.add(`${base}${last}ing`)
+      forms.add(`${base}${last}er`)
+      forms.add(`${base}${last}est`)
+    }
+  }
+
+  return Array.from(forms).sort((a, b) => b.length - a.length)
 }
 
 function buildClozeSegments(sentence: string, target: string): {
@@ -40,14 +356,35 @@ function buildClozeSegments(sentence: string, target: string): {
     return { segments: [{ type: 'text', content: sentence }], hasBlank: false }
   }
 
-  const exactEscaped = escapeRegExp(cleanTarget)
-  let regex = new RegExp(`\\b${exactEscaped}[a-z]*\\b`, 'gi')
-  let matches = Array.from(sentence.matchAll(regex))
+  const runRegex = (re: RegExp): RegExpMatchArray[] => Array.from(sentence.matchAll(re))
+  let matches: RegExpMatchArray[] = []
 
+  // 1. 精确目标词 + 常见正则屈折
+  const exactEscaped = escapeRegExp(cleanTarget)
+  matches = runRegex(new RegExp(`\\b${exactEscaped}[a-z]*\\b`, 'gi'))
+
+  // 2. 全面形态学变体（去 e、y->ies、双写、f->ves、不规则动词/名词、英美拼写、连字符/合写）
+  if (matches.length === 0) {
+    if (cleanTarget.includes(' ')) {
+      const parts = cleanTarget.split(/\s+/).filter(Boolean)
+      if (parts.length >= 2) {
+        const headForms = expandSingleWordForms(parts[0]!).map(escapeRegExp)
+        const tailPattern = parts.slice(1).map(escapeRegExp).join('[\\s-]+')
+        matches = runRegex(new RegExp(`\\b(?:${headForms.join('|')})[\\s-]+${tailPattern}\\b`, 'gi'))
+      }
+    } else {
+      const forms = expandSingleWordForms(cleanTarget)
+      const pattern = forms.map((f) => escapeRegExp(f).replace(/\\ /g, '[\\s-]+')).join('|')
+      if (pattern) {
+        matches = runRegex(new RegExp(`\\b(?:${pattern})\\b`, 'gi'))
+      }
+    }
+  }
+
+  // 3. 长词词干兜底（覆盖派生词形如 satisfy -> satisfaction）
   if (matches.length === 0 && cleanTarget.length >= 5 && !cleanTarget.includes(' ')) {
     const stem = escapeRegExp(cleanTarget.slice(0, Math.max(4, cleanTarget.length - 2)))
-    regex = new RegExp(`\\b${stem}[a-z]*\\b`, 'gi')
-    matches = Array.from(sentence.matchAll(regex))
+    matches = runRegex(new RegExp(`\\b${stem}[a-z]*\\b`, 'gi'))
   }
 
   if (matches.length === 0) {
@@ -58,6 +395,7 @@ function buildClozeSegments(sentence: string, target: string): {
   let cursor = 0
   for (const match of matches) {
     const matchIndex = match.index ?? 0
+    if (matchIndex < cursor) continue
     if (matchIndex > cursor) {
       segments.push({ type: 'text', content: sentence.slice(cursor, matchIndex) })
     }
@@ -71,12 +409,39 @@ function buildClozeSegments(sentence: string, target: string): {
   return { segments, hasBlank: true }
 }
 
+function getExampleSourceLabel(
+  sourcePaper: string | undefined,
+  isPersonal: boolean,
+  prominent: boolean
+): string {
+  const sp = sourcePaper?.trim() ?? ''
+  let base: string
+  if (sp.includes('阅读')) {
+    base = '阅读真题原句'
+  } else if (sp.includes('翻译')) {
+    base = '翻译真题原句'
+  } else if (sp.includes('考纲')) {
+    base = '考纲精选例句'
+  } else if (/^\d{4}年\d{2}月/.test(sp)) {
+    base = '听力真题原句'
+  } else if (sp) {
+    base = '词书例句语境'
+  } else if (isPersonal) {
+    base = '生词语境'
+  } else {
+    base = '例句语境'
+  }
+  return prominent ? `${base} · 挖空` : base
+}
+
 export default function SpellingTrainer({
   card,
   submitting,
   variant = 'spelling',
   onComplete,
-  onMarkFamiliar
+  onMarkFamiliar,
+  onTranslateExample,
+  translatingExample = false
 }: SpellingTrainerProps): React.JSX.Element {
   const customShortcuts = useSettingsStore((s) => s.customShortcuts)
   const replayLabel = getEffectiveShortcutLabel('vocab.spellingReplay', customShortcuts, '')
@@ -192,7 +557,7 @@ export default function SpellingTrainer({
       >
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="font-mono text-micro uppercase tracking-wider text-accent">
-            {prominent ? '真题语境挖空' : '真题原句语境'}
+            {getExampleSourceLabel(card.sourcePaper, card.bookId === '__personal__', prominent)}
           </span>
           <div className="flex items-center gap-2">
             {card.sourcePaper && (
@@ -247,11 +612,33 @@ export default function SpellingTrainer({
               : '（当前例句未匹配到精确词形，请结合译文与释义完成拼写）'}
         </p>
 
-        {card.exampleZh && (
+        {card.exampleZh ? (
           <p className={cn('mt-2 text-ink-3', prominent ? 'text-body' : 'text-caption')}>
             {card.exampleZh}
           </p>
-        )}
+        ) : onTranslateExample ? (
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="text-micro text-ink-4">该例句暂无中文译文</span>
+            <button
+              type="button"
+              disabled={translatingExample}
+              onClick={onTranslateExample}
+              className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2.5 py-0.5 text-micro font-medium text-ink-2 transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-60"
+            >
+              {translatingExample ? (
+                <>
+                  <Spinner size="sm" className="h-3 w-3" />
+                  <span>正在译文…</span>
+                </>
+              ) : (
+                <>
+                  <SparklesIcon size="xs" />
+                  <span>补全译文</span>
+                </>
+              )}
+            </button>
+          </div>
+        ) : null}
       </div>
     )
   }

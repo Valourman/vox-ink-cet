@@ -7,9 +7,10 @@ import type {
   WordbookStudyMode,
   WordbookWordCard
 } from '@shared/types/domain'
-import { call } from '../../lib/ipc'
+import { call, IpcError } from '../../lib/ipc'
 import { cn } from '../../lib/cn'
 import {
+  prefetchSentences,
   prefetchWords,
   speakWord,
   stopPronunciation,
@@ -42,6 +43,8 @@ import {
   Kbd,
   Select,
   SlidersIcon,
+  SparklesIcon,
+  Spinner,
   Surface,
   VolumeIcon,
   toast,
@@ -119,6 +122,17 @@ const FLASHCARD_RATINGS = [
 
 const AUTO_ADVANCE_DELAY_MS = 750
 
+function getExampleSourceLabel(sourcePaper: string | undefined, isPersonal: boolean): string {
+  const sp = sourcePaper?.trim() ?? ''
+  if (sp.includes('阅读')) return '阅读真题原句'
+  if (sp.includes('翻译')) return '翻译真题原句'
+  if (sp.includes('考纲')) return '考纲精选例句'
+  if (/^\d{4}年\d{2}月/.test(sp)) return '听力真题原句'
+  if (sp) return '词书例句语境'
+  if (isPersonal) return '生词语境'
+  return '例句语境'
+}
+
 export default function VocabSessionPlayer({
   initialSession,
   studyMethod,
@@ -141,6 +155,7 @@ export default function VocabSessionPlayer({
   const [submitting, setSubmitting] = useState(false)
   const [pendingSwitchMode, setPendingSwitchMode] = useState<WordbookStudyMode | null>(null)
   const [addedToPersonal, setAddedToPersonal] = useState<Record<string, boolean>>({})
+  const [translatingKey, setTranslatingKey] = useState<string | null>(null)
   const [stats, setStats] = useState({
     reviewed: 0,
     masteredOrCorrect: 0,
@@ -157,6 +172,14 @@ export default function VocabSessionPlayer({
   const addingToPersonalRef = useRef<Set<string>>(new Set())
   const sessionSeqRef = useRef(0)
   const mountedRef = useRef(true)
+  const translateReqIdRef = useRef<string | null>(null)
+
+  const abortTranslateExample = useCallback(() => {
+    const reqId = translateReqIdRef.current
+    if (!reqId) return
+    translateReqIdRef.current = null
+    void window.api.ai.abort(reqId).catch(() => {})
+  }, [])
 
   const clearAutoAdvanceTimer = useCallback(() => {
     if (autoAdvanceTimerRef.current !== null) {
@@ -172,16 +195,19 @@ export default function VocabSessionPlayer({
       mountedRef.current = false
       sessionSeqRef.current += 1
       clearAutoAdvanceTimer()
+      abortTranslateExample()
       stopPronunciation()
       lastAutoSpokenKeyRef.current = ''
       lastCardKeyRef.current = ''
     }
-  }, [clearAutoAdvanceTimer])
+  }, [clearAutoAdvanceTimer, abortTranslateExample])
 
   useEffect(() => {
     sessionSeqRef.current += 1
     submittingRef.current = false
     clearAutoAdvanceTimer()
+    abortTranslateExample()
+    setTranslatingKey(null)
     stopPronunciation()
     lastAutoSpokenKeyRef.current = ''
     lastCardKeyRef.current = ''
@@ -196,7 +222,7 @@ export default function VocabSessionPlayer({
     setSubmitting(false)
     setStats({ reviewed: 0, masteredOrCorrect: 0, requeued: 0, autoAddedWrong: 0 })
     cardStartedAtRef.current = Date.now()
-  }, [initialSession, clearAutoAdvanceTimer])
+  }, [initialSession, clearAutoAdvanceTimer, abortTranslateExample])
 
   const sessionId = getSessionId(initialSession)
   const currentCard = queue[index]
@@ -225,15 +251,22 @@ export default function VocabSessionPlayer({
     setSelectedChoice(null)
   }, [index, currentCardWord, isSpellingLikeMode, clearAutoAdvanceTimer])
 
-  // 切词时预取后续 2 个单词发音
+  // 切词时预取后续 2 个单词发音，以及当前卡与下一张卡的例句发音（点击例句秒播）
   useEffect(() => {
     if (activeSession !== initialSession || isCompleted || queue.length === 0) return
-    const upcoming = queue
+    const upcomingWords = queue
       .slice(index + 1, index + 3)
       .map((c) => c.word)
       .filter(Boolean)
-    if (upcoming.length > 0) {
-      prefetchWords(upcoming)
+    if (upcomingWords.length > 0) {
+      prefetchWords(upcomingWords)
+    }
+    const upcomingSentences = queue
+      .slice(index, index + 2)
+      .map((c) => c.exampleEn?.trim() ?? '')
+      .filter(Boolean)
+    if (upcomingSentences.length > 0) {
+      prefetchSentences(upcomingSentences)
     }
   }, [activeSession, initialSession, isCompleted, queue, index])
 
@@ -289,11 +322,13 @@ export default function VocabSessionPlayer({
 
   const advance = useCallback(() => {
     clearAutoAdvanceTimer()
+    abortTranslateExample()
+    setTranslatingKey(null)
     setIndex((i) => i + 1)
     setIsFlipped(false)
     setSelectedChoice(null)
     cardStartedAtRef.current = Date.now()
-  }, [clearAutoAdvanceTimer])
+  }, [clearAutoAdvanceTimer, abortTranslateExample])
 
   const addCardToPersonal = useCallback(
     async (card: WordbookWordCard, reason: 'manual' | 'wrong'): Promise<void> => {
@@ -308,7 +343,8 @@ export default function VocabSessionPlayer({
             word: card.word,
             phonetic: card.phonetic || null,
             definition: card.definition,
-            sourceContext: card.exampleEn || null
+            sourceContext: card.exampleEn || null,
+            sourceContextZh: card.exampleZh || null
           })
         )
         if (!mountedRef.current || sessionSeqRef.current !== reqSeq) return
@@ -592,13 +628,61 @@ export default function VocabSessionPlayer({
     )
   ) : null
 
+  const handleTranslateCurrentExample = useCallback(async (): Promise<void> => {
+    if (!currentCard?.exampleEn || translatingKey !== null) return
+    const exampleEn = currentCard.exampleEn.trim()
+    if (!exampleEn) return
+    const key = `${index}:${currentCard.word}`
+    const reqSeq = sessionSeqRef.current
+    const reqId = `vsp_exzh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    abortTranslateExample()
+    translateReqIdRef.current = reqId
+    setTranslatingKey(key)
+    try {
+      const res = await call(() =>
+        window.api.vocab.translateExample({
+          word: currentCard.word,
+          exampleEn,
+          vocabId: currentCard.personalId,
+          bookId: isPersonalSession ? undefined : currentCard.bookId,
+          requestId: reqId
+        })
+      )
+      if (!mountedRef.current || sessionSeqRef.current !== reqSeq || translateReqIdRef.current !== reqId) {
+        return
+      }
+      setQueue((prev) =>
+        prev.map((c) =>
+          c.word === currentCard.word && c.exampleEn === currentCard.exampleEn
+            ? { ...c, exampleZh: res.exampleZh }
+            : c
+        )
+      )
+    } catch (e) {
+      if (!mountedRef.current || sessionSeqRef.current !== reqSeq || translateReqIdRef.current !== reqId) {
+        return
+      }
+      if (e instanceof IpcError && e.code === 'ABORTED') return
+      toast.error(`补全译文失败：${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      if (translateReqIdRef.current === reqId) {
+        translateReqIdRef.current = null
+      }
+      if (mountedRef.current && sessionSeqRef.current === reqSeq) {
+        setTranslatingKey((cur) => (cur === key ? null : cur))
+      }
+    }
+  }, [currentCard, index, isPersonalSession, translatingKey, abortTranslateExample])
+
   const renderExampleCard = (showZh: boolean): React.JSX.Element | null => {
     if (!currentCard?.exampleEn) return null
+    const cardTranslateKey = `${index}:${currentCard.word}`
+    const isTranslating = translatingKey === cardTranslateKey
     return (
       <div className="rise-subtle space-y-1.5 rounded-ctl border border-line bg-surface-sunken/70 p-3.5 text-left">
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-micro uppercase tracking-wider text-accent">
-            真题原句语境
+            {getExampleSourceLabel(currentCard.sourcePaper, isPersonalSession)}
           </span>
           <div className="flex items-center gap-2">
             {currentCard.sourcePaper && (
@@ -610,9 +694,32 @@ export default function VocabSessionPlayer({
         <p lang="en" className="selectable font-serif text-body leading-relaxed text-ink">
           {currentCard.exampleEn}
         </p>
-        {showZh && currentCard.exampleZh && (
-          <p className="selectable text-fine text-ink-3">{currentCard.exampleZh}</p>
-        )}
+        {showZh &&
+          (currentCard.exampleZh ? (
+            <p className="selectable text-fine text-ink-3">{currentCard.exampleZh}</p>
+          ) : (
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <span className="text-micro text-ink-4">该例句暂无中文译文</span>
+              <button
+                type="button"
+                disabled={isTranslating}
+                onClick={() => void handleTranslateCurrentExample()}
+                className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2.5 py-0.5 text-micro font-medium text-ink-2 transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-60"
+              >
+                {isTranslating ? (
+                  <>
+                    <Spinner size="sm" className="h-3 w-3" />
+                    <span>正在译文…</span>
+                  </>
+                ) : (
+                  <>
+                    <SparklesIcon size="xs" />
+                    <span>补全译文</span>
+                  </>
+                )}
+              </button>
+            </div>
+          ))}
       </div>
     )
   }
@@ -1252,6 +1359,12 @@ export default function VocabSessionPlayer({
                 onMarkFamiliar={
                   isPersonalSession ? undefined : () => void handleMarkFamiliar()
                 }
+                onTranslateExample={
+                  currentCard.exampleEn && !currentCard.exampleZh
+                    ? () => void handleTranslateCurrentExample()
+                    : undefined
+                }
+                translatingExample={translatingKey === `${index}:${currentCard.word}`}
               />
             )}
           </Surface>

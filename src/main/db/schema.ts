@@ -206,6 +206,7 @@ export const vocab = sqliteTable(
       onDelete: 'set null'
     }),
     sourceContext: text('source_context'),
+    sourceContextZh: text('source_context_zh'),
     srsEase: real('srs_ease').notNull().default(2.5),
     srsIntervalDays: integer('srs_interval_days').notNull().default(0),
     srsReps: integer('srs_reps').notNull().default(0),

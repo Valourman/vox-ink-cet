@@ -60,6 +60,7 @@ import CustomWordbookModal from '../components/vocab/CustomWordbookModal'
 import {
   AutoPronounceToggle,
   PronounceSettingsPopover,
+  SentencePronounceButton,
   USPronounceButton
 } from '../components/vocab/PronounceControls'
 import StudyMethodModal from '../components/vocab/StudyMethodModal'
@@ -302,9 +303,11 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
   const [reviewIndex, setReviewIndex] = useState(0)
   const [isFlipped, setIsFlipped] = useState(false)
   const [ratingSubmitting, setRatingSubmitting] = useState(false)
+  const [reviewTranslatingId, setReviewTranslatingId] = useState<number | null>(null)
   const lastAutoSpokenReviewKeyRef = useRef<string>('')
   const lastReviewCardKeyRef = useRef<string>('')
   const reviewCardStartedAtRef = useRef<number>(0)
+  const reviewTranslateReqIdRef = useRef<string | null>(null)
 
   /** 删除确认原生 Dialog */
   const [pendingDeleteItem, setPendingDeleteItem] = useState<VocabItem | null>(null)
@@ -329,6 +332,13 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
     const reqId = quickAiReqIdRef.current
     if (!reqId) return
     quickAiReqIdRef.current = null
+    void window.api.ai.abort(reqId).catch(() => {})
+  }, [])
+
+  const abortReviewTranslate = useCallback(() => {
+    const reqId = reviewTranslateReqIdRef.current
+    if (!reqId) return
+    reviewTranslateReqIdRef.current = null
     void window.api.ai.abort(reqId).catch(() => {})
   }, [])
 
@@ -393,11 +403,12 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
     return () => {
       mountedRef.current = false
       abortQuickAi()
+      abortReviewTranslate()
       stopPronunciation()
       lastAutoSpokenReviewKeyRef.current = ''
       lastReviewCardKeyRef.current = ''
     }
-  }, [abortQuickAi])
+  }, [abortQuickAi, abortReviewTranslate])
 
   useEffect(() => {
     loadWords()
@@ -498,6 +509,7 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
             examFreq: 0,
             isHighFreq: false,
             exampleEn: item.sourceContext ?? undefined,
+            exampleZh: item.sourceContextZh ?? undefined,
             status:
               item.srsReps === 0
                 ? 'new'
@@ -666,7 +678,9 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
         window.api.vocab.add({
           word: targetWord,
           phonetic: quickResult.phonetic,
-          definition: def
+          definition: def,
+          sourceContext: quickResult.exampleEn ?? null,
+          sourceContextZh: quickResult.exampleZh ?? null
         })
       )
       toast.success(`已将 "${targetWord}" 加入生词本`)
@@ -701,6 +715,8 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
   }
 
   const exitReview = (): void => {
+    abortReviewTranslate()
+    setReviewTranslatingId(null)
     stopPronunciation()
     lastAutoSpokenReviewKeyRef.current = ''
     lastReviewCardKeyRef.current = ''
@@ -712,6 +728,52 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
     })
     loadWords()
   }
+
+  const handleTranslateReviewExample = useCallback(
+    async (item: VocabItem): Promise<void> => {
+      const exampleEn = item.sourceContext?.trim()
+      if (!exampleEn || reviewTranslatingId !== null) return
+      abortReviewTranslate()
+      const reqId = `rev_exzh_${item.id}_${Date.now()}`
+      reviewTranslateReqIdRef.current = reqId
+      setReviewTranslatingId(item.id)
+      try {
+        const res = await call(() =>
+          window.api.vocab.translateExample({
+            word: item.word,
+            exampleEn,
+            vocabId: item.id,
+            requestId: reqId
+          })
+        )
+        if (!mountedRef.current || reviewTranslateReqIdRef.current !== reqId) return
+        setReviewQueue((prev) =>
+          prev.map((card) =>
+            card.id === item.id ? { ...card, sourceContextZh: res.exampleZh } : card
+          )
+        )
+        setItems((prev) =>
+          prev
+            ? prev.map((card) =>
+                card.id === item.id ? { ...card, sourceContextZh: res.exampleZh } : card
+              )
+            : prev
+        )
+      } catch (e) {
+        if (!mountedRef.current || reviewTranslateReqIdRef.current !== reqId) return
+        if (e instanceof IpcError && e.code === 'ABORTED') return
+        toast.error(`补全译文失败：${e instanceof Error ? e.message : String(e)}`)
+      } finally {
+        if (reviewTranslateReqIdRef.current === reqId) {
+          reviewTranslateReqIdRef.current = null
+        }
+        if (mountedRef.current) {
+          setReviewTranslatingId((cur) => (cur === item.id ? null : cur))
+        }
+      }
+    },
+    [abortReviewTranslate, reviewTranslatingId]
+  )
 
   const handleReviewRating = useCallback(
     async (rating: number): Promise<void> => {
@@ -743,6 +805,12 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
     },
     [ratingSubmitting, reviewQueue, reviewIndex]
   )
+
+  // 生词本复习模式：退出或切词时取消上一张卡尚未完成的译文补全请求
+  useEffect(() => {
+    abortReviewTranslate()
+    setReviewTranslatingId(null)
+  }, [reviewing, reviewSessionId, reviewIndex, abortReviewTranslate])
 
   // 生词本复习模式：进词与切词时自动播放美式发音
   useEffect(() => {
@@ -964,12 +1032,44 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
                     {currentCard.definition}
                   </p>
                   {currentCard.sourceContext && (
-                    <p
-                      lang="en"
-                      className="selectable mt-3 rounded-ctl border border-line bg-surface-sunken px-3 py-2 text-fine text-ink-3"
-                    >
-                      来源语境：{currentCard.sourceContext}
-                    </p>
+                    <div className="mt-4 space-y-1.5 rounded-ctl border border-line bg-surface-sunken/70 p-3.5 text-left">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-micro uppercase tracking-wider text-accent">
+                          生词语境
+                        </span>
+                        <SentencePronounceButton sentence={currentCard.sourceContext} />
+                      </div>
+                      <p lang="en" className="selectable font-serif text-body leading-relaxed text-ink">
+                        {currentCard.sourceContext}
+                      </p>
+                      {currentCard.sourceContextZh ? (
+                        <p className="selectable text-fine text-ink-3">
+                          {currentCard.sourceContextZh}
+                        </p>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="text-micro text-ink-4">该例句暂无中文译文</span>
+                          <button
+                            type="button"
+                            disabled={reviewTranslatingId === currentCard.id}
+                            onClick={() => void handleTranslateReviewExample(currentCard)}
+                            className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2.5 py-0.5 text-micro font-medium text-ink-2 transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-60"
+                          >
+                            {reviewTranslatingId === currentCard.id ? (
+                              <>
+                                <Spinner size="sm" className="h-3 w-3" />
+                                <span>正在译文…</span>
+                              </>
+                            ) : (
+                              <>
+                                <SparklesIcon size="xs" />
+                                <span>补全译文</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               ) : (
@@ -1213,12 +1313,19 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
                   <div className="space-y-1">
                     <p className="selectable text-fine text-ink-2">{quickResult.definition}</p>
                     {quickResult.exampleEn && (
-                      <p className="selectable text-caption text-ink-3">
-                        <span lang="en" className="font-serif text-ink-2">
-                          {quickResult.exampleEn}
-                        </span>
-                        {quickResult.exampleZh ? ` · ${quickResult.exampleZh}` : ''}
-                      </p>
+                      <div className="flex items-start gap-2 text-caption text-ink-3">
+                        <p className="selectable min-w-0 flex-1 leading-relaxed">
+                          <span lang="en" className="font-serif text-ink-2">
+                            {quickResult.exampleEn}
+                          </span>
+                          {quickResult.exampleZh ? ` · ${quickResult.exampleZh}` : ''}
+                        </p>
+                        <SentencePronounceButton
+                          sentence={quickResult.exampleEn}
+                          compact
+                          className="shrink-0"
+                        />
+                      </div>
                     )}
                   </div>
                 ) : (
@@ -1411,13 +1518,23 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
                       {item.definition}
                     </p>
                     {item.sourceContext && (
-                      <p
-                        lang="en"
-                        title={item.sourceContext}
-                        className="selectable mt-2 line-clamp-2 rounded-xs bg-surface-sunken px-2 py-1 text-caption text-ink-3"
-                      >
-                        {item.sourceContext}
-                      </p>
+                      <div className="mt-2 space-y-0.5 rounded-xs bg-surface-sunken px-2 py-1.5 text-caption">
+                        <p
+                          lang="en"
+                          title={item.sourceContext}
+                          className="selectable line-clamp-2 text-ink-3"
+                        >
+                          {item.sourceContext}
+                        </p>
+                        {item.sourceContextZh && (
+                          <p
+                            title={item.sourceContextZh}
+                            className="selectable line-clamp-2 text-micro text-ink-4"
+                          >
+                            {item.sourceContextZh}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
 

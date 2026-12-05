@@ -201,6 +201,42 @@ function stripSpeakerPrefix(text: string): string {
   return text.replace(/^\s*(?:[MW]|Man|Woman|Male|Female)\s*[:：]\s*/i, '').trim()
 }
 
+const LLM_ZH_NOTE_RE =
+  /[（(]\s*(?:注[：:]|承上句|此句|序号|原文|合并|接上句|此处)[^）)]*[）)]\s*$/g
+const LLM_ZH_INLINE_NOTE_RE =
+  /[（(]\s*(?:此处原文缺失[^）)]*|注[：:][^）)]*|承上句[^）)]*)[）)]/g
+const LLM_ZH_QNO_PREFIX_RE = /^(?:第\s*\d+\s*题|问题\s*\d+)[：:，,\s]+/
+
+/** 清洗并校验大模型返回的中文译文，防元注释泄漏、题号前缀残留与严重长度错位 */
+function sanitizeRefinedZh(textEn: string, rawZh: unknown): string | null {
+  if (typeof rawZh !== 'string') return null
+  let zh = rawZh
+    .replace(LLM_ZH_NOTE_RE, '')
+    .replace(LLM_ZH_INLINE_NOTE_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  // 英文句本身不含 Question 编号时，剥离模型多余添加的“第X题：/问题X：”前缀
+  if (!/^\s*Questions?\s+\d+\b/i.test(textEn)) {
+    zh = zh.replace(LLM_ZH_QNO_PREFIX_RE, '').trim()
+  }
+
+  if (!zh || !/[\u4e00-\u9fff]/.test(zh)) return null
+  if (/^[”’」』）)，、。？！；：]/.test(zh)) return null
+  // 英文以完整句末标点结尾时，中文也应以正常标点闭合
+  if (/[.!?]["”’')]?$/.test(textEn.trim()) && zh.length >= 6 && !/[。！？…”’"」』）)!?.]$/.test(zh)) {
+    return null
+  }
+
+  const enWords = (textEn.match(/[A-Za-z]+/g) ?? []).length
+  const zhChars = (zh.match(/[\u4e00-\u9fff]/g) ?? []).length
+  const ratio = zhChars / Math.max(1, enWords)
+  if (enWords >= 8 && ratio < 0.65) return null
+  if (enWords >= 5 && ratio > 3.8 && zhChars >= 35) return null
+
+  return zh
+}
+
 function extractJsonArray(rawText: string): unknown[] {
   const cleaned = rawText
     .trim()
@@ -243,7 +279,8 @@ async function callLlmBatch(
 3. **角色标定**：
    - 如果是双人长对话（通常是 Section A/B 中的 Conversation），能辨别出男女声轮换时标为 "M"（男声）或 "W"（女声），且 textEn 中**不要**再保留 "M:" / "W:" 前缀。
    - 如果是考试指令（Directions / Questions X to Y...）或单人独白（Passage / Lecture / News），speaker 设为 null。
-4. **纯 JSON 输出**：直接返回 JSON 数组，不要输出任何额外解释文字或 Markdown 之外的内容。`
+4. **译文纯净**：textZh 必须严格忠实对应本条 textEn，严禁在译文中夹带任何括号元注释（如“（注：...）”“（承上句）”“（此处原文缺失）”），严禁凭空添加“第X题：”前缀或将相邻句译文合并到同一条。
+5. **纯 JSON 输出**：直接返回 JSON 数组，不要输出任何额外解释文字或 Markdown 之外的内容。`
 
   const inputItems = batch.map((s) => ({
     seq: s.seq,
@@ -300,7 +337,7 @@ async function callLlmBatch(
       if (!Number.isInteger(seq)) continue
       const textEn = typeof obj.textEn === 'string' ? stripSpeakerPrefix(obj.textEn) : ''
       if (!textEn) continue
-      const textZh = typeof obj.textZh === 'string' && obj.textZh.trim() ? obj.textZh.trim() : null
+      const textZh = sanitizeRefinedZh(textEn, obj.textZh)
       map.set(seq, {
         seq,
         speaker: normalizeSpeaker(obj.speaker),

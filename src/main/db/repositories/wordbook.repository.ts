@@ -192,6 +192,8 @@ export interface WordbookRepository {
   ): CustomWordbookImportResult
   resetBookProgress(bookId: WordbookId): { cleared: number }
   listAllBookEntriesForExport(bookId: WordbookId): CustomWordbookEntryItem[]
+  /** 更新自定义词书词条的例句中文译文（用于按需 AI 翻译后持久化） */
+  updateCustomEntryExampleZh(bookId: WordbookId, word: string, exampleZh: string): boolean
 }
 
 export function createWordbookRepository(
@@ -1234,6 +1236,11 @@ export function createWordbookRepository(
         whereSql = 'WHERE srs_reps < 4 AND (srs_interval_days < 21 OR srs_interval_days IS NULL)'
       }
 
+      const hasZhCol = db
+        .prepare<[], { name: string }>(`PRAGMA table_info(vocab)`)
+        .all()
+        .some((c) => c.name === 'source_context_zh')
+
       const rows = db
         .prepare<
           unknown[],
@@ -1242,9 +1249,10 @@ export function createWordbookRepository(
             phonetic: string | null
             definition: string
             source_context: string | null
+            source_context_zh?: string | null
           }
         >(
-          `SELECT word, phonetic, definition, source_context
+          `SELECT word, phonetic, definition, source_context${hasZhCol ? ', source_context_zh' : ''}
              FROM vocab
              ${whereSql}
             ORDER BY id DESC`
@@ -1256,7 +1264,8 @@ export function createWordbookRepository(
         phonetic: r.phonetic ?? '',
         pos: extractPosFromDef(r.definition),
         definition: r.definition,
-        exampleEn: r.source_context ?? null
+        exampleEn: r.source_context ?? null,
+        exampleZh: r.source_context_zh ?? null
       }))
 
       return this.importEntries(input.bookId, entries, false)
@@ -1312,6 +1321,22 @@ export function createWordbookRepository(
         )
         .all(bookId)
       return rows.map(mapCustomEntryRow)
+    },
+
+    updateCustomEntryExampleZh(bookId: WordbookId, wordRaw: string, exampleZh: string): boolean {
+      const cleaned = exampleZh.trim()
+      const wordLower = wordRaw.trim().toLowerCase()
+      if (!cleaned || !wordLower) return false
+      const dataset = safeDataset()
+      if (isBuiltinBookId(bookId, dataset) || !hasCustomTables()) return false
+      const info = db
+        .prepare(
+          `UPDATE custom_wordbook_entries
+              SET example_zh = ?
+            WHERE book_id = ? AND word_lower = ?`
+        )
+        .run(cleaned, bookId, wordLower)
+      return info.changes > 0
     }
   }
 }
@@ -1345,5 +1370,7 @@ export const wordbookRepo: WordbookRepository = {
     repo().importEntries(bookId, entries, overwriteExisting),
   importFromPersonalVocab: (input) => repo().importFromPersonalVocab(input),
   resetBookProgress: (bookId) => repo().resetBookProgress(bookId),
-  listAllBookEntriesForExport: (bookId) => repo().listAllBookEntriesForExport(bookId)
+  listAllBookEntriesForExport: (bookId) => repo().listAllBookEntriesForExport(bookId),
+  updateCustomEntryExampleZh: (bookId, word, exampleZh) =>
+    repo().updateCustomEntryExampleZh(bookId, word, exampleZh)
 }

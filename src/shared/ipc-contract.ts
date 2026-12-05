@@ -70,6 +70,8 @@ import type {
   VocabLookupResult,
   VocabQuery,
   VocabReviewInput,
+  VocabTranslateExampleInput,
+  VocabTranslateExampleResult,
   WordbookId,
   WordbookReviewInput,
   WordbookReviewResult,
@@ -186,6 +188,10 @@ export interface IpcInvokeMap {
   [IPC.VOCAB_LIST]: { input: VocabQuery | undefined; output: VocabItem[] }
   [IPC.VOCAB_LOOKUP]: { input: { word: string }; output: VocabLookupResult }
   [IPC.VOCAB_LOOKUP_AI]: { input: VocabLookupAiInput; output: VocabLookupResult }
+  [IPC.VOCAB_TRANSLATE_EXAMPLE]: {
+    input: VocabTranslateExampleInput
+    output: VocabTranslateExampleResult
+  }
   [IPC.VOCAB_SCAN_OPTIONS]: { input: { paperId: number }; output: PaperOptionScanResult }
   [IPC.VOCAB_REVIEW]: { input: VocabReviewInput; output: VocabItem }
   [IPC.VOCAB_DELETE]: { input: { id: number }; output: void }

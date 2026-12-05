@@ -66,6 +66,7 @@ interface ReadingOption {
 interface ReadingQuestion {
   qNo: number
   stem: string
+  stemZh?: string
   options?: ReadingOption[]
 }
 
@@ -106,8 +107,8 @@ interface ExampleRecord {
   textEn: string
   textZh?: string
   sourcePaper: string
-  level: 'CET4' | 'CET6'
-  kind: 'listening' | 'reading'
+  level: 'CET4' | 'CET6' | 'ALL'
+  kind: 'listening' | 'reading' | 'syllabus_jsonl' | 'syllabus_full'
   score: number
 }
 
@@ -119,17 +120,73 @@ interface SupplementalWordInfo {
   exampleZh?: string
 }
 
+interface WritingTranslationUnit {
+  seq?: number
+  sentenceCn?: string
+  translationEn?: string
+}
+
+interface WritingTranslationSet {
+  level?: 'CET4' | 'CET6'
+  year?: number
+  month?: number
+  setNo?: number
+  title?: string
+  writing?: {
+    essay?: string
+    essayCn?: string
+  }
+  translation?: {
+    units?: WritingTranslationUnit[]
+  }
+}
+
+interface WritingTranslationPayload {
+  sets?: WritingTranslationSet[]
+}
+
 const ROOT = resolve(__dirname, '..')
 const SYLLABUS_PATH = join(ROOT, '.tmp', 'syllabus', 'cet-syllabus.json')
 const DICT_PATH = join(ROOT, 'resources', 'dict-core.json')
 const SEED_DB_PATH = join(ROOT, 'resources', 'seed.db')
 const READING_BANK_PATH = join(ROOT, 'resources', 'reading-bank.json')
+const WRITING_TRANS_PATH = join(ROOT, 'resources', 'cet6-writing-translation.json')
+const ZH_OVERRIDES_PATH = join(ROOT, 'scripts', 'data', 'wordbook-zh-overrides.json')
 const CET6_SENTENCE_JSONL =
   'D:\\MCLDownload\\cet6_writing_translation_guide\\cet6_vocabulary\\raw\\cet6_sentence.jsonl'
 const OUT_PATH = join(ROOT, 'resources', 'wordbooks.json')
 
 const BOILERPLATE_RE =
-  /directions|college english test|listening comprehension|in this section, you will hear|mark the corresponding letter|answer sheet|line through|end of section|you will hear|now let us begin|questions \d+ to \d+|after you hear a question|choose the best answer|draw a single line|you are required to|you should decide on the best choice/i
+  /directions|college english test|listening comprehension|in this section, you will hear|mark the corresponding letter|answer sheet|line through|end of section|you will hear|now let us begin|questions? \d+(?:\s*(?:to|through|and|-)\s*\d+)?|after you hear a question|choose the best answer|draw a single line|you are required to|you should decide on the best choice|you have just heard/i
+
+/** 听力/阅读考试提问句与题干特征（禁止作为词汇学习例句） */
+const EXAM_QUESTION_STEM_RE =
+  /^(?:questions?\s+\d+|q\s*\d+|section\s+[a-c]\b|conversation\s+(?:\d+|one|two|three)\b|passage\s+(?:\d+|one|two|three)\b|news\s+reports?\s+(?:\d+|one|two|three)\b|recordings?\s+(?:\d+|one|two|three)\b|lectures?\s+(?:\d+|one|two|three)\b|(?:what|why|how|which|where|when|who)\s+(?:does|do|did|is|are|was|were|can|could|may|might|will|would|should|has|have|had)\b)/i
+
+/** 题干内部线索（如阅读题干 "in Paragraph 5" / "most probably means" / 听力题干 "according to the woman" / 选择题 "Which of the following"） */
+const EXAM_STEM_HINT_RE =
+  /\b(?:which\s+of\s+the\s+following|italicized\s+parts|in\s+para(?:graph)?\.?\s*\d+|line\s+\d+,\s*paragraph\s+\d+|most\s+probably\s+means|from\s+the\s+(?:conversation|passage|news\s+report|recording|lecture)|according\s+to\s+the\s+(?:man|woman|speaker|passage|conversation|author)|does\s+the\s+(?:man|woman|speaker|author)\s+(?:say|mean|imply|suggest|think|mention)|do\s+we\s+learn\s+(?:about|from))\b/i
+
+/** 英文残缺/OCR脏字符/缺数特征 */
+const DIRTY_EN_RE =
+  /\{\{|\}\}|__\(|__|\uFFFD|&(?:amp|quot|nbsp|lt|gt);|<[^>]+>|[\t\r\n]|_{2,}|…|\.\.\.|\[\s*[a-zA-Z]+\s*\]|\d\(\d+\)|[a-z]\s+ette\b|\bin\s+troduced\b|\bcloselyrelated\b|[a-z]-\s+[a-z]|\b(?:learn|over|nearly|about|around|more than|less than|at least|until|by)\s+(?:percent|countries|p\.m\.|a\.m\.)\b|\bdies of Japanese genes\b|\bwill see your personality\b|\bto cheek (?:my|your|the|his|her) email\b/i
+
+/** 英文句子缺少标点后空格的明显 OCR 粘连（如 `article.I` 或 `dead,her`，排除缩写与小数） */
+const OCR_MISSING_SPACE_RE = /(?:[a-z]{3,}\.[A-Z][a-z]+|[a-z]{3,},[A-Za-z]{2,})/
+
+/** 说话人前缀（如 `M:` / `W:`） */
+const SPEAKER_PREFIX_EN_RE = /^(?:[MW]|Man|Woman|Narrator)\s*[:：]/
+
+/** 中文译文 AI 元注释 / 脏标记 / 题号前缀 */
+const ZH_LEAKED_NOTE_RE =
+  /[（(]\s*(?:注[：:]|承上句|此句|序号|原文|合并|接上句|此处)|(?:注[：:]|承上句|合并翻译|此处原文|原文缺失|按对应拆分|保持连贯)/
+const ZH_QUESTION_OR_SPEAKER_PREFIX_RE =
+  /^(?:第\s*\d+\s*题|问题\s*\d+|对话\s*\d+|短文\s*\d+|讲座\s*\d+|第一篇|第二篇|第三篇|[男女WM]\s*[:：]|问\s*[:：])/
+const ZH_INLINE_QNO_RE = /第\s*\d+\s*题[：:，,]/
+const ZH_DIRTY_RE = /_{2,}|\{\{|\}\}|\uFFFD|<[^>]+>|\*\*|…|\.\.\.|[\t\r\n]/
+const ZH_DUP_CLAUSE_RE = /([\u4e00-\u9fff]{5,})[，。、\s]*\1/
+/** 译文句末附带“。的职场环境。”这类断句继承残尾碎片 */
+const ZH_FRAGMENT_TAIL_RE = /[。！？]\s*(?:的|地|得|了|着|过|吗|呢|吧)[\u4e00-\u9fff]{1,10}[。！？]$/
 
 const STOP_WORDS = new Set([
   'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'had', 'her', 'was', 'one',
@@ -263,6 +320,11 @@ function formatReadingPaperTitle(year: number, month: number, setNo: number, lev
   return `${year}年${m}月 ${level} 第${setNo}套 阅读`
 }
 
+function formatTranslationPaperTitle(year: number, month: number, setNo: number, level: string): string {
+  const m = String(month).padStart(2, '0')
+  return `${year}年${m}月 ${level} 第${setNo}套 翻译`
+}
+
 function isPhraseBlocked(phrase: string): boolean {
   const p = phrase.toLowerCase().trim()
   if (!p || !p.includes(' ')) return true
@@ -273,21 +335,201 @@ function isPhraseBlocked(phrase: string): boolean {
   return BAD_PHRASE_PATTERNS.some((re) => re.test(p))
 }
 
+/**
+ * 清洗并校验英文例句质量：
+ * - 剥离牛津/柯林斯内联英文释义 `(= ...)` 并修复标点前多余空格
+ * - 拒绝听力/阅读题干、考试指令、残句、填空横线、省略号截断、OCR 脏字符、过短/过长句
+ */
+function cleanAndValidateExampleEn(raw: string | undefined | null): string | null {
+  if (!raw) return null
+  let s = raw
+    .replace(/\{\{\d+\}\}/g, ' ')
+    .replace(/__\(\d+\)__/g, ' ')
+    // 剥离词典例句中的内联英文解释 `(= ...)`
+    .replace(/\s*\(\s*=[^)]*\)/g, '')
+    // 修正剥离注释后残留的标点前空格（如 `office .` -> `office.`）
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  if (!s) return null
+  if (s.length < 35 || s.length > 165) return null
+  if (SPEAKER_PREFIX_EN_RE.test(s)) return null
+  if (BOILERPLATE_RE.test(s)) return null
+  if (EXAM_QUESTION_STEM_RE.test(s)) return null
+  if (EXAM_STEM_HINT_RE.test(s)) return null
+  if (DIRTY_EN_RE.test(s)) return null
+  if (OCR_MISSING_SPACE_RE.test(s)) return null
+  // 必须以大写字母或左引号+大写字母开头
+  if (!/^[A-Z]/.test(s) && !/^[“"‘'][A-Z]/.test(s)) return null
+  // 必须以合法句末标点闭合（排除连字符断尾 ins- 及无标点短语）
+  if (!/[.!?]["”’')]?$/.test(s)) return null
+  // 拒绝英文残缺收尾连字符
+  if (/-[.!?]?$/.test(s)) return null
+  // 拒绝不配对的双引号（多为跨句引语被硬切后的半段）
+  const asciiQuotes = (s.match(/"/g) ?? []).length
+  if (asciiQuotes % 2 !== 0) return null
+  const firstOpenEnQ = s.indexOf('“')
+  const firstCloseEnQ = s.indexOf('”')
+  if (firstCloseEnQ >= 0 && (firstOpenEnQ < 0 || firstCloseEnQ < firstOpenEnQ)) return null
+
+  const words = s.match(/[A-Za-z]+/g) ?? []
+  if (words.length < 6) return null
+
+  return s
+}
+
+/**
+ * 清洗并校验中文译文质量：
+ * - 拦截 AI 元注释、题号前缀、无正常标点截断、多句串台、严重长度比异常、重复子句
+ * - 不合格时返回 undefined（绝不让脏译文污染词书）
+ */
+function cleanAndValidateExampleZh(textEn: string, rawZh: string | undefined | null): string | undefined {
+  if (!rawZh) return undefined
+  const zh = rawZh.replace(/\s+/g, ' ').trim()
+  if (!zh) return undefined
+
+  if (!/[\u4e00-\u9fff]/.test(zh)) return undefined
+  if (ZH_LEAKED_NOTE_RE.test(zh)) return undefined
+  if (ZH_QUESTION_OR_SPEAKER_PREFIX_RE.test(zh)) return undefined
+  if (ZH_INLINE_QNO_RE.test(zh)) return undefined
+  if (ZH_DIRTY_RE.test(zh)) return undefined
+  if (ZH_DUP_CLAUSE_RE.test(zh)) return undefined
+  if (ZH_FRAGMENT_TAIL_RE.test(zh)) return undefined
+  // 拒绝孤立闭合引号（典型前句译文尾部串台，如 `部分。”威廉...` 或 `搬迁实现了。”该村...`）
+  const firstOpenZhQ = zh.indexOf('“')
+  const firstCloseZhQ = zh.indexOf('”')
+  if (firstCloseZhQ >= 0 && (firstOpenZhQ < 0 || firstCloseZhQ < firstOpenZhQ)) return undefined
+  // 句首为异常闭合引号或标点（说明从上一句末尾截断串台而来）
+  if (/^[”’」』）)，、。？！；：]/.test(zh)) return undefined
+  // 末尾必须正常标点收尾（拦截拦腰截断译文）
+  if (!/[。！？…”’"」』）)!?.]$/.test(zh)) return undefined
+
+  const enWords = (textEn.match(/[A-Za-z]+/g) ?? []).length
+  const zhChars = (zh.match(/[\u4e00-\u9fff]/g) ?? []).length
+  const ratio = zhChars / Math.max(1, enWords)
+
+  // 中英长度比极端异常：严重截断/错位 或 多句串台
+  if (enWords >= 8 && ratio < 0.75) return undefined
+  if (enWords >= 12 && ratio < 0.85 && zhChars < 12) return undefined
+  if (enWords >= 5 && ratio > 3.6 && zhChars >= 30) return undefined
+
+  // 单英句配多中句串台检查（例如一英配三中，或两中后仍拖截断尾巴）
+  const enSentCount = textEn.split(/[.!?]+["”’']?\s+(?=[A-Z“"])/).filter((p) => p.trim().length > 0).length
+  const zhSentCount = zh.split(/[。！？]+[”’"]?/).filter((p) => p.trim().length >= 3).length
+  if (enSentCount === 1 && zhSentCount >= 3) return undefined
+
+  return zh
+}
+
+/** 规则屈折还原候选（用于目标词一致性校验，覆盖常见规则变化） */
+function getSimpleStems(token: string): string[] {
+  const out: string[] = []
+  if (token.endsWith('ies') && token.length > 4) out.push(token.slice(0, -3) + 'y')
+  if (token.endsWith('es') && token.length > 3) out.push(token.slice(0, -2))
+  if (token.endsWith('s') && token.length > 2) out.push(token.slice(0, -1))
+  if (token.endsWith('ied') && token.length > 4) out.push(token.slice(0, -3) + 'y')
+  if (token.endsWith('ed') && token.length > 3) {
+    const stem = token.slice(0, -2)
+    out.push(stem, token.slice(0, -1))
+    if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
+      out.push(stem.slice(0, -1))
+    }
+  }
+  if (token.endsWith('ing') && token.length > 4) {
+    const stem = token.slice(0, -3)
+    out.push(stem, stem + 'e')
+    if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
+      out.push(stem.slice(0, -1))
+    }
+  }
+  if (token.endsWith('ier') && token.length > 4) out.push(token.slice(0, -3) + 'y')
+  if (token.endsWith('er') && token.length > 3) {
+    const stem = token.slice(0, -2)
+    out.push(stem, token.slice(0, -1))
+    if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) {
+      out.push(stem.slice(0, -1))
+    }
+  }
+  if (token.endsWith('iest') && token.length > 5) out.push(token.slice(0, -4) + 'y')
+  if (token.endsWith('est') && token.length > 4) {
+    const stem = token.slice(0, -3)
+    out.push(stem, token.slice(0, -2))
+  }
+  return out
+}
+
+/** 验证英文例句确实包含目标单词（或其合法屈折变化）或目标短语 */
+function sentenceMatchesTarget(
+  textEn: string,
+  target: string,
+  dict: CoreDictPayload
+): boolean {
+  const normTarget = target.toLowerCase().replace(/’/g, "'").trim()
+  if (!normTarget) return false
+
+  const rawTokens = textEn.toLowerCase().match(/[a-z]+(?:['’-][a-z]+)*/g) ?? []
+  const tokens = rawTokens.map((t) => t.replace(/’/g, "'"))
+  if (tokens.length === 0) return false
+
+  if (normTarget.includes(' ')) {
+    const phraseParts = normTarget.split(/\s+/)
+    const n = phraseParts.length
+    for (let i = 0; i + n <= tokens.length; i++) {
+      let ok = true
+      for (let j = 0; j < n; j++) {
+        const tok = tokens[i + j]!
+        const expected = phraseParts[j]!
+        if (tok === expected) continue
+        // 允许短语首词出现屈折变化（如 falling in love -> fall in love）
+        if (j === 0) {
+          const lem = dict.lemmas[tok]
+          if (lem === expected || getSimpleStems(tok).includes(expected)) continue
+        }
+        ok = false
+        break
+      }
+      if (ok) return true
+    }
+    return false
+  }
+
+  // 单词匹配：精确命中、词典 lemmas 还原、或规则屈折还原
+  for (const tok of tokens) {
+    if (tok === normTarget) return true
+    if (dict.lemmas[tok] === normTarget) return true
+    if (getSimpleStems(tok).includes(normTarget)) return true
+  }
+  return false
+}
+
+/**
+ * 例句分层打分（严禁无译文真题句覆盖高质量双语例句）：
+ * - Tier 1 (3000+): 高质量双语听力真题句
+ * - Tier 2 (2600+): 高质量双语阅读真题句
+ * - Tier 3 (2000+): 高质量双语考纲例句（jsonl 优先于 full_list）
+ * - Tier 4 (800+) : 无译文听力真题句（仅作无双语源时的兜底）
+ * - Tier 5 (500+) : 无译文阅读真题句（仅作兜底）
+ */
 function scoreExample(
-  kind: 'listening' | 'reading',
+  kind: 'listening' | 'reading' | 'syllabus_jsonl' | 'syllabus_full',
   textEn: string,
   textZh: string | undefined,
   year: number
 ): number {
-  let score = kind === 'listening' ? 1000 : 500
-  if (textZh) score += 400
-  const len = textEn.length
-  if (kind === 'listening') {
-    if (len >= 40 && len <= 155) score += 200
-    else if (len >= 30 && len <= 170) score += 50
+  let score = 0
+  if (textZh) {
+    if (kind === 'listening') score = 3000
+    else if (kind === 'reading') score = 2600
+    else if (kind === 'syllabus_jsonl') score = 2200
+    else score = 2000
   } else {
-    if (len >= 40 && len <= 160) score += 200
+    score = kind === 'listening' ? 800 : 500
   }
+
+  const len = textEn.length
+  if (len >= 45 && len <= 135) score += 200
+  else if (len >= 35 && len <= 155) score += 100
   score += Math.max(0, year - 2000)
   return score
 }
@@ -306,36 +548,38 @@ function splitCleanReadingSentences(paragraph: string): string[] {
   const out: string[] = []
 
   for (const part of rawParts) {
-    let s = part
+    const candidate = part
       .replace(/<DOT>/g, '.')
       .replace(/^(?:\(\d+\)|\[\d+\]|[A-Z]\)|\d+\.)\s*/, '')
       .trim()
 
-    if (!s) continue
-    if (s.includes('{{') || s.includes('}}') || s.includes('__(') || s.includes(')__')) continue
-    if (s.length < 40 || s.length > 160) continue
-    if (BOILERPLATE_RE.test(s)) continue
-    if (!/[.!?]["”’']?$/.test(s)) continue
-    if (!/^[A-Z“"‘']/.test(s)) continue
-    const wordCount = (s.match(/[A-Za-z]+/g) ?? []).length
-    if (wordCount < 6) continue
-
-    s = s.replace(/\s+/g, ' ')
-    out.push(s)
+    const cleaned = cleanAndValidateExampleEn(candidate)
+    if (cleaned) out.push(cleaned)
   }
 
   return out
 }
 
 async function loadSupplementalSentences(
+  dict: CoreDictPayload,
+  syllabusWordSet: Set<string>,
   phraseSet: Set<string>
 ): Promise<{
   wordInfo: Map<string, SupplementalWordInfo>
+  sharedWordExamples: Map<string, ExampleRecord>
   phraseExamples: Map<string, { exampleEn: string; exampleZh: string }>
 }> {
   const wordInfo = new Map<string, SupplementalWordInfo>()
+  const sharedWordExamples = new Map<string, ExampleRecord>()
   const phraseExamples = new Map<string, { exampleEn: string; exampleZh: string }>()
-  if (!existsSync(CET6_SENTENCE_JSONL)) return { wordInfo, phraseExamples }
+  if (!existsSync(CET6_SENTENCE_JSONL)) return { wordInfo, sharedWordExamples, phraseExamples }
+
+  const considerShared = (key: string, rec: ExampleRecord): void => {
+    const prev = sharedWordExamples.get(key)
+    if (!prev || rec.score > prev.score) {
+      sharedWordExamples.set(key, rec)
+    }
+  }
 
   const rl = createInterface({
     input: createReadStream(CET6_SENTENCE_JSONL, { encoding: 'utf8' }),
@@ -369,15 +613,19 @@ async function loadSupplementalSentences(
         .slice(0, 2)
         .join('；')
 
-      const normalizedSents = (obj.sentences ?? [])
-        .map((s) => ({
-          en: (s.sentence ?? s.sContent ?? '').replace(/\s+/g, ' ').trim(),
-          zh: (s.translation ?? s.sCn ?? '').replace(/\s+/g, ' ').trim()
-        }))
-        .filter((s) => s.en.length >= 25 && s.en.length <= 165 && s.zh.length > 0)
+      const validSents: Array<{ en: string; zh: string }> = []
+      for (const s of obj.sentences ?? []) {
+        const cleanEn = cleanAndValidateExampleEn(s.sentence ?? s.sContent)
+        if (!cleanEn) continue
+        const cleanZh = cleanAndValidateExampleZh(cleanEn, s.translation ?? s.sCn)
+        if (!cleanZh) continue
+        validSents.push({ en: cleanEn, zh: cleanZh })
+      }
 
+      // 优先选择包含目标词且长度适中的句子作为该词专属例句
+      const matchingSents = validSents.filter((s) => sentenceMatchesTarget(s.en, w, dict))
       const bestSent =
-        normalizedSents.find((s) => s.en.length >= 40 && s.en.length <= 150) ?? normalizedSents[0]
+        matchingSents.find((s) => s.en.length >= 45 && s.en.length <= 135) ?? matchingSents[0]
 
       wordInfo.set(w, {
         ...(phonetic ? { phonetic } : {}),
@@ -386,19 +634,33 @@ async function loadSupplementalSentences(
         ...(bestSent ? { exampleEn: bestSent.en, exampleZh: bestSent.zh } : {})
       })
 
-      // 顺便为未在真题命中例句的短语收集双语例句兜底
-      for (const s of normalizedSents) {
-        if (s.en.length < 35 || s.en.length > 155) continue
-        const tokens = s.en.toLowerCase().match(/[a-z]+(?:['’-][a-z]+)*/g)
-        if (!tokens || tokens.length < 2) continue
+      // 将全部高质量双语考纲例句建立倒排索引，为未命中真题双语句的词条与短语兜底
+      for (const s of validSents) {
+        const tokens = (s.en.toLowerCase().match(/[a-z]+(?:['’-][a-z]+)*/g) ?? []).map((t) =>
+          t.replace(/’/g, "'")
+        )
+        if (tokens.length < 2) continue
+
+        const sharedRec: ExampleRecord = {
+          textEn: s.en,
+          textZh: s.zh,
+          sourcePaper: 'CET-6 考纲例句',
+          level: 'ALL',
+          kind: 'syllabus_jsonl',
+          // 跨词共享池略低于词条专属考纲句，但显著高于无译文真题句
+          score: scoreExample('syllabus_jsonl', s.en, s.zh, 2000) - 350
+        }
+
         for (let i = 0; i < tokens.length; i++) {
-          const t0 = tokens[i]!.replace(/’/g, "'")
+          const raw = tokens[i]!
+          const base = resolveWordBase(raw, dict, syllabusWordSet)
+          if (base && sentenceMatchesTarget(s.en, base, dict)) {
+            considerShared(base, sharedRec)
+          }
+
           for (let n = 2; n <= 4 && i + n <= tokens.length; n++) {
-            const cand = tokens
-              .slice(i, i + n)
-              .map((t) => t.replace(/’/g, "'"))
-              .join(' ')
-            if (cand !== t0 && phraseSet.has(cand) && !phraseExamples.has(cand)) {
+            const cand = tokens.slice(i, i + n).join(' ')
+            if (cand !== raw && phraseSet.has(cand) && !phraseExamples.has(cand)) {
               phraseExamples.set(cand, { exampleEn: s.en, exampleZh: s.zh })
             }
           }
@@ -409,7 +671,7 @@ async function loadSupplementalSentences(
     }
   }
 
-  return { wordInfo, phraseExamples }
+  return { wordInfo, sharedWordExamples, phraseExamples }
 }
 
 function resolveWordBase(
@@ -469,19 +731,16 @@ function collectAllExamCorpus(
 
     let exampleRec: ExampleRecord | null = null
     if (allowAsExample) {
-      const trimmed = cleaned.replace(/\s+/g, ' ')
-      const validLen =
-        kind === 'listening'
-          ? trimmed.length >= 30 && trimmed.length <= 170
-          : trimmed.length >= 40 && trimmed.length <= 160
-      if (validLen) {
+      const validEn = cleanAndValidateExampleEn(textEn)
+      if (validEn) {
+        const validZh = cleanAndValidateExampleZh(validEn, textZh)
         exampleRec = {
-          textEn: trimmed,
-          ...(textZh ? { textZh } : {}),
+          textEn: validEn,
+          ...(validZh ? { textZh: validZh } : {}),
           sourcePaper,
           level,
           kind,
-          score: scoreExample(kind, trimmed, textZh, year)
+          score: scoreExample(kind, validEn, validZh, year)
         }
       }
     }
@@ -496,7 +755,7 @@ function collectAllExamCorpus(
         } else {
           wordFreqCet6.set(base, (wordFreqCet6.get(base) ?? 0) + 1)
         }
-        if (exampleRec) {
+        if (exampleRec && sentenceMatchesTarget(exampleRec.textEn, base, dict)) {
           considerExample(wordExamplesAll, base, exampleRec)
           if (level === 'CET4') considerExample(wordExamplesCet4, base, exampleRec)
           else considerExample(wordExamplesCet6, base, exampleRec)
@@ -510,7 +769,9 @@ function collectAllExamCorpus(
           .join(' ')
         if (phraseSet.has(phrase)) {
           phraseFreq.set(phrase, (phraseFreq.get(phrase) ?? 0) + 1)
-          if (exampleRec) considerExample(phraseExamples, phrase, exampleRec)
+          if (exampleRec && sentenceMatchesTarget(exampleRec.textEn, phrase, dict)) {
+            considerExample(phraseExamples, phrase, exampleRec)
+          }
         }
       }
     }
@@ -624,7 +885,7 @@ function collectAllExamCorpus(
             for (let i = 0; i < tokens.length; i++) {
               const raw = tokens[i]!.replace(/’/g, "'")
               const base = resolveWordBase(raw, dict, syllabusWordSet)
-              if (base) {
+              if (base && sentenceMatchesTarget(sent, base, dict)) {
                 considerExample(wordExamplesAll, base, rec)
                 if (paper.level === 'CET4') considerExample(wordExamplesCet4, base, rec)
                 else considerExample(wordExamplesCet6, base, rec)
@@ -634,7 +895,7 @@ function collectAllExamCorpus(
                   .slice(i, i + n)
                   .map((t) => t.replace(/’/g, "'"))
                   .join(' ')
-                if (phraseSet.has(phrase)) {
+                if (phraseSet.has(phrase) && sentenceMatchesTarget(sent, phrase, dict)) {
                   considerExample(phraseExamples, phrase, rec)
                 }
               }
@@ -650,7 +911,18 @@ function collectAllExamCorpus(
 
         for (const q of passage.questions ?? []) {
           if (q.stem) {
-            processText(q.stem, undefined, paper.year, paperTitle, paper.level, 'reading', false)
+            // 长篇信息匹配题的 stem 是完整真题陈述句且附带精准 stemZh，通过质量守卫后纳入双语阅读例句池
+            const allowStemAsExample =
+              passage.passageType === 'matching' && Boolean(q.stemZh && q.stemZh.trim())
+            processText(
+              q.stem,
+              allowStemAsExample ? q.stemZh : undefined,
+              paper.year,
+              paperTitle,
+              paper.level,
+              'reading',
+              allowStemAsExample
+            )
           }
           for (const opt of q.options ?? []) {
             if (opt.content) {
@@ -670,6 +942,58 @@ function collectAllExamCorpus(
     }
   }
 
+  // 3. 翻译真题逐句精解双语例句（resources/cet6-writing-translation.json，不计入听读考频，仅补充高质量双语真题例句池）
+  if (existsSync(WRITING_TRANS_PATH)) {
+    const wt = JSON.parse(readFileSync(WRITING_TRANS_PATH, 'utf8')) as WritingTranslationPayload
+    const sortedSets = [...(wt.sets ?? [])].sort(
+      (a, b) => (b.year ?? 0) - (a.year ?? 0) || (b.month ?? 0) - (a.month ?? 0) || (a.setNo ?? 1) - (b.setNo ?? 1)
+    )
+    for (const set of sortedSets) {
+      const level: 'CET4' | 'CET6' = set.level === 'CET4' ? 'CET4' : 'CET6'
+      const year = set.year ?? 2020
+      const month = set.month ?? 6
+      const setNo = set.setNo ?? 1
+      const paperTitle = formatTranslationPaperTitle(year, month, setNo, level)
+
+      for (const u of set.translation?.units ?? []) {
+        const cleanEn = cleanAndValidateExampleEn(u.translationEn)
+        if (!cleanEn) continue
+        const cleanZh = cleanAndValidateExampleZh(cleanEn, u.sentenceCn)
+        if (!cleanZh) continue
+
+        const tokens = (cleanEn.toLowerCase().match(/[a-z]+(?:['’-][a-z]+)*/g) ?? []).map((t) =>
+          t.replace(/’/g, "'")
+        )
+        if (tokens.length === 0) continue
+
+        const rec: ExampleRecord = {
+          textEn: cleanEn,
+          textZh: cleanZh,
+          sourcePaper: paperTitle,
+          level,
+          kind: 'reading',
+          score: scoreExample('reading', cleanEn, cleanZh, year) - 50
+        }
+
+        for (let i = 0; i < tokens.length; i++) {
+          const raw = tokens[i]!
+          const base = resolveWordBase(raw, dict, syllabusWordSet)
+          if (base && sentenceMatchesTarget(cleanEn, base, dict)) {
+            considerExample(wordExamplesAll, base, rec)
+            if (level === 'CET4') considerExample(wordExamplesCet4, base, rec)
+            else considerExample(wordExamplesCet6, base, rec)
+          }
+          for (let n = 2; n <= 4 && i + n <= tokens.length; n++) {
+            const phrase = tokens.slice(i, i + n).join(' ')
+            if (phraseSet.has(phrase) && sentenceMatchesTarget(cleanEn, phrase, dict)) {
+              considerExample(phraseExamples, phrase, rec)
+            }
+          }
+        }
+      }
+    }
+  }
+
   return {
     wordFreqAll,
     wordFreqCet4,
@@ -682,14 +1006,32 @@ function collectAllExamCorpus(
   }
 }
 
+function loadZhOverrides(): Map<string, string> {
+  const map = new Map<string, string>()
+  if (!existsSync(ZH_OVERRIDES_PATH)) return map
+  try {
+    const raw = JSON.parse(readFileSync(ZH_OVERRIDES_PATH, 'utf8')) as Record<string, string>
+    for (const [en, zh] of Object.entries(raw)) {
+      if (typeof en !== 'string' || typeof zh !== 'string') continue
+      const cleanZh = cleanAndValidateExampleZh(en, zh)
+      if (cleanZh) map.set(en.trim(), cleanZh)
+    }
+  } catch {
+    // 覆盖表读取失败不阻断构建
+  }
+  return map
+}
+
 function buildWordItem(
   word: string,
   freq: number,
   dict: CoreDictPayload,
   syllabusEntry: SyllabusWordEntry,
   sup: SupplementalWordInfo | undefined,
+  sharedSupExample: ExampleRecord | undefined,
   primaryExample: ExampleRecord | undefined,
   fallbackExample: ExampleRecord | undefined,
+  zhOverrides: Map<string, string>,
   bookKind: 'cet4' | 'cet6'
 ): WordbookWordItem | null {
   const tuple = dict.entries[word]
@@ -705,33 +1047,66 @@ function buildWordItem(
 
   const pos = extractPos(definition, syllabusEntry.pos || sup?.pos)
 
-  const ex = primaryExample ?? fallbackExample
-  let exampleFields: { exampleEn?: string; exampleZh?: string; sourcePaper?: string } = {}
-  if (ex) {
-    exampleFields = {
-      exampleEn: ex.textEn,
-      ...(ex.textZh ? { exampleZh: ex.textZh } : {}),
-      sourcePaper: ex.sourcePaper
-    }
-  } else if (bookKind === 'cet4' && syllabusEntry.exampleEn) {
-    exampleFields = {
-      exampleEn: syllabusEntry.exampleEn.trim(),
-      ...(syllabusEntry.exampleZh ? { exampleZh: syllabusEntry.exampleZh.trim() } : {}),
-      sourcePaper: 'CET-4 考纲例句'
-    }
-  } else if (sup?.exampleEn) {
-    exampleFields = {
-      exampleEn: sup.exampleEn,
-      ...(sup.exampleZh ? { exampleZh: sup.exampleZh } : {}),
-      sourcePaper: 'CET-6 考纲例句'
-    }
-  } else if (syllabusEntry.exampleEn) {
-    exampleFields = {
-      exampleEn: syllabusEntry.exampleEn.trim(),
-      ...(syllabusEntry.exampleZh ? { exampleZh: syllabusEntry.exampleZh.trim() } : {}),
-      sourcePaper: bookKind === 'cet4' ? 'CET-4 考纲例句' : 'CET-6 考纲例句'
+  // 收集全部通过质量守卫与目标词校验的候选例句，按优先级统一择优：
+  // 高质量双语真题句 (3000/2600+) > 词条专属双语考纲句 (jsonl 2200+ > full 2000+)
+  // > 考纲双语共享句 (1850+) > 无译文真题句 (800/500+)
+  const candidates: ExampleRecord[] = []
+
+  if (primaryExample && sentenceMatchesTarget(primaryExample.textEn, word, dict)) {
+    // 优先本级真题（同级别微调 +15）
+    candidates.push({ ...primaryExample, score: primaryExample.score + 15 })
+  }
+  if (fallbackExample && sentenceMatchesTarget(fallbackExample.textEn, word, dict)) {
+    candidates.push(fallbackExample)
+  }
+
+  if (sup?.exampleEn && sup.exampleZh) {
+    const cleanEn = cleanAndValidateExampleEn(sup.exampleEn)
+    const cleanZh = cleanEn ? cleanAndValidateExampleZh(cleanEn, sup.exampleZh) : undefined
+    if (cleanEn && cleanZh && sentenceMatchesTarget(cleanEn, word, dict)) {
+      candidates.push({
+        textEn: cleanEn,
+        textZh: cleanZh,
+        sourcePaper: bookKind === 'cet4' ? 'CET-4 考纲例句' : 'CET-6 考纲例句',
+        level: bookKind === 'cet4' ? 'CET4' : 'CET6',
+        kind: 'syllabus_jsonl',
+        score: scoreExample('syllabus_jsonl', cleanEn, cleanZh, 2000)
+      })
     }
   }
+
+  if (syllabusEntry.exampleEn) {
+    const cleanEn = cleanAndValidateExampleEn(syllabusEntry.exampleEn)
+    const cleanZh = cleanEn ? cleanAndValidateExampleZh(cleanEn, syllabusEntry.exampleZh) : undefined
+    if (cleanEn && cleanZh && sentenceMatchesTarget(cleanEn, word, dict)) {
+      candidates.push({
+        textEn: cleanEn,
+        textZh: cleanZh,
+        sourcePaper: bookKind === 'cet4' ? 'CET-4 考纲例句' : 'CET-6 考纲例句',
+        level: bookKind === 'cet4' ? 'CET4' : 'CET6',
+        kind: 'syllabus_full',
+        score: scoreExample('syllabus_full', cleanEn, cleanZh, 2000)
+      })
+    }
+  }
+
+  if (sharedSupExample && sharedSupExample.textZh && sentenceMatchesTarget(sharedSupExample.textEn, word, dict)) {
+    candidates.push({
+      ...sharedSupExample,
+      sourcePaper: bookKind === 'cet4' ? 'CET-4 考纲例句' : 'CET-6 考纲例句'
+    })
+  }
+
+  candidates.sort((a, b) => b.score - a.score)
+  const best = candidates[0]
+  const resolvedZh = best ? (best.textZh ?? zhOverrides.get(best.textEn)) : undefined
+  const exampleFields: { exampleEn?: string; exampleZh?: string; sourcePaper?: string } = best
+    ? {
+        exampleEn: best.textEn,
+        ...(resolvedZh ? { exampleZh: resolvedZh } : {}),
+        sourcePaper: best.sourcePaper
+      }
+    : {}
 
   return {
     word,
@@ -775,7 +1150,49 @@ async function main(): Promise<void> {
   const phraseSet = new Set<string>(validPhraseEntries.keys())
 
   const corpus = collectAllExamCorpus(dict, syllabusWordSet, phraseSet)
-  const sup = await loadSupplementalSentences(phraseSet)
+  const sup = await loadSupplementalSentences(dict, syllabusWordSet, phraseSet)
+  const zhOverrides = loadZhOverrides()
+
+  // 将 syllabus 中高质量双语考纲例句也纳入共享双语兜底池（仅用于弥补无译文词条与短语，权重低于 jsonl）
+  const indexSyllabusShared = (entriesMap: Record<string, SyllabusWordEntry> | undefined): void => {
+    for (const entry of Object.values(entriesMap ?? {})) {
+      if (!entry.exampleEn || !entry.exampleZh) continue
+      const cleanEn = cleanAndValidateExampleEn(entry.exampleEn)
+      if (!cleanEn) continue
+      const cleanZh = cleanAndValidateExampleZh(cleanEn, entry.exampleZh)
+      if (!cleanZh) continue
+      const tokens = (cleanEn.toLowerCase().match(/[a-z]+(?:['’-][a-z]+)*/g) ?? []).map((t) =>
+        t.replace(/’/g, "'")
+      )
+      if (tokens.length < 2) continue
+      const rec: ExampleRecord = {
+        textEn: cleanEn,
+        textZh: cleanZh,
+        sourcePaper: 'CET-4 考纲例句',
+        level: 'ALL',
+        kind: 'syllabus_full',
+        score: scoreExample('syllabus_full', cleanEn, cleanZh, 2000) - 450
+      }
+      for (let i = 0; i < tokens.length; i++) {
+        const raw = tokens[i]!
+        const base = resolveWordBase(raw, dict, syllabusWordSet)
+        if (base && sentenceMatchesTarget(cleanEn, base, dict)) {
+          const prev = sup.sharedWordExamples.get(base)
+          if (!prev || rec.score > prev.score) {
+            sup.sharedWordExamples.set(base, rec)
+          }
+        }
+        for (let n = 2; n <= 4 && i + n <= tokens.length; n++) {
+          const cand = tokens.slice(i, i + n).join(' ')
+          if (cand !== raw && phraseSet.has(cand) && !sup.phraseExamples.has(cand)) {
+            sup.phraseExamples.set(cand, { exampleEn: cleanEn, exampleZh: cleanZh })
+          }
+        }
+      }
+    }
+  }
+  indexSyllabusShared(syllabus.cet4)
+  indexSyllabusShared(syllabus.cet6)
 
   // 1. 构建 cet4_core：严格取自 syllabus.cet4，剔除 isBasicCore 与基础核心词，绝不混入六级星标专属词
   const cet4Words: WordbookWordItem[] = []
@@ -794,8 +1211,10 @@ async function main(): Promise<void> {
       dict,
       entry,
       sup.wordInfo.get(w),
+      sup.sharedWordExamples.get(w),
       corpus.wordExamplesCet4.get(w),
       corpus.wordExamplesAll.get(w),
+      zhOverrides,
       'cet4'
     )
     if (item) {
@@ -822,8 +1241,10 @@ async function main(): Promise<void> {
       dict,
       entry,
       sup.wordInfo.get(w),
+      sup.sharedWordExamples.get(w),
       corpus.wordExamplesCet6.get(w),
       corpus.wordExamplesAll.get(w),
+      zhOverrides,
       'cet6'
     )
     if (item) {
@@ -843,6 +1264,29 @@ async function main(): Promise<void> {
 
     const ex = corpus.phraseExamples.get(phrase)
     const supEx = sup.phraseExamples.get(phrase)
+    // 严格遵守选句优先级：双语真题句 > 双语考纲句 > 无译文真题句
+    let phraseExampleFields: { exampleEn?: string; exampleZh?: string; sourcePaper?: string } = {}
+    if (ex && ex.textZh) {
+      phraseExampleFields = {
+        exampleEn: ex.textEn,
+        exampleZh: ex.textZh,
+        sourcePaper: ex.sourcePaper
+      }
+    } else if (supEx) {
+      phraseExampleFields = {
+        exampleEn: supEx.exampleEn,
+        exampleZh: supEx.exampleZh,
+        sourcePaper: entry.level === 'cet4' ? 'CET-4 考纲例句' : 'CET-6 考纲例句'
+      }
+    } else if (ex) {
+      const overrideZh = zhOverrides.get(ex.textEn)
+      phraseExampleFields = {
+        exampleEn: ex.textEn,
+        ...(overrideZh ? { exampleZh: overrideZh } : {}),
+        sourcePaper: ex.sourcePaper
+      }
+    }
+
     allPhraseCandidates.push({
       word: phrase,
       phonetic: normalizePhonetic(dictTuple?.[0]),
@@ -850,19 +1294,7 @@ async function main(): Promise<void> {
       definition: def,
       examFreq: freq,
       isHighFreq: freq >= 3,
-      ...(ex
-        ? {
-            exampleEn: ex.textEn,
-            ...(ex.textZh ? { exampleZh: ex.textZh } : {}),
-            sourcePaper: ex.sourcePaper
-          }
-        : supEx
-          ? {
-              exampleEn: supEx.exampleEn,
-              exampleZh: supEx.exampleZh,
-              sourcePaper: entry.level === 'cet4' ? 'CET-4 考纲例句' : 'CET-6 考纲例句'
-            }
-          : {})
+      ...phraseExampleFields
     })
   }
   allPhraseCandidates.sort(

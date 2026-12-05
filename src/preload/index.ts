@@ -34,6 +34,7 @@ import type {
   VocabLookupAiInput,
   VocabQuery,
   VocabReviewInput,
+  VocabTranslateExampleInput,
   WordbookId,
   WordbookReviewInput,
   WordbookStartSessionInput,
@@ -127,6 +128,8 @@ const api = {
     list: (q?: VocabQuery) => typedInvoke(IPC.VOCAB_LIST, q ?? {}),
     lookup: (word: string) => typedInvoke(IPC.VOCAB_LOOKUP, { word }),
     lookupAi: (input: VocabLookupAiInput) => typedInvoke(IPC.VOCAB_LOOKUP_AI, input),
+    translateExample: (input: VocabTranslateExampleInput) =>
+      typedInvoke(IPC.VOCAB_TRANSLATE_EXAMPLE, input),
     scanOptions: (paperId: number) => typedInvoke(IPC.VOCAB_SCAN_OPTIONS, { paperId }),
     review: (input: VocabReviewInput) => typedInvoke(IPC.VOCAB_REVIEW, input),
     delete: (id: number) => typedInvoke(IPC.VOCAB_DELETE, { id }),

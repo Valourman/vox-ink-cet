@@ -1,40 +1,56 @@
 import { createHash } from 'node:crypto'
 import {
   existsSync,
-  mkdirSync,
   readdirSync,
-  readFileSync,
-  renameSync,
   statSync,
-  unlinkSync,
-  writeFileSync
+  unlinkSync
 } from 'node:fs'
-import { readdir, stat, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { buildAudioUrl } from '../../../shared/audio-url'
 import type {
   PronounceAccent,
   PronounceCacheStats,
-  PronounceResolveResult
+  PronounceKind,
+  PronounceResolveResult,
+  PronounceSentenceProvider
 } from '../../../shared/types/domain'
 import { getPronunciationCacheDir } from '../../utils/paths'
+import {
+  buildSentenceProviderOrder,
+  buildWordProviderOrder,
+  DEFAULT_EDGE_VOICE_UK,
+  DEFAULT_EDGE_VOICE_US,
+  hasValidAudioHeader,
+  isValidAudioBuffer,
+  MAX_AUDIO_BYTES,
+  MIN_AUDIO_BYTES,
+  resetTtsCircuits,
+  synthesizeViaWaterfall
+} from './tts-providers'
 
-const MAX_TEXT_LENGTH = 200
-const MIN_AUDIO_BYTES = 512
-const MAX_AUDIO_BYTES = 2 * 1024 * 1024
-const FETCH_TIMEOUT_MS = 2500
-const MAX_CACHE_FILES = 4000
-const MAX_CACHE_BYTES = 120 * 1024 * 1024
+const MAX_TEXT_LENGTH = 500
+const MAX_CACHE_FILES = 5000
+const MAX_CACHE_BYTES = 180 * 1024 * 1024
 const PRUNE_RATIO = 0.1
 const PREFETCH_MAX_ITEMS = 6
 const PREFETCH_CONCURRENCY = 2
-const ACCENTS: readonly PronounceAccent[] = ['us', 'uk']
+const NEGATIVE_CACHE_TTL_MS = 60 * 1000
+const NEGATIVE_CACHE_MAX = 400
+const HEADER_PEEK_BYTES = 16
+
+export interface ResolvePronounceOptions {
+  kind?: PronounceKind
+  provider?: PronounceSentenceProvider
+  voice?: string
+}
 
 const inFlight = new Map<string, Promise<PronounceResolveResult>>()
+const negativeCache = new Map<string, number>()
 let isPruning = false
 
 /**
- * 规范化待发音文本：压缩空白、首尾去空、剥除控制字符，上限 200 字符。
+ * 规范化待发音文本：压缩空白、首尾去空、剥除控制字符，上限 500 字符。
  */
 export function normalizePronounceText(raw: string): string {
   if (typeof raw !== 'string') return ''
@@ -49,64 +65,164 @@ export function normalizePronounceText(raw: string): string {
   return cleaned.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT_LENGTH)
 }
 
-/**
- * 校验下载或缓存的音频二进制是否有效，拦截 HTML/JSON 错误页与截断文件。
- */
-export function isValidAudioBuffer(buf: Buffer): boolean {
-  if (!Buffer.isBuffer(buf)) return false
-  if (buf.length < MIN_AUDIO_BYTES || buf.length > MAX_AUDIO_BYTES) return false
+export { isValidAudioBuffer }
 
-  const headPreview = buf.subarray(0, 16).toString('utf8').trimStart()
-  if (headPreview.startsWith('<') || headPreview.startsWith('{')) {
-    return false
-  }
-
-  // ID3 标签（MP3）
-  if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) return true
-  // MP3 帧同步头（11 位全 1）
-  if (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return true
-  // OggS
-  if (buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53) return true
-  // RIFF (WAV)
-  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) return true
-  // MP4 / M4A ftyp box
-  if (
-    buf.length >= 8 &&
-    buf[4] === 0x66 &&
-    buf[5] === 0x74 &&
-    buf[6] === 0x79 &&
-    buf[7] === 0x70
-  ) {
-    return true
-  }
-
-  return false
+function sanitizeScopeSegment(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48)
+  return cleaned || 'default'
 }
 
-function getCacheKey(normalized: string, accent: PronounceAccent): string {
-  return `${accent}:${normalized.toLowerCase()}`
+function resolveCacheScope(
+  kind: PronounceKind,
+  accent: PronounceAccent,
+  provider: PronounceSentenceProvider,
+  voice?: string
+): string {
+  if (kind === 'word') return 'default'
+  if (provider === 'edge') {
+    const targetVoice = voice?.trim() || (accent === 'uk' ? DEFAULT_EDGE_VOICE_UK : DEFAULT_EDGE_VOICE_US)
+    return `edge_${sanitizeScopeSegment(targetVoice)}`
+  }
+  if (provider === 'ai') {
+    const targetVoice = voice?.trim() || (accent === 'uk' ? 'fable' : 'alloy')
+    return `ai_${sanitizeScopeSegment(targetVoice)}`
+  }
+  return sanitizeScopeSegment(provider)
 }
 
-function getCacheFilePath(normalized: string, accent: PronounceAccent): string {
+function getCacheKey(
+  normalized: string,
+  accent: PronounceAccent,
+  kind: PronounceKind,
+  scope: string
+): string {
+  return `v2:${kind}:${accent}:${scope}:${normalized.toLowerCase()}`
+}
+
+function getV2CacheFilePath(
+  normalized: string,
+  accent: PronounceAccent,
+  kind: PronounceKind,
+  scope: string
+): string {
   const hash = createHash('sha256')
-    .update(getCacheKey(normalized, accent))
+    .update(getCacheKey(normalized, accent, kind, scope))
+    .digest('hex')
+    .slice(0, 32)
+  return join(getPronunciationCacheDir(), 'v2', kind, accent, scope, `${hash}.mp3`)
+}
+
+/**
+ * 兼容旧版单词有道真人缓存路径（仅 word 复用，sentence 严格隔离以杜绝旧有道脏例句缓存）。
+ */
+function getLegacyWordCacheFilePath(normalized: string, accent: PronounceAccent): string {
+  const hash = createHash('sha256')
+    .update(`${accent}:${normalized.toLowerCase()}`)
     .digest('hex')
     .slice(0, 32)
   return join(getPronunciationCacheDir(), accent, `${hash}.mp3`)
 }
 
-function isCacheFileValid(filePath: string): boolean {
+/**
+ * 异步轻量校验缓存文件：仅 stat + 读取前 16 字节检查音频魔数，不阻塞主进程事件循环。
+ */
+async function isCacheFileValidAsync(filePath: string): Promise<boolean> {
+  let fh: Awaited<ReturnType<typeof open>> | null = null
   try {
-    if (!existsSync(filePath)) return false
-    const st = statSync(filePath)
+    const st = await stat(filePath)
     if (!st.isFile() || st.size < MIN_AUDIO_BYTES || st.size > MAX_AUDIO_BYTES) {
       return false
     }
-    const buf = readFileSync(filePath)
-    return isValidAudioBuffer(buf)
+    fh = await open(filePath, 'r')
+    const head = Buffer.alloc(HEADER_PEEK_BYTES)
+    const { bytesRead } = await fh.read(head, 0, HEADER_PEEK_BYTES, 0)
+    if (bytesRead < 4) return false
+    return hasValidAudioHeader(head.subarray(0, bytesRead))
   } catch {
     return false
+  } finally {
+    if (fh) {
+      await fh.close().catch(() => {})
+    }
   }
+}
+
+function isCacheTargetFile(name: string): boolean {
+  return name.endsWith('.mp3') || name.endsWith('.tmp')
+}
+
+async function collectCacheFilesAsync(
+  rootDir: string,
+  onlyMp3: boolean
+): Promise<Array<{ path: string; size: number; mtimeMs: number }>> {
+  const results: Array<{ path: string; size: number; mtimeMs: number }> = []
+  if (!existsSync(rootDir)) return results
+
+  const stack: string[] = [rootDir]
+  while (stack.length > 0) {
+    const current = stack.pop()!
+    let entries
+    try {
+      entries = await readdir(current, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      const fullPath = join(current, entry.name)
+      if (entry.isDirectory()) {
+        stack.push(fullPath)
+      } else if (entry.isFile()) {
+        const matched = onlyMp3 ? entry.name.endsWith('.mp3') : isCacheTargetFile(entry.name)
+        if (!matched) continue
+        try {
+          const st = await stat(fullPath)
+          if (st.isFile()) {
+            results.push({ path: fullPath, size: st.size, mtimeMs: st.mtimeMs })
+          }
+        } catch {
+          // 忽略并发删除导致的 stat 异常
+        }
+      }
+    }
+  }
+  return results
+}
+
+function collectCacheFilesSync(rootDir: string): Array<{ path: string; size: number }> {
+  const results: Array<{ path: string; size: number }> = []
+  if (!existsSync(rootDir)) return results
+
+  const stack: string[] = [rootDir]
+  while (stack.length > 0) {
+    const current = stack.pop()!
+    let entries
+    try {
+      entries = readdirSync(current, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      const fullPath = join(current, entry.name)
+      if (entry.isDirectory()) {
+        stack.push(fullPath)
+      } else if (entry.isFile() && isCacheTargetFile(entry.name)) {
+        try {
+          const st = statSync(fullPath)
+          if (st.isFile()) {
+            results.push({ path: fullPath, size: st.size })
+          }
+        } catch {
+          // 忽略并发变动
+        }
+      }
+    }
+  }
+  return results
 }
 
 async function pruneCacheIfNeeded(): Promise<void> {
@@ -114,31 +230,8 @@ async function pruneCacheIfNeeded(): Promise<void> {
   isPruning = true
   try {
     const cacheDir = getPronunciationCacheDir()
-    const entries: Array<{ path: string; size: number; mtimeMs: number }> = []
-    let totalBytes = 0
-
-    for (const accent of ACCENTS) {
-      const dir = join(cacheDir, accent)
-      if (!existsSync(dir)) continue
-      let names: string[]
-      try {
-        names = await readdir(dir)
-      } catch {
-        continue
-      }
-      for (const name of names) {
-        if (!name.endsWith('.mp3')) continue
-        const fullPath = join(dir, name)
-        try {
-          const st = await stat(fullPath)
-          if (!st.isFile()) continue
-          totalBytes += st.size
-          entries.push({ path: fullPath, size: st.size, mtimeMs: st.mtimeMs })
-        } catch {
-          // 忽略并发删除导致的 stat 异常
-        }
-      }
-    }
+    const entries = await collectCacheFilesAsync(cacheDir, true)
+    const totalBytes = entries.reduce((sum, item) => sum + item.size, 0)
 
     if (entries.length <= MAX_CACHE_FILES && totalBytes <= MAX_CACHE_BYTES) {
       return
@@ -155,7 +248,7 @@ async function pruneCacheIfNeeded(): Promise<void> {
         remainingCount > MAX_CACHE_FILES || remainingBytes > MAX_CACHE_BYTES
       if (!mustDeleteByRatio && !stillOverLimit) break
 
-      const target = entries[i]
+      const target = entries[i]!
       try {
         await unlink(target.path)
         remainingCount -= 1
@@ -177,58 +270,80 @@ function schedulePrune(): void {
   }, 0)
 }
 
-async function downloadAndCache(
+function isNegativelyCached(key: string): boolean {
+  const expireAt = negativeCache.get(key)
+  if (!expireAt) return false
+  if (Date.now() < expireAt) return true
+  negativeCache.delete(key)
+  return false
+}
+
+function markNegativeCache(key: string): void {
+  if (negativeCache.size >= NEGATIVE_CACHE_MAX) {
+    const oldest = negativeCache.keys().next().value
+    if (oldest !== undefined) negativeCache.delete(oldest)
+  }
+  negativeCache.set(key, Date.now() + NEGATIVE_CACHE_TTL_MS)
+}
+
+async function synthesizeAndCache(
   normalized: string,
   accent: PronounceAccent,
-  filePath: string
+  kind: PronounceKind,
+  provider: PronounceSentenceProvider,
+  voice: string | undefined,
+  filePath: string,
+  cacheKey: string
 ): Promise<PronounceResolveResult> {
-  const accentDir = join(getPronunciationCacheDir(), accent)
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`
 
   try {
-    const voiceType = accent === 'uk' ? 1 : 2
-    const url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(normalized)}&type=${voiceType}`
-    const res = await fetch(url, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    })
-    if (!res.ok) {
+    const order =
+      kind === 'sentence'
+        ? buildSentenceProviderOrder(provider)
+        : buildWordProviderOrder(provider)
+    const allowProbeFirst = kind === 'sentence' && provider !== 'auto'
+
+    const synthesized = await synthesizeViaWaterfall(
+      order,
+      { text: normalized, accent, voice },
+      allowProbeFirst
+    )
+
+    if (!synthesized) {
+      markNegativeCache(cacheKey)
       return { audioUrl: null, cached: false, source: 'unavailable' }
     }
 
-    const buf = Buffer.from(await res.arrayBuffer())
-    if (!isValidAudioBuffer(buf)) {
-      return { audioUrl: null, cached: false, source: 'unavailable' }
-    }
-
-    mkdirSync(accentDir, { recursive: true })
-    writeFileSync(tmpPath, buf)
-    renameSync(tmpPath, filePath)
+    await mkdir(dirname(filePath), { recursive: true })
+    await writeFile(tmpPath, synthesized.buffer)
+    await rename(tmpPath, filePath)
+    negativeCache.delete(cacheKey)
     schedulePrune()
 
     return {
       audioUrl: buildAudioUrl(filePath),
       cached: false,
-      source: 'online'
+      source: synthesized.source,
+      provider: synthesized.provider
     }
   } catch {
-    try {
-      if (existsSync(tmpPath)) {
-        unlinkSync(tmpPath)
-      }
-    } catch {
-      // 忽略临时文件清理异常
-    }
+    await unlink(tmpPath).catch(() => {})
+    markNegativeCache(cacheKey)
     return { audioUrl: null, cached: false, source: 'unavailable' }
   }
 }
 
 /**
- * 解析单词或短语发音音频 URL：优先命中本地缓存，未命中时从有道语音拉取并原子落盘。
- * 任何异常或超时均静默降级返回 `source: 'unavailable'`，绝不抛错。
+ * 解析单词或例句发音音频 URL：
+ * - 单词优先命中本地缓存（含兼容旧版真人词典缓存），未命中走有道真人词典 + 多源自然 TTS 兜底；
+ * - 例句使用独立 `v2/sentence/` 命名空间，走多源自然 TTS 瀑布流（含熔断冷却与系统代理适配）；
+ * - 任何异常或超时均静默返回 `source: 'unavailable'`，由前端优雅降级。
  */
 export async function resolvePronunciation(
   text: string,
-  accent: PronounceAccent
+  accent: PronounceAccent,
+  options: ResolvePronounceOptions = {}
 ): Promise<PronounceResolveResult> {
   try {
     const normalized = normalizePronounceText(text)
@@ -236,31 +351,57 @@ export async function resolvePronunciation(
       return { audioUrl: null, cached: false, source: 'unavailable' }
     }
 
-    const filePath = getCacheFilePath(normalized, accent)
-    if (isCacheFileValid(filePath)) {
+    const kind: PronounceKind = options.kind ?? 'word'
+    const provider: PronounceSentenceProvider = options.provider ?? 'auto'
+    const scope = resolveCacheScope(kind, accent, provider, options.voice)
+    const filePath = getV2CacheFilePath(normalized, accent, kind, scope)
+
+    if (await isCacheFileValidAsync(filePath)) {
       return {
         audioUrl: buildAudioUrl(filePath),
         cached: true,
-        source: 'cache'
+        source: 'cache',
+        provider: scope
       }
     }
 
-    // 若磁盘存在损坏的旧缓存文件，先清除以便重新拉取
-    try {
-      if (existsSync(filePath)) {
-        unlinkSync(filePath)
-      }
-    } catch {
-      // 忽略清理异常
+    // 清理损坏的 v2 缓存文件
+    if (existsSync(filePath)) {
+      await unlink(filePath).catch(() => {})
     }
 
-    const key = getCacheKey(normalized, accent)
+    // 单词向后兼容复用旧版有道真人缓存，避免重复拉取
+    if (kind === 'word') {
+      const legacyPath = getLegacyWordCacheFilePath(normalized, accent)
+      if (await isCacheFileValidAsync(legacyPath)) {
+        return {
+          audioUrl: buildAudioUrl(legacyPath),
+          cached: true,
+          source: 'cache',
+          provider: 'youdao-dict'
+        }
+      }
+    }
+
+    const key = getCacheKey(normalized, accent, kind, scope)
+    if (isNegativelyCached(key)) {
+      return { audioUrl: null, cached: false, source: 'unavailable' }
+    }
+
     const pending = inFlight.get(key)
     if (pending) {
       return await pending
     }
 
-    const promise = downloadAndCache(normalized, accent, filePath).finally(() => {
+    const promise = synthesizeAndCache(
+      normalized,
+      accent,
+      kind,
+      provider,
+      options.voice,
+      filePath,
+      key
+    ).finally(() => {
       inFlight.delete(key)
     })
     inFlight.set(key, promise)
@@ -271,11 +412,12 @@ export async function resolvePronunciation(
 }
 
 /**
- * 静默后台预取发音（去重最多前 6 条，并发度 2）。
+ * 静默后台预取发音（去重最多前 6 条，并发度 2，支持单词与例句）。
  */
 export async function prefetchPronunciations(
   texts: string[],
-  accent: PronounceAccent
+  accent: PronounceAccent,
+  options: ResolvePronounceOptions = {}
 ): Promise<void> {
   try {
     const unique: string[] = []
@@ -300,7 +442,7 @@ export async function prefetchPronunciations(
         cursor += 1
         const item = unique[currentIndex]
         if (!item) continue
-        await resolvePronunciation(item, accent)
+        await resolvePronunciation(item, accent, options)
       }
     })
     await Promise.all(workers)
@@ -309,73 +451,38 @@ export async function prefetchPronunciations(
   }
 }
 
-function isCacheTargetFile(name: string): boolean {
-  return name.endsWith('.mp3') || name.endsWith('.tmp')
-}
-
 /**
- * 统计 `us/`、`uk/` 下 `.mp3` 与 `.tmp` 发音缓存文件数量与总字节数。
+ * 统计 `pronounce-cache/` 下全部 `.mp3` 与 `.tmp` 发音缓存文件数量与总字节数（含旧版与 v2 目录）。
  */
 export function getPronounceCacheStats(): PronounceCacheStats {
   const cacheDir = getPronunciationCacheDir()
-  let count = 0
+  const files = collectCacheFilesSync(cacheDir)
   let byteSize = 0
-
-  for (const accent of ACCENTS) {
-    const dir = join(cacheDir, accent)
-    if (!existsSync(dir)) continue
-    let names: string[]
-    try {
-      names = readdirSync(dir)
-    } catch {
-      continue
-    }
-    for (const name of names) {
-      if (!isCacheTargetFile(name)) continue
-      try {
-        const st = statSync(join(dir, name))
-        if (!st.isFile()) continue
-        count += 1
-        byteSize += st.size
-      } catch {
-        // 忽略并发变动
-      }
-    }
+  for (const f of files) {
+    byteSize += f.size
   }
-
-  return { count, byteSize, cacheDir }
+  return { count: files.length, byteSize, cacheDir }
 }
 
 /**
- * 清理 `us/`、`uk/` 下全部 `.mp3` 与 `.tmp` 发音缓存文件。
+ * 清理 `pronounce-cache/` 下全部发音缓存文件，并重置负缓存与上游熔断状态。
  */
 export function clearPronounceCache(): { cleared: number } {
   const cacheDir = getPronunciationCacheDir()
+  const files = collectCacheFilesSync(cacheDir)
   let cleared = 0
 
-  for (const accent of ACCENTS) {
-    const dir = join(cacheDir, accent)
-    if (!existsSync(dir)) continue
-    let names: string[]
+  for (const f of files) {
     try {
-      names = readdirSync(dir)
+      unlinkSync(f.path)
+      cleared += 1
     } catch {
-      continue
-    }
-    for (const name of names) {
-      if (!isCacheTargetFile(name)) continue
-      try {
-        const fullPath = join(dir, name)
-        if (statSync(fullPath).isFile()) {
-          unlinkSync(fullPath)
-          cleared += 1
-        }
-      } catch {
-        // 忽略清理异常
-      }
+      // 忽略清理异常
     }
   }
 
+  negativeCache.clear()
+  resetTtsCircuits()
   return { cleared }
 }
 
