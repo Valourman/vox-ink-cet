@@ -689,6 +689,9 @@ interface ReadingBankFile {
       title?: string
       paragraphs: unknown[]
       wordBank?: unknown[]
+      difficulty?: number
+      difficultyScore?: number
+      difficultyMeta?: unknown
       questions: Array<{
         qNo: number
         stem: string
@@ -702,7 +705,7 @@ interface ReadingBankFile {
   }>
 }
 
-const READING_SYNC_VERSION = 'v2'
+const READING_SYNC_VERSION = 'v3'
 
 /**
  * 从随包分发的 resources/reading-bank.json 幂等增量同步四六级阅读真题库。
@@ -772,21 +775,28 @@ export function syncReadingFromBank(
     `SELECT id FROM reading_passages WHERE paper_id = ? AND section_code = ?`
   )
   const insertPassage = targetDb.prepare(
-    `INSERT INTO reading_passages (paper_id, section_code, passage_type, title, paragraphs_json, word_bank_json)
-     VALUES (?, ?, ?, ?, ?, ?)`
+    `INSERT INTO reading_passages
+       (paper_id, section_code, passage_type, title, paragraphs_json, word_bank_json, difficulty, difficulty_score, difficulty_meta_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
   const updatePassage = targetDb.prepare(
     `UPDATE reading_passages
         SET passage_type = @passage_type,
             title = @title,
             paragraphs_json = @paragraphs_json,
-            word_bank_json = @word_bank_json
+            word_bank_json = @word_bank_json,
+            difficulty = @difficulty,
+            difficulty_score = @difficulty_score,
+            difficulty_meta_json = @difficulty_meta_json
       WHERE id = @id
         AND (
           passage_type IS NOT @passage_type
           OR title IS NOT @title
           OR paragraphs_json IS NOT @paragraphs_json
           OR word_bank_json IS NOT @word_bank_json
+          OR difficulty IS NOT @difficulty
+          OR difficulty_score IS NOT @difficulty_score
+          OR difficulty_meta_json IS NOT @difficulty_meta_json
         )`
   )
   const findQuestion = targetDb.prepare<[number, number], { id: number }>(
@@ -840,13 +850,18 @@ export function syncReadingFromBank(
         addedPapers += 1
 
         for (const sec of p.passages) {
+          const difficultyMetaJson =
+            sec.difficultyMeta != null ? JSON.stringify(sec.difficultyMeta) : null
           const secInfo = insertPassage.run(
             paperId,
             sec.sectionCode,
             sec.passageType,
             sec.title ?? null,
             JSON.stringify(sec.paragraphs),
-            sec.wordBank ? JSON.stringify(sec.wordBank) : null
+            sec.wordBank ? JSON.stringify(sec.wordBank) : null,
+            sec.difficulty ?? null,
+            sec.difficultyScore ?? null,
+            difficultyMetaJson
           )
           const passageId = Number(secInfo.lastInsertRowid)
 
@@ -871,6 +886,8 @@ export function syncReadingFromBank(
         for (const sec of p.passages) {
           const paragraphsJson = JSON.stringify(sec.paragraphs)
           const wordBankJson = sec.wordBank ? JSON.stringify(sec.wordBank) : null
+          const difficultyMetaJson =
+            sec.difficultyMeta != null ? JSON.stringify(sec.difficultyMeta) : null
           const existingPassage = findPassage.get(existing.id, sec.sectionCode)
           let passageId: number
           if (existingPassage) {
@@ -880,6 +897,9 @@ export function syncReadingFromBank(
               title: sec.title ?? null,
               paragraphs_json: paragraphsJson,
               word_bank_json: wordBankJson,
+              difficulty: sec.difficulty ?? null,
+              difficulty_score: sec.difficultyScore ?? null,
+              difficulty_meta_json: difficultyMetaJson,
               id: passageId
             })
           } else {
@@ -889,7 +909,10 @@ export function syncReadingFromBank(
               sec.passageType,
               sec.title ?? null,
               paragraphsJson,
-              wordBankJson
+              wordBankJson,
+              sec.difficulty ?? null,
+              sec.difficultyScore ?? null,
+              difficultyMetaJson
             )
             passageId = Number(secInfo.lastInsertRowid)
           }

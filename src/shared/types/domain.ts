@@ -681,10 +681,31 @@ export type ReadingScope = 'full' | ReadingSectionCode
 
 export type ReadingAiMode = 'question' | 'long_sentence' | 'cloze_grammar'
 
+export type ReadingDifficultyLevel = 1 | 2 | 3
+
+export interface ReadingDifficultyMeta {
+  wordCount: number
+  avgSentenceLen: number
+  longSentenceRatio: number
+  advancedVocabRatio: number
+  inferQuestionCount: number
+  fkGrade: number
+  tags: string[]
+}
+
+export interface ReadingCarefulPassageDifficulty {
+  sectionCode: 'C1' | 'C2'
+  difficulty: ReadingDifficultyLevel
+  difficultyScore: number
+  wordCount: number
+  tags: string[]
+}
+
 export interface ReadingPaperFilter {
   level?: 'CET4' | 'CET6' | 'all'
   year?: number
   status?: 'all' | 'practiced' | 'unpracticed'
+  difficulty?: 'all' | ReadingDifficultyLevel
 }
 
 export interface ReadingPaperSummary {
@@ -704,6 +725,7 @@ export interface ReadingPaperSummary {
     correct: number
     total: number
   }[]
+  carefulDifficulties?: ReadingCarefulPassageDifficulty[]
 }
 
 export interface ReadingParagraphItem {
@@ -737,6 +759,9 @@ export interface ReadingPassageDetail {
   paragraphs: ReadingParagraphItem[]
   wordBank?: ReadingWordBankItem[]
   questions: ReadingQuestionDetail[]
+  difficulty?: ReadingDifficultyLevel | null
+  difficultyScore?: number | null
+  difficultyMeta?: ReadingDifficultyMeta | null
 }
 
 export interface ReadingPaperDetail {

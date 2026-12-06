@@ -2,6 +2,8 @@ import type Database from 'better-sqlite3'
 import type {
   OptionItem,
   ReadingAttemptResult,
+  ReadingCarefulPassageDifficulty,
+  ReadingDifficultyMeta,
   ReadingPaperDetail,
   ReadingPaperFilter,
   ReadingPaperSummary,
@@ -14,6 +16,7 @@ import type {
   ReadingSubmitInput,
   ReadingWordBankItem
 } from '../../../shared/types/domain'
+import { isReadingDifficultyLevel } from '../../../shared/reading-difficulty'
 import { getDb } from '../index'
 import { createWrongBookRepository } from './wrongbook.repository'
 import { lookupWord } from '../../services/vocab/dict.service'
@@ -45,6 +48,9 @@ interface ReadingPassageRow {
   title: string | null
   paragraphs_json: string
   word_bank_json: string | null
+  difficulty: number | null
+  difficulty_score: number | null
+  difficulty_meta_json: string | null
 }
 
 interface ReadingQuestionRow {
@@ -222,6 +228,42 @@ export function createReadingRepository(
       secByPaper.set(r.paper_id, m)
     }
 
+    const carefulDiffRows = db
+      .prepare<
+        number[],
+        {
+          paper_id: number
+          section_code: string
+          difficulty: number | null
+          difficulty_score: number | null
+          difficulty_meta_json: string | null
+        }
+      >(
+        `SELECT paper_id, section_code, difficulty, difficulty_score, difficulty_meta_json
+           FROM reading_passages
+          WHERE paper_id IN (${placeholders})
+            AND section_code IN ('C1', 'C2')
+          ORDER BY CASE section_code WHEN 'C1' THEN 1 ELSE 2 END`
+      )
+      .all(...paperIds)
+
+    const diffByPaper = new Map<number, ReadingCarefulPassageDifficulty[]>()
+    for (const r of carefulDiffRows) {
+      if (!isReadingDifficultyLevel(r.difficulty) || r.difficulty_score == null) continue
+      const meta = r.difficulty_meta_json
+        ? parseJsonSafe<ReadingDifficultyMeta | null>(r.difficulty_meta_json, null)
+        : null
+      const list = diffByPaper.get(r.paper_id) ?? []
+      list.push({
+        sectionCode: r.section_code === 'C1' ? 'C1' : 'C2',
+        difficulty: r.difficulty,
+        difficultyScore: r.difficulty_score,
+        wordCount: typeof meta?.wordCount === 'number' ? meta.wordCount : 0,
+        tags: Array.isArray(meta?.tags) ? meta.tags : []
+      })
+      diffByPaper.set(r.paper_id, list)
+    }
+
     return papers.map((p) => {
       const latest = latestFullByPaper.get(p.id) ?? latestAnyByPaper.get(p.id)
       const secMap = secByPaper.get(p.id)
@@ -242,7 +284,8 @@ export function createReadingRepository(
           code,
           correct: secMap?.get(code)?.correct ?? 0,
           total: secMap?.get(code)?.total ?? 0
-        }))
+        })),
+        carefulDifficulties: diffByPaper.get(p.id) ?? []
       }
     })
   }
@@ -275,6 +318,11 @@ export function createReadingRepository(
       } else if (filter?.status === 'unpracticed') {
         summaries = summaries.filter((s) => s.attemptCount === 0)
       }
+      if (filter?.difficulty && filter.difficulty !== 'all') {
+        summaries = summaries.filter((s) =>
+          s.carefulDifficulties?.some((d) => d.difficulty === filter.difficulty)
+        )
+      }
       return summaries
     },
 
@@ -284,7 +332,8 @@ export function createReadingRepository(
 
       const passageRows = db
         .prepare<[number], ReadingPassageRow>(
-          `SELECT id, paper_id, section_code, passage_type, title, paragraphs_json, word_bank_json
+          `SELECT id, paper_id, section_code, passage_type, title, paragraphs_json, word_bank_json,
+                  difficulty, difficulty_score, difficulty_meta_json
              FROM reading_passages
             WHERE paper_id = ?
             ORDER BY CASE section_code WHEN 'A' THEN 1 WHEN 'B' THEN 2 WHEN 'C1' THEN 3 ELSE 4 END`
@@ -354,7 +403,12 @@ export function createReadingRepository(
           title: p.title,
           paragraphs,
           ...(wordBank ? { wordBank } : {}),
-          questions: qs
+          questions: qs,
+          difficulty: isReadingDifficultyLevel(p.difficulty) ? p.difficulty : null,
+          difficultyScore: p.difficulty_score ?? null,
+          difficultyMeta: p.difficulty_meta_json
+            ? parseJsonSafe<ReadingDifficultyMeta | null>(p.difficulty_meta_json, null)
+            : null
         }
       })
 

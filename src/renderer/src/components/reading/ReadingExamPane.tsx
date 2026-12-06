@@ -6,6 +6,7 @@ import type {
   ReadingResultItem,
   ReadingSectionCode
 } from '@shared/types/domain'
+import { getReadingDifficultyInfo } from '@shared/reading-difficulty'
 import { cn } from '../../lib/cn'
 import { prefersReducedMotion } from '../../lib/view-transition'
 import {
@@ -808,31 +809,70 @@ export default function ReadingExamPane({
     </div>
   )
 
-  const renderSectionC = (): React.JSX.Element => (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @[920px]/reading:grid-cols-12">
-      {/* 左栏：文章正文 */}
-      <div
-        ref={leftPaneRef}
-        onMouseUp={handleLeftMouseUp}
-        className="min-h-0 @[920px]/reading:col-span-7 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
-      >
-      <Surface
-        elevation="raised"
-        padding="md"
-        className="space-y-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-          <Badge tone="brand">{SECTION_LABELS[currentPassage.sectionCode]}</Badge>
-          {!examStrictMode && selectedSnippet && onAskAiLongSentence && (
-            <Button
-              size="xs"
-              variant="primary"
-              onClick={() => onAskAiLongSentence(currentPassage, selectedSnippet)}
-            >
-              AI 拆解选中长难句
-            </Button>
-          )}
-        </div>
+  const renderSectionC = (): React.JSX.Element => {
+    const difficultyInfo = !examStrictMode
+      ? getReadingDifficultyInfo(currentPassage.difficulty)
+      : null
+    const difficultyMeta = !examStrictMode ? currentPassage.difficultyMeta : null
+
+    return (
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @[920px]/reading:grid-cols-12">
+        {/* 左栏：文章正文 */}
+        <div
+          ref={leftPaneRef}
+          onMouseUp={handleLeftMouseUp}
+          className="min-h-0 @[920px]/reading:col-span-7 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+        >
+        <Surface
+          elevation="raised"
+          padding="md"
+          className="space-y-4"
+        >
+          <div className="space-y-2 border-b border-line pb-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="brand">{SECTION_LABELS[currentPassage.sectionCode]}</Badge>
+                {difficultyInfo && (
+                  <Badge tone={difficultyInfo.tone} className="tnum">
+                    难度 · {difficultyInfo.label}
+                    {currentPassage.difficultyScore != null
+                      ? ` (${currentPassage.difficultyScore})`
+                      : ''}
+                  </Badge>
+                )}
+              </div>
+              {!examStrictMode && selectedSnippet && onAskAiLongSentence && (
+                <Button
+                  size="xs"
+                  variant="primary"
+                  onClick={() => onAskAiLongSentence(currentPassage, selectedSnippet)}
+                >
+                  AI 拆解选中长难句
+                </Button>
+              )}
+            </div>
+            {difficultyMeta && (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-ink-3">
+                <span className="tnum font-mono">
+                  {difficultyMeta.wordCount} 词 · 均句长 {difficultyMeta.avgSentenceLen} 词 ·
+                  高阶词 {Math.round(difficultyMeta.advancedVocabRatio * 100)}% · 推理{' '}
+                  {difficultyMeta.inferQuestionCount} 题
+                </span>
+                {difficultyMeta.tags.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {difficultyMeta.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-xs border border-line bg-surface-sunken px-1.5 py-0.5 text-micro text-ink-3"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
         <div className="space-y-4 font-serif text-reading leading-[1.82] text-ink">
           {currentPassage.paragraphs.map((para, idx) => {
@@ -1049,7 +1089,8 @@ export default function ReadingExamPane({
         })}
       </div>
     </div>
-  )
+    )
+  }
 
   const currentAnsweredCount = currentQuestions.filter((q) => Boolean(answers[q.id])).length
   const nextReadingLabel = getEffectiveShortcutLabel('reading.nextQuestion', customShortcuts, '')
@@ -1090,6 +1131,10 @@ export default function ReadingExamPane({
             {passages.map((p) => {
               const answeredCount = p.questions.filter((q) => Boolean(answers[q.id])).length
               const isCur = p.sectionCode === currentPassage.sectionCode
+              const tabDiffInfo =
+                !examStrictMode && (p.sectionCode === 'C1' || p.sectionCode === 'C2')
+                  ? getReadingDifficultyInfo(p.difficulty)
+                  : null
               return (
                 <button
                   key={p.sectionCode}
@@ -1109,6 +1154,18 @@ export default function ReadingExamPane({
                   )}
                 >
                   <span>{SECTION_LABELS[p.sectionCode]}</span>
+                  {tabDiffInfo && (
+                    <span
+                      className={cn(
+                        'rounded-pill px-1.5 py-0.5 text-micro font-medium leading-none',
+                        tabDiffInfo.tone === 'ok' && 'bg-ok-soft text-ok',
+                        tabDiffInfo.tone === 'warn' && 'bg-warn-soft text-warn',
+                        tabDiffInfo.tone === 'bad' && 'bg-bad-soft text-bad'
+                      )}
+                    >
+                      {tabDiffInfo.shortLabel}
+                    </span>
+                  )}
                   <span className="tnum font-mono text-caption opacity-80">
                     {answeredCount}/{p.questions.length}
                   </span>

@@ -6,6 +6,7 @@
  * 1. .tmp/reading-raw/cet4/*.json（由 fetch-reading.mjs 从 123xzw999/cet4-exam-quiz 拉取）
  * 2. .tmp/reading-raw/cet6/*.json（由 fetch-reading.mjs 从 123xzw999/cet6-exam-quiz 拉取）
  * 3. assets/raw/cet6/_bank_CET6_Perfect_Fixed.json + _bank_CET6_Answer.json（补充 2018–2020 CET-6 套卷）
+ * 4. .tmp/collected/reading-{cet4,cet6}/*.json（阶段一搜集/修复的标准 ReadingPaperRecord，优先合并）
  *
  * 严格校验规则（绝不允许残缺或脏数据入库）：
  * - Section A：10 题（26–35），正文精确包含 {{26}}..{{35}}，词池 15 词（A–O），答案均在 A–O
@@ -18,6 +19,11 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import {
+  gradeReadingBankCarefulPassages,
+  type ReadingDifficultyLevel,
+  type ReadingDifficultyMeta
+} from './grade-reading-difficulty'
 
 type Level = 'CET4' | 'CET6'
 type SectionCode = 'A' | 'B' | 'C1' | 'C2'
@@ -57,6 +63,9 @@ export interface ReadingPassageRecord {
   paragraphs: ReadingParagraphItem[]
   wordBank?: ReadingWordBankItem[]
   questions: ReadingQuestionRecord[]
+  difficulty?: ReadingDifficultyLevel
+  difficultyScore?: number
+  difficultyMeta?: ReadingDifficultyMeta
 }
 
 export interface ReadingPaperRecord {
@@ -71,6 +80,7 @@ export interface ReadingPaperRecord {
 
 const ROOT = resolve(__dirname, '../..')
 const RAW_DIR = join(ROOT, '.tmp', 'reading-raw')
+const COLLECTED_DIR = join(ROOT, '.tmp', 'collected')
 const LOCAL_CET6_FIXED = join(ROOT, 'assets', 'raw', 'cet6', '_bank_CET6_Perfect_Fixed.json')
 const LOCAL_CET6_ANS = join(ROOT, 'assets', 'raw', 'cet6', '_bank_CET6_Answer.json')
 const OUT_PATH = join(ROOT, 'resources', 'reading-bank.json')
@@ -149,9 +159,11 @@ function formatExplain(explain?: Record<string, string>): string | undefined {
   if (!explain || typeof explain !== 'object') return undefined
   const parts: string[] = []
   for (const [k, v] of Object.entries(explain)) {
-    const val = typeof v === 'string' ? v.trim() : ''
-    if (!val) continue
-    parts.push(`**【${k}】**\n${val}`)
+    const cleanKey = k.replace(/\uFFFD+/g, '').trim()
+    const key = cleanKey === '性槽' ? '词性槽' : cleanKey
+    const val = typeof v === 'string' ? v.replace(/\uFFFD+/g, '').trim() : ''
+    if (!key || !val) continue
+    parts.push(`**【${key}】**\n${val}`)
   }
   return parts.length > 0 ? parts.join('\n\n') : undefined
 }
@@ -161,7 +173,7 @@ function escapeRegExp(s: string): string {
 }
 
 function stripNonGlossaryCjkAndGlue(text: string): string {
-  let s = text
+  let s = text.replace(/\uFFFD+/g, '—')
   // 1) 删除段落内嵌入的 `Questions 46 to 50 / 51 to 55 are based on the following passage.`
   s = s.replace(/\s*Questions?\s+\d+\s+to\s+\d+\s+are\s+based\s+on\s+the\s+following\s+passage\.?\s*/gi, ' ')
   // 2) 若段内混入完整选择题（如 `46. What ... A) ...`），从题号起截断
@@ -233,10 +245,52 @@ function cleanSectionBStem(rawStem: string): string {
 function cleanOptionContent(rawOpt: string): string {
   return rawOpt
     .replace(/^[A-D]\s*[)）.、]\s*/i, '')
+    .replace(/\s*Questions?\s+\d+\s+to\s+35\s+are\s+based\s+on\s+the\s+following\s+passage\.?\s*$/i, '')
     .replace(/\s*Questions?\s+\d+\s+to\s+\d+\s+are\s+based\s+on\s+the\s+following\s+passage\.?\s*$/i, '')
     .replace(/\s*Part\s+IV\s+Translation[\s\S]*$/i, '')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+function isDirtySectionBTitle(title: string): boolean {
+  return (
+    /\bAnswer\s*Sheet\b/i.test(title) ||
+    /\bDirections\b/i.test(title) ||
+    /\[\s*[A-Z]\s*\]/.test(title) ||
+    /【\s*[A-Z]\s*】/.test(title) ||
+    /^\s*[A-P]\s*[)）.]\s+/.test(title) ||
+    /Questions?\s+\d+\s+to\s+\d+/i.test(title) ||
+    /\bPart\s+[IVX]+\b/i.test(title)
+  )
+}
+
+function cleanSectionBTitle(title?: string): string | undefined {
+  const t = (title ?? '').trim()
+  if (!t || isDirtySectionBTitle(t)) return undefined
+  return t
+}
+
+function hasOcrCorruption(text: string): boolean {
+  return (
+    text.includes('\uFFFD') ||
+    /\br@\.|@[.\s,)]|\([a-zA-Z0-9]*@[a-zA-Z0-9.]*\)/.test(text) ||
+    /\bofc\d/i.test(text) ||
+    /\([Jj]{2}\)|\(3f\b/.test(text)
+  )
+}
+
+function hasBracketLeak(text: string): boolean {
+  return /\[\s*$/.test(text) || /\[\s*[A-Z]\s*\]/.test(text) || /【\s*[A-Z]\s*】/.test(text)
+}
+
+function extractExplanationAnswer(explanation?: string): string | null {
+  if (!explanation) return null
+  const m = /【答案】(?:\*\*)?\s*([A-Z])(?![a-zA-Z])/i.exec(explanation)
+  return m ? m[1]!.toUpperCase() : null
+}
+
+function normalizeForQuoteMatch(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 }
 
 function insertMissingClozePlaceholder(
@@ -337,7 +391,9 @@ function normalizeSectionAPlaceholders(
 ): string {
   // 1) 去掉开头的 Directions / Questions 26 to 35 题头
   let text = raw
+    .replace(/\uFFFD+/g, '—')
     .replace(/^\s*Directions:[\s\S]*?(?=\n|Questions 26)/i, '')
+    .replace(/^(?:[\s\S]{0,40}?)Questions?\s+26\s+to\s+35\s+are\s+based\s+on\s+the\s+following\s+passage\.?\s*/i, '')
     .replace(/^\s*Questions\s+26\s+to\s+35[^\n]*\n?/i, '')
     .trim()
 
@@ -535,10 +591,7 @@ function parseQuizRawPaper(raw: QuizRawPaper, level: Level): ReadingPaperRecord 
   const rawMatchPassage = matchQs[0]?.passage ?? raw.passages?.matching ?? ''
   const matchParas = parseMatchingParagraphs(rawMatchPassage)
   const secBTitleMatch = rawMatchPassage.trim().split(/\r?\n/)[0]?.trim() ?? ''
-  const secBTitle =
-    secBTitleMatch && !/^(?:【\s*[A-P]|[A-P]\s*[)）])/i.test(secBTitleMatch)
-      ? secBTitleMatch
-      : undefined
+  const secBTitle = cleanSectionBTitle(secBTitleMatch)
 
   const secBQuestions: ReadingQuestionRecord[] = matchQs.map((q) => {
     const ans = (q.answer ?? '').trim().toUpperCase()
@@ -647,7 +700,12 @@ function parseQuizRawPaper(raw: QuizRawPaper, level: Level): ReadingPaperRecord 
     ]
   }
 
-  return validatePaper(paper) ? paper : null
+  const err = getValidationError(paper)
+  if (err) {
+    console.warn(`[import-reading] ${level}/${raw.id} 未通过校验: ${err}`)
+    return null
+  }
+  return paper
 }
 
 function parseLocalCet6Bank(): ReadingPaperRecord[] {
@@ -827,7 +885,7 @@ function parseLocalCet6Bank(): ReadingPaperRecord[] {
         {
           sectionCode: 'B',
           passageType: 'matching',
-          title: titleB && !titleB.startsWith('【') ? titleB : undefined,
+          title: cleanSectionBTitle(titleB),
           paragraphs: paragraphsB,
           questions: questionsB
         },
@@ -845,83 +903,194 @@ function parseLocalCet6Bank(): ReadingPaperRecord[] {
 }
 
 function validatePaper(paper: ReadingPaperRecord): boolean {
-  if (paper.passages.length !== 4) return false
+  return getValidationError(paper) === null
+}
+
+function getValidationError(paper: ReadingPaperRecord): string | null {
+  if (paper.passages.length !== 4) return 'passages.length!==4'
   const secA = paper.passages.find((p) => p.sectionCode === 'A')
   const secB = paper.passages.find((p) => p.sectionCode === 'B')
   const secC1 = paper.passages.find((p) => p.sectionCode === 'C1')
   const secC2 = paper.passages.find((p) => p.sectionCode === 'C2')
-  if (!secA || !secB || !secC1 || !secC2) return false
+  if (!secA || !secB || !secC1 || !secC2) return 'missing section'
 
   // Section A checks
-  if (secA.questions.length !== 10 || (secA.wordBank?.length ?? 0) !== 15) return false
+  if (secA.questions.length !== 10 || (secA.wordBank?.length ?? 0) !== 15) return 'A:count'
   const joinedA = secA.paragraphs.map((p) => p.textEn).join('\n')
   let prevBlankPos = -1
   for (let n = 26; n <= 35; n++) {
     const token = `{{${n}}}`
     const pos = joinedA.indexOf(token)
     if (pos < 0 || pos <= prevBlankPos || joinedA.indexOf(token, pos + token.length) >= 0) {
-      return false
+      return `A:placeholder(${n})`
     }
     prevBlankPos = pos
   }
   if (
     /候选词汇池/.test(joinedA) ||
+    /Questions?\s+26\s+to\s+35/i.test(joinedA) ||
+    /Questions?\s+\d+\s+to\s+\d+\s+are\s+based\s+on/i.test(joinedA) ||
     /(?:\s|^)A[)）]\s+[a-zA-Z]+[\s\S]*\bO[)）]\s+[a-zA-Z]+/.test(joinedA) ||
     /(?:^|\s)(?:2[6-9]|3[0-5])\s+(?:2[6-9]|3[0-5])(?:\s|$)/.test(joinedA)
   ) {
-    return false
+    return 'A:dirtyPassage'
   }
-  const valid15 = new Set(LABELS_15)
-  if (!secA.questions.every((q) => valid15.has(q.answerLabel))) return false
-
-  // Section B checks（段落标号必须从 A 起严格连续递增，题干无剧透标签，答案均在段落标号中）
-  if (secB.questions.length !== 10 || secB.paragraphs.length < 8) return false
-  const paraLabelList = secB.paragraphs.map((p) => p.label ?? '')
-  for (let i = 0; i < paraLabelList.length; i++) {
-    if (paraLabelList[i] !== String.fromCharCode(65 + i)) return false
-  }
-  const paraLabels = new Set(paraLabelList)
+  if (secA.paragraphs.some((p) => hasOcrCorruption(p.textEn))) return 'A:ocr'
   if (
-    !secB.questions.every(
-      (q) =>
-        q.stem.length > 0 &&
-        !/【[^】]+】/.test(q.stem) &&
-        paraLabels.has(q.answerLabel)
+    !(secA.wordBank ?? []).every(
+      (w) => /^[a-zA-Z]+(?:[-'][a-zA-Z]+)*$/.test(w.word) && !hasOcrCorruption(w.word)
     )
   ) {
-    return false
+    return 'A:wordBank'
+  }
+  const valid15 = new Set(LABELS_15)
+  const seenAnsA = new Set<string>()
+  for (let idx = 0; idx < secA.questions.length; idx++) {
+    const q = secA.questions[idx]!
+    if (q.qNo !== 26 + idx || !valid15.has(q.answerLabel)) return `A:q(${q.qNo})`
+    if (seenAnsA.has(q.answerLabel)) return `A:dupAns(${q.answerLabel})`
+    seenAnsA.add(q.answerLabel)
+    if (q.explanation && q.explanation.includes('\uFFFD')) return `A:expFffd(${q.qNo})`
+    const expAns = extractExplanationAnswer(q.explanation)
+    if (expAns && expAns !== q.answerLabel) return `A:expAns(${q.qNo})`
   }
 
-  // Section C checks（无脏段落/分篇提示/错位互换）
+  // Section B checks（段落标号必须从 A 起严格连续递增，无脏标题/括号泄漏，题干与解析对齐）
+  if (secB.title && isDirtySectionBTitle(secB.title)) return `B:dirtyTitle(${secB.title})`
+  if (secB.questions.length !== 10 || secB.paragraphs.length < 8) return 'B:count'
+  const paraLabelList = secB.paragraphs.map((p) => p.label ?? '')
+  for (let i = 0; i < paraLabelList.length; i++) {
+    if (paraLabelList[i] !== String.fromCharCode(65 + i)) return `B:paraLabel(${i})`
+  }
+  if (
+    secB.paragraphs.some(
+      (p) =>
+        hasOcrCorruption(p.textEn) ||
+        hasBracketLeak(p.textEn) ||
+        /\bAnswer\s*Sheet\b/i.test(p.textEn) ||
+        /\bDirections\s*:/i.test(p.textEn)
+    )
+  ) {
+    return 'B:dirtyPara'
+  }
+  const paraLabels = new Set(paraLabelList)
+  const normParaMap = new Map(
+    secB.paragraphs.map((p) => [p.label ?? '', normalizeForQuoteMatch(p.textEn)])
+  )
+  let secBZeroOverlap = 0
+  let secBQuoteInOtherPara = 0
+  for (let idx = 0; idx < secB.questions.length; idx++) {
+    const q = secB.questions[idx]!
+    if (
+      q.qNo !== 36 + idx ||
+      q.stem.length === 0 ||
+      hasOcrCorruption(q.stem) ||
+      /[【】]/.test(q.stem) ||
+      /\bAnswer\s*Sheet\b|\bDirections\s*:/i.test(q.stem) ||
+      !paraLabels.has(q.answerLabel)
+    ) {
+      return `B:q(${q.qNo})`
+    }
+    if (q.explanation && q.explanation.includes('\uFFFD')) return `B:expFffd(${q.qNo})`
+    const expAns = extractExplanationAnswer(q.explanation)
+    if (expAns && expAns !== q.answerLabel) return `B:expAns(${q.qNo})`
+
+    if (q.explanation) {
+      const stemTokens = tokenizeContentWords(q.stem)
+      const expTokens = new Set(tokenizeContentWords(q.explanation))
+      const expLower = q.explanation.toLowerCase()
+      if (
+        stemTokens.length >= 2 &&
+        !stemTokens.some((t) => expTokens.has(t) || expLower.includes(t.slice(0, 4)))
+      ) {
+        secBZeroOverlap += 1
+      }
+
+      const locSection = q.explanation.split('【定位】')[1]?.split(/\*\*【|【/)[0]?.trim() ?? ''
+      const firstLine = locSection.replace(/^\*{2}\s*/, '').split('\n')[0]?.trim() ?? ''
+      const cjkIdx = firstLine.search(/[\u4e00-\u9fff]/)
+      const enPart = (cjkIdx > 0 ? firstLine.slice(0, cjkIdx) : firstLine).trim()
+      const probe = normalizeForQuoteMatch(enPart).slice(0, 28)
+      if (probe.length >= 15) {
+        const ansNorm = normParaMap.get(q.answerLabel) ?? ''
+        if (!ansNorm.includes(probe)) {
+          const hitOther = secB.paragraphs.some(
+            (p) => p.label !== q.answerLabel && (normParaMap.get(p.label ?? '') ?? '').includes(probe)
+          )
+          if (hitOther) secBQuoteInOtherPara += 1
+        }
+      }
+    }
+  }
+  if (secBZeroOverlap >= 2) return `B:zeroOverlap(${secBZeroOverlap})`
+  if (secBQuoteInOtherPara >= 2) return `B:quoteInOther(${secBQuoteInOtherPara})`
+
+  // Section C checks（无脏段落/分篇提示/错位互换/解析归属错位）
+  const c1Body = secC1.paragraphs.map((p) => p.textEn).join(' ')
+  const c2Body = secC2.paragraphs.map((p) => p.textEn).join(' ')
   const valid4 = new Set(LABELS_4)
-  for (const sec of [secC1, secC2]) {
-    if (sec.questions.length !== 5 || sec.paragraphs.length === 0) return false
+  for (const [sec, startQ, selfBody, otherBody] of [
+    [secC1, 46, c1Body, c2Body],
+    [secC2, 51, c2Body, c1Body]
+  ] as const) {
+    if (sec.questions.length !== 5 || sec.paragraphs.length === 0) return `${sec.sectionCode}:count`
     for (const para of sec.paragraphs) {
       if (
+        hasOcrCorruption(para.textEn) ||
+        hasBracketLeak(para.textEn) ||
         /Questions?\s+\d+\s+to\s+\d+\s+are\s+based\s+on/i.test(para.textEn) ||
         para.textEn.includes('↔') ||
         findFirstNonGlossaryCjkIndex(para.textEn) >= 0
       ) {
-        return false
+        return `${sec.sectionCode}:dirtyPara`
       }
     }
-    for (const q of sec.questions) {
-      if (!q.stem || !q.options || q.options.length !== 4) return false
-      if (!valid4.has(q.answerLabel)) return false
+    for (let idx = 0; idx < sec.questions.length; idx++) {
+      const q = sec.questions[idx]!
+      if (q.qNo !== startQ + idx) return `${sec.sectionCode}:qNo(${q.qNo})`
+      if (!q.stem || hasOcrCorruption(q.stem) || !q.options || q.options.length !== 4) {
+        return `${sec.sectionCode}:q(${q.qNo})`
+      }
+      if (!valid4.has(q.answerLabel)) return `${sec.sectionCode}:ans(${q.qNo})`
+      if (q.explanation && q.explanation.includes('\uFFFD')) return `${sec.sectionCode}:expFffd(${q.qNo})`
+      const expAns = extractExplanationAnswer(q.explanation)
+      if (expAns && expAns !== q.answerLabel) return `${sec.sectionCode}:expAns(${q.qNo})`
+      if (q.explanation) {
+        const expWords = new Set(tokenizeContentWords(q.explanation))
+        if (expWords.size >= 6) {
+          const selfOverlap = tokenOverlapRatio(q.explanation, selfBody)
+          const otherOverlap = tokenOverlapRatio(q.explanation, otherBody)
+          if (selfOverlap <= otherOverlap + 0.05) return `${sec.sectionCode}:expSwap(${q.qNo})`
+        }
+        const typeSec = q.explanation.split('【判型】')[1]?.split(/\*\*【|【/)[0] ?? ''
+        const fullQuestionMatch = /([A-Z][a-zA-Z0-9 ,.'’-]{15,}\?)/.exec(typeSec)
+        if (fullQuestionMatch && !fullQuestionMatch[1]!.includes('...')) {
+          const quotedQ = fullQuestionMatch[1]!
+          const normQuoted = normalizeForQuoteMatch(quotedQ)
+          const normStem = normalizeForQuoteMatch(q.stem)
+          if (
+            normQuoted !== normStem &&
+            tokenizeContentWords(quotedQ).length >= 2 &&
+            tokenizeContentWords(q.stem).length >= 2 &&
+            tokenOverlapRatio(quotedQ, q.stem) < 0.4
+          ) {
+            return `${sec.sectionCode}:typeStemMismatch(${q.qNo})`
+          }
+        }
+      }
       if (
         q.options.some(
           (o) =>
             !o.content ||
+            hasOcrCorruption(o.content) ||
             /Questions?\s+\d+\s+to\s+\d+\s+are\s+based\s+on/i.test(o.content) ||
             /\bPart\s+IV\b/i.test(o.content)
         )
       ) {
-        return false
+        return `${sec.sectionCode}:opt(${q.qNo})`
       }
     }
   }
-  const c1Body = secC1.paragraphs.map((p) => p.textEn).join(' ')
-  const c2Body = secC2.paragraphs.map((p) => p.textEn).join(' ')
   const c1QsText = secC1.questions
     .map((q) => `${q.stem} ${(q.options ?? []).map((o) => o.content).join(' ')}`)
     .join(' ')
@@ -932,10 +1101,10 @@ function validatePaper(paper: ReadingPaperRecord): boolean {
     tokenOverlapRatio(c1QsText, c1Body) < tokenOverlapRatio(c1QsText, c2Body) ||
     tokenOverlapRatio(c2QsText, c2Body) < tokenOverlapRatio(c2QsText, c1Body)
   ) {
-    return false
+    return 'C:passageSwap'
   }
 
-  return true
+  return null
 }
 
 function main(): void {
@@ -968,6 +1137,51 @@ function main(): void {
     }
   }
 
+  // 合并 .tmp/collected/reading-{cet4,cet6}/*.json（优先保留新补全/修复的高质量记录）
+  let mergedFromCollected = 0
+  for (const level of ['CET4', 'CET6'] as const) {
+    const dir = join(COLLECTED_DIR, `reading-${level.toLowerCase()}`)
+    if (!existsSync(dir)) continue
+    for (const file of readdirSync(dir).sort()) {
+      if (!file.endsWith('.json') || file === 'report.json') continue
+      let raw: unknown
+      try {
+        raw = JSON.parse(readFileSync(join(dir, file), 'utf8'))
+      } catch {
+        skipped.push(`collected/${level}/${file}`)
+        continue
+      }
+      const paper = raw as Partial<ReadingPaperRecord>
+      if (
+        !paper ||
+        (paper.level !== 'CET4' && paper.level !== 'CET6') ||
+        typeof paper.year !== 'number' ||
+        typeof paper.month !== 'number' ||
+        typeof paper.setNo !== 'number' ||
+        !Array.isArray(paper.passages)
+      ) {
+        skipped.push(`collected/${level}/${file}`)
+        continue
+      }
+      const normalizedPaper = paper as ReadingPaperRecord
+      for (const sec of normalizedPaper.passages) {
+        for (const q of sec.questions) {
+          if (typeof q.explanation === 'string' && q.explanation.includes('\uFFFD')) {
+            q.explanation = q.explanation.replace(/\uFFFD+/g, '').trim()
+          }
+        }
+      }
+      const valErr = getValidationError(normalizedPaper)
+      if (valErr) {
+        skipped.push(`collected/${level}/${file}(${valErr})`)
+        continue
+      }
+      const key = `${normalizedPaper.level}-${normalizedPaper.year}-${String(normalizedPaper.month).padStart(2, '0')}-${normalizedPaper.setNo}`
+      paperMap.set(key, normalizedPaper)
+      mergedFromCollected += 1
+    }
+  }
+
   const papers = Array.from(paperMap.values()).sort((a, b) => {
     if (a.level !== b.level) return a.level.localeCompare(b.level)
     if (b.year !== a.year) return b.year - a.year
@@ -977,6 +1191,8 @@ function main(): void {
 
   const cet4Count = papers.filter((p) => p.level === 'CET4').length
   const cet6Count = papers.filter((p) => p.level === 'CET6').length
+
+  gradeReadingBankCarefulPassages(papers)
 
   const payload = {
     version: 1,
@@ -990,7 +1206,7 @@ function main(): void {
   writeFileSync(OUT_PATH, JSON.stringify(payload), 'utf8')
   const mb = (statSync(OUT_PATH).size / 1024 / 1024).toFixed(2)
   console.log(
-    `[import-reading] 成功导出 ${papers.length} 套严格校验阅读真题（CET-4 ${cet4Count} 套 + CET-6 ${cet6Count} 套，其中本地补全 ${supplementedFromLocal} 套）至 ${OUT_PATH} (${mb} MB)`
+    `[import-reading] 成功导出 ${papers.length} 套严格校验阅读真题（CET-4 ${cet4Count} 套 + CET-6 ${cet6Count} 套，其中本地补全 ${supplementedFromLocal} 套，collected 合并 ${mergedFromCollected} 套）至 ${OUT_PATH} (${mb} MB)`
   )
   if (skipped.length > 0) {
     console.log(`[import-reading] 跳过残缺/未通过校验套卷 (${skipped.length}): ${skipped.join(', ')}`)

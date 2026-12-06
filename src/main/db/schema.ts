@@ -392,7 +392,10 @@ export const readingPassages = sqliteTable(
     passageType: text('passage_type').notNull(),
     title: text('title'),
     paragraphsJson: text('paragraphs_json').notNull(),
-    wordBankJson: text('word_bank_json')
+    wordBankJson: text('word_bank_json'),
+    difficulty: integer('difficulty'),
+    difficultyScore: integer('difficulty_score'),
+    difficultyMetaJson: text('difficulty_meta_json')
   },
   (t) => [
     unique('reading_passages_paper_section_unique').on(t.paperId, t.sectionCode),

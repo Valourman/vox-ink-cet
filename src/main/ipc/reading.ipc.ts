@@ -21,7 +21,8 @@ const listPapersSchema = z
   .object({
     level: z.enum(['CET4', 'CET6', 'all']).optional(),
     year: z.number().int().min(2000).max(2099).optional(),
-    status: z.enum(['all', 'practiced', 'unpracticed']).optional()
+    status: z.enum(['all', 'practiced', 'unpracticed']).optional(),
+    difficulty: z.union([z.literal('all'), z.literal(1), z.literal(2), z.literal(3)]).optional()
   })
   .optional()
 
