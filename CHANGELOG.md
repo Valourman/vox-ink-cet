@@ -4,6 +4,12 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.1] - 2026-12-08
+
+### Changed
+
+- **Windows 安装目录名优化**：在 `electron-builder.yml` 中配置 `executableName: VoxInk`，将 NSIS 安装向导默认目标目录由 `cet6-listening-trainer` 调整为 `VoxInk`（保留桌面快捷方式名「声墨四六级」及原有 `%APPDATA%\cet6-listening-trainer` 本地用户数据路径，升级无损）。
+
 ## [0.4.0] - 2026-12-08
 
 按 [`docs/12-体验升级改进计划.md`](./docs/12-体验升级改进计划.md) 完成的 Phase 1–4 体验升级（查词足迹、精听/通读双模式、4 色文本高亮批注、三粒度回听与循环足迹、错题严格清零闭环及离线选项预读），并新增阅读三档难度分级与词书例句/双语生词本/多源自然发音增强。

@@ -17,7 +17,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host '[rebuild:local] 3/4 打包 win-unpacked...' -ForegroundColor Cyan
 $outputRel = 'release/latest'
 $lockTargets = @(
-  (Join-Path $ProjectRoot 'release\latest\win-unpacked\声墨四六级.exe'),
+  (Join-Path $ProjectRoot 'release\latest\win-unpacked\VoxInk.exe'),
   (Join-Path $ProjectRoot 'release\latest\win-unpacked\resources\app.asar')
 )
 
@@ -47,7 +47,7 @@ npx electron-builder --win --dir --config.compression=store --publish=never --co
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $builtUnpackedDir = Join-Path $ProjectRoot ($outputRel.Replace('/', '\') + '\win-unpacked')
-$builtExe = Join-Path $builtUnpackedDir '声墨四六级.exe'
+$builtExe = Join-Path $builtUnpackedDir 'VoxInk.exe'
 if (-not (Test-Path $builtExe)) {
   throw "[rebuild:local] 未找到构建产物: $builtExe"
 }

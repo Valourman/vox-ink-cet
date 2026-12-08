@@ -11,7 +11,7 @@ const TEXTURES_DIR = join(PROMO_DIR, 'public', 'textures')
 const LAYOUT_PATH = join(PROMO_DIR, 'public', 'layout.json')
 const TMP_USER_DATA = join(PROMO_DIR, '.tmp-userdata')
 
-const EXE_PATH = join(ROOT_DIR, 'release', 'latest', 'win-unpacked', '声墨四六级.exe')
+const EXE_PATH = join(ROOT_DIR, 'release', 'latest', 'win-unpacked', 'VoxInk.exe')
 const ELECTRON_FALLBACK = join(ROOT_DIR, 'node_modules', 'electron', 'dist', 'electron.exe')
 const MAIN_JS_FALLBACK = join(ROOT_DIR, 'out', 'main', 'index.js')
 const SEED_DB_PATH = join(ROOT_DIR, 'resources', 'seed.db')
