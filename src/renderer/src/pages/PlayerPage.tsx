@@ -11,6 +11,7 @@ import type {
 } from '@shared/types/domain'
 import { call } from '../lib/ipc'
 import { cn } from '../lib/cn'
+import { formatClock } from '../lib/format'
 import { playerEngine } from '../lib/player-engine'
 import {
   prefersReducedMotion,
@@ -50,12 +51,16 @@ import {
   InlineAlert,
   Kbd,
   LockIcon,
+  MarkdownView,
   MoonIcon,
   Segmented,
+  SparklesIcon,
   SunIcon,
   Surface,
-  toast
+  toast,
+  type SegmentedOption
 } from '../components/ui'
+import LookupableText from '../components/vocab/LookupableText'
 import {
   AmbientMixerPopover,
   ContentContainer,
@@ -72,6 +77,9 @@ interface PlayerPageProps {
   mode?: AttemptMode
   /** 来自真题库列表的首帧刊号缓存，确保进卷 View Transition 第 0ms 不闪烁「加载中…」 */
   initialPaper?: PaperSummary | null
+  /** 从循环足迹一键回练进入时，自动定位并开启该 A-B 循环区间 */
+  initialLoopRange?: { startMs: number; endMs: number } | null
+  onConsumeInitialLoopRange?: () => void
   onBack: () => void
   onGoWrongBook?: () => void
   onOpenSettings?: () => void
@@ -84,11 +92,20 @@ type LoadState =
   | { status: 'ready'; detail: PaperDetail }
 
 type NarrowTab = 'transcript' | 'questions'
+type PlayerStudyMode = 'practice' | 'analysis' | 'readonly'
+
+const STUDY_MODE_OPTIONS: SegmentedOption<PlayerStudyMode>[] = [
+  { value: 'practice', label: '精学做题' },
+  { value: 'analysis', label: '二刷解析' },
+  { value: 'readonly', label: '专注精听' }
+]
 
 export default function PlayerPage({
   paperId,
   mode = 'practice',
   initialPaper = null,
+  initialLoopRange = null,
+  onConsumeInitialLoopRange,
   onBack,
   onGoWrongBook,
   onOpenSettings,
@@ -104,9 +121,21 @@ export default function PlayerPage({
   const [narrowTab, setNarrowTab] = useState<NarrowTab>(mode === 'mock' ? 'questions' : 'transcript')
   /** 交卷后从成绩单切回原卷精听复盘时，强制切换为 practice 视图 */
   const [reviewingAfterSubmit, setReviewingAfterSubmit] = useState(false)
+  /** 非模考态下的三态学习模式：精学做题 / 二刷解析 / 专注精听 */
+  const [studyMode, setStudyMode] = useState<PlayerStudyMode>('practice')
+  /** 保存本轮交卷结果，供二刷解析模式高亮答案与本地解析 */
+  const [lastSubmittedResult, setLastSubmittedResult] = useState<AttemptResult | null>(null)
+  /** 二刷解析模式下的单题 AI 解析流式预览状态 */
+  const [aiExplainByQId, setAiExplainByQId] = useState<
+    Record<number, { loading: boolean; text: string; error: string | null }>
+  >({})
+  const aiExplainReqMapRef = useRef<Map<string, number>>(new Map())
 
   const effectiveMode: AttemptMode = reviewingAfterSubmit ? 'practice' : mode
   const rules = useMockRules(effectiveMode, isAudioEnded)
+  const effectiveStudyMode: PlayerStudyMode = rules.isMock ? 'practice' : studyMode
+  const isAnalysisMode = effectiveStudyMode === 'analysis'
+  const isReadonlyMode = effectiveStudyMode === 'readonly'
 
   /** 浏览模式（只读看题） / 答题模式 */
   const [answering, setAnswering] = useState(false)
@@ -145,6 +174,11 @@ export default function PlayerPage({
   const rightColRef = useRef<HTMLDivElement | null>(null)
   /** 全真模考每卷只自动启动一次，避免退出模考或 start 失败时陷入死循环 */
   const autoStartedMockRef = useRef(false)
+  const audioReadyRef = useRef(false)
+  const pendingInitialLoopRef = useRef<{ startMs: number; endMs: number } | null>(initialLoopRange)
+  const onConsumeInitialLoopRef = useRef(onConsumeInitialLoopRange)
+  onConsumeInitialLoopRef.current = onConsumeInitialLoopRange
+  const reportedLoopKeysRef = useRef<Set<string>>(new Set())
 
   const abandonIfNeeded = useCallback(() => {
     const id = attemptIdRef.current
@@ -175,7 +209,11 @@ export default function PlayerPage({
     setIsAudioEnded(false)
     setAutoConfirmSubmit(false)
     setResult(null)
+    setLastSubmittedResult(null)
+    setAiExplainByQId({})
+    aiExplainReqMapRef.current.clear()
     setReviewingAfterSubmit(false)
+    setStudyMode('practice')
     setOptionScan(null)
     setScanError(null)
     setVocabModalOpen(false)
@@ -189,6 +227,7 @@ export default function PlayerPage({
     attemptIdRef.current = null
     submittedRef.current = false
     autoStartedMockRef.current = false
+    audioReadyRef.current = false
     usePlayerStore.getState().reset()
     useAttemptStore.getState().reset()
 
@@ -242,6 +281,11 @@ export default function PlayerPage({
     if (!detail) return []
     return detail.sections.flatMap((section) => section.transcripts)
   }, [detail])
+
+  const detailRef = useRef(detail)
+  detailRef.current = detail
+  const allSentencesRef = useRef(allSentences)
+  allSentencesRef.current = allSentences
 
   const sentenceStarts = useMemo(() => {
     if (allSentences.length === 0) return []
@@ -356,15 +400,130 @@ export default function PlayerPage({
     }
   }, [rules.isMock])
 
+  const applyPendingInitialLoop = useCallback(() => {
+    if (rules.isMock || !audioReadyRef.current) return
+    const range = pendingInitialLoopRef.current
+    if (!range || range.endMs <= range.startMs) return
+    pendingInitialLoopRef.current = null
+    usePlayerStore.getState().setLoop(range.startMs, range.endMs)
+    playerEngine.seekMs(range.startMs)
+    usePlayerStore.getState().setCurrentTimeMs(range.startMs)
+    onConsumeInitialLoopRef.current?.()
+  }, [rules.isMock])
+
+  useEffect(() => {
+    pendingInitialLoopRef.current = initialLoopRange
+    if (initialLoopRange) {
+      applyPendingInitialLoop()
+    }
+  }, [initialLoopRange, applyPendingInitialLoop])
+
+  useEffect(() => {
+    reportedLoopKeysRef.current.clear()
+    if (rules.isMock) return
+
+    let activeKey: string | null = null
+    let completedRounds = 0
+    let reachedNearEnd = false
+
+    const unsubscribe = usePlayerStore.subscribe((state, prevState) => {
+      const loop = state.loopRegion
+      if (!loop) {
+        activeKey = null
+        completedRounds = 0
+        reachedNearEnd = false
+        return
+      }
+      const startMs = Math.round(loop.startMs)
+      const endMs = Math.round(loop.endMs)
+      const span = endMs - startMs
+      if (span < 500) return
+
+      const key = `${paperId}:${startMs}:${endMs}`
+      if (key !== activeKey) {
+        activeKey = key
+        completedRounds = 0
+        reachedNearEnd = false
+        return
+      }
+
+      if (!state.playing) return
+
+      if (state.currentTimeMs >= endMs - Math.min(800, span * 0.25)) {
+        reachedNearEnd = true
+      }
+
+      const jumpedBackToStart =
+        reachedNearEnd &&
+        prevState.currentTimeMs - state.currentTimeMs >= Math.max(250, span * 0.35) &&
+        state.currentTimeMs <= startMs + Math.max(500, span * 0.3)
+
+      if (!jumpedBackToStart) return
+
+      reachedNearEnd = false
+      completedRounds += 1
+
+      if (completedRounds < 2 || reportedLoopKeysRef.current.has(key)) return
+      reportedLoopKeysRef.current.add(key)
+
+      const curDetail = detailRef.current
+      const sentences = allSentencesRef.current
+      const matchedLines = sentences.filter(
+        (l) => l.endMs > startMs + 150 && l.startMs < endMs - 150
+      )
+      const fallbackLine =
+        matchedLines.length > 0
+          ? matchedLines
+          : sentences.filter((l) => l.startMs <= startMs).slice(-1)
+
+      const excerptEn =
+        fallbackLine
+          .map((l) => l.textEn.trim())
+          .filter(Boolean)
+          .join(' ') || `音频片段 ${formatClock(startMs)}–${formatClock(endMs)}`
+      const excerptZhJoined = fallbackLine
+        .map((l) => (l.textZh ?? '').trim())
+        .filter(Boolean)
+        .join(' ')
+      const excerptZh = excerptZhJoined.length > 0 ? excerptZhJoined : null
+
+      let section = curDetail?.sections[0]?.code ?? 'A'
+      if (curDetail) {
+        for (const sec of curDetail.sections) {
+          if (sec.transcripts.some((l) => l.endMs > startMs + 150 && l.startMs < endMs - 150)) {
+            section = sec.code
+            break
+          }
+        }
+      }
+
+      void window.api.paper
+        .recordLoop({
+          paperId,
+          section,
+          startMs,
+          endMs,
+          excerptEn,
+          excerptZh
+        })
+        .catch(() => {})
+    })
+
+    return () => unsubscribe()
+  }, [paperId, rules.isMock])
+
   const handleAudioReady = useCallback(() => {
+    audioReadyRef.current = true
     if (rules.isMock) {
       playerEngine.setRate(1)
       playerEngine.seekMs(0)
       if (answering) {
         playerEngine.play()
       }
+      return
     }
-  }, [rules.isMock, answering])
+    applyPendingInitialLoop()
+  }, [rules.isMock, answering, applyPendingInitialLoop])
 
   const submitAttempt = useCallback(async () => {
     const id = attemptIdRef.current ?? useAttemptStore.getState().attemptId
@@ -386,6 +545,7 @@ export default function PlayerPage({
         kind: 'leave-paper',
         skipIfModalOpen: false,
         update: () => {
+          setLastSubmittedResult(submitted)
           setResult(submitted)
           setAnswering(false)
           onSubmitted?.()
@@ -413,6 +573,115 @@ export default function PlayerPage({
     setAutoConfirmSubmit(false)
     setAnswering(false)
   }, [abandonIfNeeded])
+
+  const handleStudyModeChange = useCallback(
+    (next: PlayerStudyMode) => {
+      // 模考隔离红线：mock 锁定期间严禁切换到解析或专注精听
+      if (rules.isMock || mode === 'mock') return
+      if (answering && next !== 'practice') {
+        exitAnswering()
+      }
+      if (next === 'readonly') {
+        setNarrowTab('transcript')
+      }
+      setStudyMode(next)
+    },
+    [rules.isMock, mode, answering, exitAnswering]
+  )
+
+  const evidenceBadgesBySentenceId = useMemo<
+    Record<number, { qNo: number; questionId: number }[]>
+  >(() => {
+    if (!isAnalysisMode || questions.length === 0) return {}
+    const qNoById = new Map<number, number>()
+    for (const q of questions) qNoById.set(q.id, q.qNo)
+    const map: Record<number, { qNo: number; questionId: number }[]> = {}
+    for (const line of allSentences) {
+      if (line.questionId == null) continue
+      const qNo = qNoById.get(line.questionId)
+      if (!qNo) continue
+      const list = map[line.id] ?? []
+      if (!list.some((item) => item.questionId === line.questionId)) {
+        list.push({ qNo, questionId: line.questionId })
+      }
+      map[line.id] = list
+    }
+    return map
+  }, [isAnalysisMode, questions, allSentences])
+
+  useEffect(() => {
+    const offChunk = window.api.ai.onChunk((payload) => {
+      const qId = aiExplainReqMapRef.current.get(payload.requestId)
+      if (qId === undefined || !mountedRef.current) return
+      setAiExplainByQId((prev) => {
+        const cur = prev[qId] ?? { loading: true, text: '', error: null }
+        return {
+          ...prev,
+          [qId]: { ...cur, loading: true, text: cur.text + payload.delta, error: null }
+        }
+      })
+    })
+    const offDone = window.api.ai.onDone((payload) => {
+      const qId = aiExplainReqMapRef.current.get(payload.requestId)
+      if (qId === undefined || !mountedRef.current) return
+      aiExplainReqMapRef.current.delete(payload.requestId)
+      setAiExplainByQId((prev) => {
+        const cur = prev[qId] ?? { loading: false, text: '', error: null }
+        return {
+          ...prev,
+          [qId]: {
+            loading: false,
+            text: cur.text,
+            error: payload.error ?? null
+          }
+        }
+      })
+    })
+    return () => {
+      offChunk()
+      offDone()
+    }
+  }, [])
+
+  const triggerAiQuestionExplain = useCallback(
+    (questionId: number) => {
+      if (rules.isMock) return
+      const reqId = `player_analysis_${questionId}_${Date.now()}`
+      aiExplainReqMapRef.current.set(reqId, questionId)
+      setAiExplainByQId((prev) => ({
+        ...prev,
+        [questionId]: { loading: true, text: '', error: null }
+      }))
+      void call(() => window.api.ai.explainQuestion(questionId, reqId))
+        .then((res) => {
+          if (!mountedRef.current) return
+          if (res.cached && res.cachedContent) {
+            aiExplainReqMapRef.current.delete(reqId)
+            setAiExplainByQId((prev) => ({
+              ...prev,
+              [questionId]: {
+                loading: false,
+                text: res.cachedContent ?? '',
+                error: null
+              }
+            }))
+          }
+        })
+        .catch((err: unknown) => {
+          aiExplainReqMapRef.current.delete(reqId)
+          if (!mountedRef.current) return
+          setAiExplainByQId((prev) => ({
+            ...prev,
+            [questionId]: {
+              loading: false,
+              text: prev[questionId]?.text ?? '',
+              error: err instanceof Error ? err.message : String(err)
+            }
+          }))
+        })
+    },
+    [rules.isMock]
+  )
 
   // 快捷键：挂载时绑定、卸载时解绑，Escape 先检查 hasOpenPopover() 防误清 A-B 复读
   useEffect(() => {
@@ -506,6 +775,8 @@ export default function PlayerPage({
       <ResultPage
         result={result}
         questions={questions}
+        audioUrl={audioUrl}
+        transcripts={allSentences}
         level={resultLevel}
         paperLabel={
           detail
@@ -777,6 +1048,16 @@ export default function PlayerPage({
           )}
 
           <div className="app-no-drag ml-auto flex shrink-0 items-center gap-2">
+            {!rules.isMock && (
+              <Segmented
+                size="sm"
+                aria-label="学习模式切换"
+                value={effectiveStudyMode}
+                onChange={handleStudyModeChange}
+                options={STUDY_MODE_OPTIONS}
+              />
+            )}
+
             <AnnotationPenButton compact />
             <AmbientMixerPopover compact />
 
@@ -802,7 +1083,7 @@ export default function PlayerPage({
               </span>
             </Button>
 
-            {detail && questions.length > 0 && !answering && (
+            {detail && questions.length > 0 && !answering && (rules.isMock || effectiveStudyMode === 'practice') && (
               <Button
                 variant="primary"
                 size="sm"
@@ -847,33 +1128,46 @@ export default function PlayerPage({
             className="rise @container/player flex h-full min-h-0 flex-col"
           >
             {/* 窄窗口 (<1060px) 顶部：模考锁定压缩条 / 分栏切换标签 */}
-            <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 @[1060px]/player:hidden">
-              {rules.isMock && (
-                <div className="flex flex-1 items-center gap-2 rounded-ctl border border-accent/40 bg-accent-soft px-3 py-1.5 text-caption font-medium text-accent">
-                  <LockIcon size="xs" className="shrink-0" />
-                  <span className="truncate">
-                    MOCK · 全真模考锁定中（原文、跳句、倍速与 A-B 复读已禁用）
-                  </span>
-                </div>
-              )}
-              <Segmented
-                size="sm"
-                aria-label="窄屏面板切换"
-                value={narrowTab}
-                onChange={setNarrowTab}
-                options={[
-                  { label: rules.isMock ? '考场锁定说明' : '听力原文', value: 'transcript' },
-                  { label: answering ? '当前作答' : '题目预览', value: 'questions' }
-                ]}
-              />
-            </div>
+            {(rules.isMock || !isReadonlyMode) && (
+              <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 @[1060px]/player:hidden">
+                {rules.isMock && (
+                  <div className="flex flex-1 items-center gap-2 rounded-ctl border border-accent/40 bg-accent-soft px-3 py-1.5 text-caption font-medium text-accent">
+                    <LockIcon size="xs" className="shrink-0" />
+                    <span className="truncate">
+                      MOCK · 全真模考锁定中（原文、跳句、倍速与 A-B 复读已禁用）
+                    </span>
+                  </div>
+                )}
+                {!isReadonlyMode && (
+                  <Segmented
+                    size="sm"
+                    aria-label="窄屏面板切换"
+                    value={narrowTab}
+                    onChange={setNarrowTab}
+                    options={[
+                      { label: rules.isMock ? '考场锁定说明' : '听力原文', value: 'transcript' },
+                      {
+                        label: isAnalysisMode ? '二刷解析' : answering ? '当前作答' : '题目预览',
+                        value: 'questions'
+                      }
+                    ]}
+                  />
+                )}
+              </div>
+            )}
 
-            {/* 三区自适应主体：>=1060px 双列独立滚动；<1060px 上方波形常驻 + 下方分栏 */}
-            <div className="flex min-h-0 flex-1 flex-col gap-3 @[1060px]/player:grid @[1060px]/player:grid-cols-[minmax(0,1.38fr)_minmax(380px,1fr)] @[1060px]/player:grid-rows-[minmax(0,1fr)] @[1060px]/player:gap-4">
+            {/* 三区自适应主体：>=1060px 双列独立滚动；专注精听全宽单列；<1060px 上方波形常驻 + 下方分栏 */}
+            <div
+              className={cn(
+                'flex min-h-0 flex-1 flex-col gap-3',
+                !isReadonlyMode &&
+                  '@[1060px]/player:grid @[1060px]/player:grid-cols-[minmax(0,1.38fr)_minmax(380px,1fr)] @[1060px]/player:grid-rows-[minmax(0,1fr)] @[1060px]/player:gap-4'
+              )}
+            >
               <div
                 className={cn(
                   'flex min-w-0 flex-col gap-3.5 @[1060px]/player:h-full @[1060px]/player:min-h-0',
-                  narrowTab === 'transcript' && 'min-h-0 flex-1'
+                  (isReadonlyMode || narrowTab === 'transcript') && 'min-h-0 flex-1'
                 )}
               >
                 <div className="shrink-0">
@@ -882,7 +1176,9 @@ export default function PlayerPage({
                 <div
                   className={cn(
                     'min-h-0 flex-1 flex-col',
-                    narrowTab === 'transcript' ? 'flex' : 'hidden @[1060px]/player:flex'
+                    isReadonlyMode || narrowTab === 'transcript'
+                      ? 'flex'
+                      : 'hidden @[1060px]/player:flex'
                   )}
                 >
                   <TranscriptPanel
@@ -890,74 +1186,255 @@ export default function PlayerPage({
                     sections={state.detail.sections}
                     onSeek={rules.canSeek ? seekTo : () => {}}
                     onOpenSettings={onOpenSettings}
-                    onJumpToAnswer={() => setNarrowTab('questions')}
+                    onJumpToAnswer={isReadonlyMode ? undefined : () => setNarrowTab('questions')}
                     forceHideTranscript={rules.forceHideTranscript}
+                    maskLevel={isAnalysisMode ? 'bilingual' : undefined}
+                    evidenceBadgesBySentenceId={
+                      isAnalysisMode ? evidenceBadgesBySentenceId : undefined
+                    }
+                    onEvidenceBadgeClick={(questionId) => {
+                      setNarrowTab('questions')
+                      rightColRef.current
+                        ?.querySelector<HTMLElement>(`[data-player-analysis-q-id="${questionId}"]`)
+                        ?.scrollIntoView({
+                          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+                          block: 'nearest'
+                        })
+                    }}
                   />
                 </div>
               </div>
 
-              <div
-                ref={rightColRef}
-                className={cn(
-                  'min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-0.5 @[1060px]/player:h-full @[1060px]/player:min-h-0',
-                  narrowTab === 'questions'
-                    ? 'flex min-h-0 flex-1'
-                    : 'hidden @[1060px]/player:flex'
-                )}
-              >
-                {answering && currentQuestion ? (
-                  <div className="rise-subtle flex flex-col gap-3">
-                    <QuestionCard
-                      question={currentQuestion}
-                      index={currentIndex}
-                      total={questions.length}
-                      record={answers[currentQuestion.id]}
-                      level={headerLevelLabel === 'CET-4' ? 'CET4' : 'CET6'}
-                      sectionCode={currentQuestionSection}
-                      onSelect={(label: OptionLabel) =>
-                        useAttemptStore.getState().select(currentQuestion.id, label)
-                      }
-                      onToggleFlag={() => useAttemptStore.getState().toggleFlag(currentQuestion.id)}
-                      onPrev={() => useAttemptStore.getState().goTo(currentIndex - 1)}
-                      onNext={() => useAttemptStore.getState().goTo(currentIndex + 1)}
-                      forceHideStem={rules.forceHideStem}
-                      allowOptionAid={rules.allowOptionAid}
-                      questionFocus={optionScan?.focusByQuestion[currentQuestion.id]}
-                      onOpenVocabScan={() => setVocabModalOpen(true)}
-                      onOpenAiPreview={() => setAiPreviewSection(currentQuestionSection)}
-                    />
+              {!isReadonlyMode && (
+                <div
+                  ref={rightColRef}
+                  className={cn(
+                    'min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-0.5 @[1060px]/player:h-full @[1060px]/player:min-h-0',
+                    narrowTab === 'questions'
+                      ? 'flex min-h-0 flex-1'
+                      : 'hidden @[1060px]/player:flex'
+                  )}
+                >
+                  {isAnalysisMode ? (
+                    <Surface elevation="raised" padding="none">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-body font-semibold text-ink">二刷解析</h2>
+                          <Badge tone="ok">不写作答与错题本</Badge>
+                        </div>
+                        <span className="font-mono text-caption text-ink-3 tnum">
+                          共 {questions.length} 题
+                        </span>
+                      </div>
 
-                    <AnswerSheet
-                      items={sheetItems}
-                      answers={answers}
-                      currentIndex={currentIndex}
-                      submitting={submitting}
-                      submitError={submitError}
-                      isMock={rules.isMock}
-                      isAudioEnded={isAudioEnded}
-                      forceOpenConfirm={autoConfirmSubmit}
-                      onCloseConfirm={() => setAutoConfirmSubmit(false)}
-                      onJump={(index) => {
-                        useAttemptStore.getState().goTo(index)
-                        rightColRef.current?.scrollTo({
-                          top: 0,
-                          behavior: prefersReducedMotion() ? 'auto' : 'smooth'
-                        })
-                      }}
-                      onSubmit={() => void submitAttempt()}
+                      <div className="border-b border-line bg-surface-sunken/50 px-5 py-2.5 text-caption text-ink-2">
+                        已解锁全部双语原文与证据句定位。
+                        {lastSubmittedResult
+                          ? '已加载本轮交卷答案与解析。'
+                          : '点击每题「AI 答案与解析」可预览标准答案与逐项精析。'}
+                      </div>
+
+                      <div>
+                        {state.detail.sections
+                          .filter((section) => section.questions.length > 0)
+                          .map((section) => {
+                            const resultByQId = new Map(
+                              (lastSubmittedResult?.items ?? []).map((it) => [it.questionId, it])
+                            )
+                            return (
+                              <div
+                                key={section.code}
+                                className="border-b border-line px-5 py-4 last:border-0"
+                              >
+                                <div className="mb-3 flex items-center justify-between gap-2">
+                                  <Badge
+                                    tone={
+                                      section.code === 'A'
+                                        ? 'sectionA'
+                                        : section.code === 'B'
+                                          ? 'sectionB'
+                                          : 'sectionC'
+                                    }
+                                    className="font-mono"
+                                  >
+                                    SECTION {section.code} · {section.title}
+                                  </Badge>
+                                </div>
+
+                                <div className="space-y-4">
+                                  {section.questions.map((q) => {
+                                    const resItem = resultByQId.get(q.id)
+                                    const aiState = aiExplainByQId[q.id]
+                                    return (
+                                      <div
+                                        key={q.id}
+                                        data-player-analysis-q-id={q.id}
+                                        className="space-y-2 rounded-ctl border border-line bg-surface p-3.5"
+                                      >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <div className="flex items-center gap-2">
+                                            <span className="tnum font-mono text-fine font-bold text-accent">
+                                              Q{q.qNo}
+                                            </span>
+                                            {resItem && (
+                                              <Badge tone={resItem.isCorrect ? 'ok' : 'bad'}>
+                                                {resItem.isCorrect
+                                                  ? `正确 · ${resItem.answerLabel}`
+                                                  : `正解 ${resItem.answerLabel}`}
+                                              </Badge>
+                                            )}
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            {q.audioStartMs !== null && rules.canSeek && (
+                                              <Button
+                                                size="xs"
+                                                variant="ghost"
+                                                onClick={() => {
+                                                  seekTo(q.audioStartMs!)
+                                                  playerEngine.play()
+                                                }}
+                                              >
+                                                定位音频
+                                              </Button>
+                                            )}
+                                            <Button
+                                              size="xs"
+                                              variant="outline"
+                                              loading={aiState?.loading}
+                                              leftIcon={<SparklesIcon size="xs" />}
+                                              onClick={() => triggerAiQuestionExplain(q.id)}
+                                            >
+                                              {aiState?.text ? '重新生成解析' : 'AI 答案与解析'}
+                                            </Button>
+                                          </div>
+                                        </div>
+
+                                        {q.stem && (
+                                          <p className="font-serif text-reading-stem font-medium text-ink">
+                                            <LookupableText text={q.stem} questionId={q.id} />
+                                          </p>
+                                        )}
+
+                                        <div className="space-y-1.5">
+                                          {q.options.map((opt) => {
+                                            const isAnswer = resItem?.answerLabel === opt.label
+                                            const isWrongPicked = Boolean(
+                                              resItem &&
+                                                resItem.selectedLabel === opt.label &&
+                                                !isAnswer
+                                            )
+                                            return (
+                                              <div
+                                                key={opt.label}
+                                                className={cn(
+                                                  'flex items-start gap-2 rounded-ctl border px-2.5 py-2 text-fine',
+                                                  isAnswer
+                                                    ? 'border-ok bg-ok-soft text-ok'
+                                                    : isWrongPicked
+                                                      ? 'border-bad bg-bad-soft text-bad'
+                                                      : 'border-line bg-surface-sunken/40 text-ink'
+                                                )}
+                                              >
+                                                <span className="font-mono font-semibold">
+                                                  {opt.label}.
+                                                </span>
+                                                <span className="flex-1 font-serif">
+                                                  <LookupableText
+                                                    text={opt.content}
+                                                    questionId={q.id}
+                                                    focusWords={
+                                                      optionScan?.focusByQuestion[q.id]?.focusByLabel[
+                                                        opt.label
+                                                      ]
+                                                    }
+                                                    sharedWords={
+                                                      optionScan?.focusByQuestion[q.id]?.sharedTokens
+                                                    }
+                                                  />
+                                                </span>
+                                              </div>
+                                            )
+                                          })}
+                                        </div>
+
+                                        {resItem?.explanation && (
+                                          <div className="rounded-ctl border border-line bg-surface-sunken/50 p-3 text-fine">
+                                            <MarkdownView text={resItem.explanation} />
+                                          </div>
+                                        )}
+
+                                        {aiState && (aiState.text || aiState.error) && (
+                                          <div className="rounded-ctl border border-accent/30 bg-accent-soft/20 p-3 text-fine">
+                                            {aiState.error ? (
+                                              <p className="text-bad">{aiState.error}</p>
+                                            ) : (
+                                              <MarkdownView text={aiState.text} />
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            )
+                          })}
+                      </div>
+                    </Surface>
+                  ) : answering && currentQuestion ? (
+                    <div className="rise-subtle flex flex-col gap-3">
+                      <QuestionCard
+                        question={currentQuestion}
+                        index={currentIndex}
+                        total={questions.length}
+                        record={answers[currentQuestion.id]}
+                        level={headerLevelLabel === 'CET-4' ? 'CET4' : 'CET6'}
+                        sectionCode={currentQuestionSection}
+                        onSelect={(label: OptionLabel) =>
+                          useAttemptStore.getState().select(currentQuestion.id, label)
+                        }
+                        onToggleFlag={() => useAttemptStore.getState().toggleFlag(currentQuestion.id)}
+                        onPrev={() => useAttemptStore.getState().goTo(currentIndex - 1)}
+                        onNext={() => useAttemptStore.getState().goTo(currentIndex + 1)}
+                        forceHideStem={rules.forceHideStem}
+                        allowOptionAid={rules.allowOptionAid}
+                        questionFocus={optionScan?.focusByQuestion[currentQuestion.id]}
+                        onOpenVocabScan={() => setVocabModalOpen(true)}
+                        onOpenAiPreview={() => setAiPreviewSection(currentQuestionSection)}
+                      />
+
+                      <AnswerSheet
+                        items={sheetItems}
+                        answers={answers}
+                        currentIndex={currentIndex}
+                        submitting={submitting}
+                        submitError={submitError}
+                        isMock={rules.isMock}
+                        isAudioEnded={isAudioEnded}
+                        forceOpenConfirm={autoConfirmSubmit}
+                        onCloseConfirm={() => setAutoConfirmSubmit(false)}
+                        onJump={(index) => {
+                          useAttemptStore.getState().goTo(index)
+                          rightColRef.current?.scrollTo({
+                            top: 0,
+                            behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+                          })
+                        }}
+                        onSubmit={() => void submitAttempt()}
+                      />
+                    </div>
+                  ) : (
+                    <QuestionList
+                      paperId={paperId}
+                      sections={state.detail.sections}
+                      allowOptionAid={rules.allowOptionAid}
+                      focusByQuestion={optionScan?.focusByQuestion}
+                      onOpenVocabScan={() => setVocabModalOpen(true)}
+                      onOpenSettings={onOpenSettings}
                     />
-                  </div>
-                ) : (
-                  <QuestionList
-                    paperId={paperId}
-                    sections={state.detail.sections}
-                    allowOptionAid={rules.allowOptionAid}
-                    focusByQuestion={optionScan?.focusByQuestion}
-                    onOpenVocabScan={() => setVocabModalOpen(true)}
-                    onOpenSettings={onOpenSettings}
-                  />
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           </ContentContainer>
         )}

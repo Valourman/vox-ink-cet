@@ -1,9 +1,14 @@
+import { useEffect, useState } from 'react'
 import type {
+  AnnotationColorLabels,
   PronounceAccent,
   PronounceEngineMode,
-  PronounceSentenceProvider
+  PronounceSentenceProvider,
+  TextAnnotationColor
 } from '@shared/types/domain'
 import { useShallow } from 'zustand/react/shallow'
+import { call, toIpcError } from '../../lib/ipc'
+import { cn } from '../../lib/cn'
 import {
   SAMPLE_SENTENCE_FOR_PREVIEW,
   SENTENCE_PROVIDER_OPTIONS,
@@ -18,6 +23,7 @@ import {
 import {
   Badge,
   Button,
+  CheckIcon,
   Divider,
   InlineAlert,
   Input,
@@ -29,7 +35,8 @@ import {
   Slider,
   Switch,
   TrashIcon,
-  VolumeIcon
+  VolumeIcon,
+  toast
 } from '../ui'
 import {
   buildAiTtsVoiceSelectOptions,
@@ -44,6 +51,24 @@ import {
 interface PreferencesSectionProps {
   lockPreferences: boolean
 }
+
+const DEFAULT_COLOR_LABELS: AnnotationColorLabels = {
+  amber: '同义替换',
+  rose: '干扰陷阱',
+  teal: '长难句',
+  violet: '熟词僻义'
+}
+
+const ANNOTATION_COLOR_META: Array<{
+  color: TextAnnotationColor
+  title: string
+  dotClass: string
+}> = [
+  { color: 'amber', title: '琥珀黄', dotClass: 'bg-amber-500' },
+  { color: 'rose', title: '玫瑰红', dotClass: 'bg-rose-500' },
+  { color: 'teal', title: '青碧绿', dotClass: 'bg-teal-500' },
+  { color: 'violet', title: '紫罗兰', dotClass: 'bg-violet-500' }
+]
 
 export function PreferencesSection({
   lockPreferences
@@ -137,6 +162,69 @@ export function PreferencesSection({
     refresh: refreshCacheStats,
     clear: clearCache
   } = usePronounceCacheManager(true)
+
+  const [colorLabels, setColorLabels] = useState<AnnotationColorLabels>(DEFAULT_COLOR_LABELS)
+  const [savedColorLabels, setSavedColorLabels] =
+    useState<AnnotationColorLabels>(DEFAULT_COLOR_LABELS)
+  const [savingColorLabels, setSavingColorLabels] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void call(() => window.api.annotation.getColorLabels())
+      .then((res) => {
+        if (!active) return
+        setColorLabels(res)
+        setSavedColorLabels(res)
+      })
+      .catch(() => {
+        // 静默使用默认标签
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const isColorLabelsDirty = ANNOTATION_COLOR_META.some(
+    ({ color }) => colorLabels[color].trim() !== savedColorLabels[color].trim()
+  )
+
+  const handleSaveColorLabels = async (): Promise<void> => {
+    if (savingColorLabels) return
+    const nextLabels: AnnotationColorLabels = {
+      amber: colorLabels.amber.trim() || DEFAULT_COLOR_LABELS.amber,
+      rose: colorLabels.rose.trim() || DEFAULT_COLOR_LABELS.rose,
+      teal: colorLabels.teal.trim() || DEFAULT_COLOR_LABELS.teal,
+      violet: colorLabels.violet.trim() || DEFAULT_COLOR_LABELS.violet
+    }
+    setSavingColorLabels(true)
+    try {
+      const persisted = await call(() => window.api.annotation.setColorLabels(nextLabels))
+      setColorLabels(persisted)
+      setSavedColorLabels(persisted)
+      toast.success('文本高亮标签已保存')
+    } catch (e) {
+      toast.error(`保存失败：${toIpcError(e).message}`)
+    } finally {
+      setSavingColorLabels(false)
+    }
+  }
+
+  const handleResetDefaultColorLabels = async (): Promise<void> => {
+    if (savingColorLabels) return
+    setSavingColorLabels(true)
+    try {
+      const persisted = await call(() =>
+        window.api.annotation.setColorLabels(DEFAULT_COLOR_LABELS)
+      )
+      setColorLabels(persisted)
+      setSavedColorLabels(persisted)
+      toast.success('已恢复默认 4 色高亮标签')
+    } catch (e) {
+      toast.error(`恢复失败：${toIpcError(e).message}`)
+    } finally {
+      setSavingColorLabels(false)
+    }
+  }
 
   return (
     <section id="settings-group-preferences" className="space-y-4">
@@ -458,6 +546,69 @@ export function PreferencesSection({
             一键清理缓存
           </Button>
         </div>
+      </div>
+
+      <Divider />
+
+      <SectionLabel
+        index="01-D"
+        ruled
+        aside={
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={savingColorLabels}
+              onClick={() => void handleResetDefaultColorLabels()}
+            >
+              恢复默认
+            </Button>
+            <Button
+              size="xs"
+              variant="primary"
+              leftIcon={<CheckIcon size="xs" />}
+              loading={savingColorLabels}
+              disabled={!isColorLabelsDirty}
+              onClick={() => void handleSaveColorLabels()}
+            >
+              保存标签
+            </Button>
+          </div>
+        }
+      >
+        文本高亮标签
+      </SectionLabel>
+
+      <p className="text-caption text-ink-3">
+        自定义听力原文与阅读段落中 4 色高亮笔对应的复习标签名称，修改后将在划词工具栏与错题本「批注笔记」中心同步生效。
+      </p>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {ANNOTATION_COLOR_META.map(({ color, title, dotClass }) => (
+          <div
+            key={color}
+            className="flex items-end gap-2.5 rounded-ctl border border-line bg-surface-sunken/50 p-2.5"
+          >
+            <span
+              aria-hidden="true"
+              className={cn('mb-2 h-3.5 w-3.5 shrink-0 rounded-full', dotClass)}
+            />
+            <Input
+              size="sm"
+              label={title}
+              containerClassName="min-w-0 flex-1"
+              maxLength={16}
+              value={colorLabels[color]}
+              placeholder={DEFAULT_COLOR_LABELS[color]}
+              onChange={(e) =>
+                setColorLabels((prev) => ({
+                  ...prev,
+                  [color]: e.target.value
+                }))
+              }
+            />
+          </div>
+        ))}
       </div>
     </section>
   )

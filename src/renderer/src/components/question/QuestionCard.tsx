@@ -35,6 +35,8 @@ import LookupableText, {
   isRecentWordLookupInteraction,
   markWordLookupInteraction
 } from '../vocab/LookupableText'
+import OptionPreviewBulb from './OptionPreviewBulb'
+import type { OfflineOptionInput } from '@shared/option-preview-heuristics'
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -100,6 +102,12 @@ export interface QuestionCardProps {
   onRemoveOptionHighlight?: (label: OptionLabel, text: string) => void
   /** 精听态「定位原文」按钮回调 */
   onLocateEvidence?: () => void
+  /** 同篇章相邻题选项（用于计算跨题高频复现主题词） */
+  siblingQuestionsOptions?: ReadonlyArray<ReadonlyArray<OfflineOptionInput>>
+  /** 是否禁用交互（模考/只读锁定） */
+  disabled?: boolean
+  /** 是否处于全真模考模式 */
+  isMockMode?: boolean
 }
 
 const OPTION_LABELS: readonly OptionLabel[] = ['A', 'B', 'C', 'D'] as const
@@ -174,7 +182,10 @@ export default function QuestionCard({
   optionHighlights,
   onAddOptionHighlight,
   onRemoveOptionHighlight,
-  onLocateEvidence
+  onLocateEvidence,
+  siblingQuestionsOptions,
+  disabled = false,
+  isMockMode = false
 }: QuestionCardProps): React.JSX.Element {
   const selected = record?.selectedLabel ?? null
   const flagged = record?.flagged ?? false
@@ -191,6 +202,7 @@ export default function QuestionCard({
   const setClickWordLookup = useSettingsStore((state) => state.setClickWordLookup)
   const customShortcuts = useSettingsStore((state) => state.customShortcuts)
   const isStemHidden = forceHideStem || hideStemSetting
+  const canShowOfflinePreview = allowOptionAid && !forceHideStem && !isMockMode && !disabled
 
   useEffect(() => {
     setPendingHighlight(null)
@@ -313,6 +325,15 @@ export default function QuestionCard({
                 </IconButton>
               )}
             </>
+          )}
+
+          {canShowOfflinePreview && (
+            <OptionPreviewBulb
+              questionId={question.id}
+              options={question.options}
+              siblingQuestionsOptions={siblingQuestionsOptions}
+              onRequestAiPreview={onOpenAiPreview}
+            />
           )}
 
           <IconButton

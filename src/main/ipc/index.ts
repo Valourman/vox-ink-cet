@@ -16,6 +16,7 @@ import { registerUpdateIpc } from './update.ipc'
 import { registerAmbientIpc } from './ambient.ipc'
 import { registerPronounceIpc } from './pronounce.ipc'
 import { registerWindowIpc } from './window.ipc'
+import { registerAnnotationIpc } from './annotation.ipc'
 
 /**
  * IPC 注册总入口。
@@ -39,4 +40,5 @@ export function registerAllIpc(): void {
   registerAmbientIpc()
   registerPronounceIpc()
   registerWindowIpc()
+  registerAnnotationIpc()
 }

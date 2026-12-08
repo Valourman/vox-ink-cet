@@ -18,17 +18,47 @@ import {
   Button,
   ClockIcon,
   Dialog,
+  InlineAlert,
+  Segmented,
   Surface,
-  toast
+  toast,
+  type SegmentedOption
 } from '../ui'
 import ReadingAiPanel, { type ReadingAiTrigger } from './ReadingAiPanel'
-import ReadingExamPane from './ReadingExamPane'
+import ReadingExamPane, { type ReadingSplitRatio } from './ReadingExamPane'
+
+export type ReadingWorkspaceMode = 'mock' | 'practice' | 'analysis' | 'readonly'
+
+const SPLIT_RATIO_STORAGE_KEY = 'cet6-reading-split-ratio'
+
+const SPLIT_RATIO_OPTIONS: SegmentedOption<ReadingSplitRatio>[] = [
+  { value: '40/60', label: '40/60' },
+  { value: '50/50', label: '50/50' },
+  { value: '60/40', label: '60/40' }
+]
+
+const WORKSPACE_MODE_OPTIONS: SegmentedOption<'practice' | 'analysis' | 'readonly'>[] = [
+  { value: 'practice', label: '精练做题' },
+  { value: 'analysis', label: '二刷解析' },
+  { value: 'readonly', label: '纯通读' }
+]
+
+function readSavedSplitRatio(): ReadingSplitRatio {
+  try {
+    const raw = window.localStorage.getItem(SPLIT_RATIO_STORAGE_KEY)
+    if (raw === '40/60' || raw === '50/50' || raw === '60/40') return raw
+  } catch {
+    // ignore storage errors
+  }
+  return '60/40'
+}
 
 interface ReadingWorkspaceProps {
   paperId: number
   scope: ReadingScope
-  mode: 'mock' | 'practice'
+  mode: ReadingWorkspaceMode
   initialAttemptId?: number
+  lastAttemptId?: number | null
   onBack: () => void
   onSubmittedChange?: (submitted: boolean) => void
   onOpenSettings?: () => void
@@ -130,11 +160,14 @@ export default function ReadingWorkspace({
   scope,
   mode,
   initialAttemptId,
+  lastAttemptId = null,
   onBack,
   onSubmittedChange,
   onOpenSettings,
   onGoWrongBook
 }: ReadingWorkspaceProps): React.JSX.Element {
+  const [currentMode, setCurrentMode] = useState<ReadingWorkspaceMode>(mode)
+  const [splitRatio, setSplitRatio] = useState<ReadingSplitRatio>(readSavedSplitRatio)
   const [detail, setDetail] = useState<ReadingPaperDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<ReadingSectionCode>(
@@ -143,14 +176,38 @@ export default function ReadingWorkspace({
   useAnnotationContext(`reading:${paperId}:${activeSection}`, 15)
   const [answers, setAnswers] = useState<Record<number, string | null>>({})
   const [flagged, setFlagged] = useState<Record<number, boolean>>({})
-  const [showPosHints, setShowPosHints] = useState(mode === 'practice')
-  const [highlightFocus, setHighlightFocus] = useState(mode === 'practice')
+  const [showPosHints, setShowPosHints] = useState(mode === 'practice' || mode === 'analysis')
+  const [highlightFocus, setHighlightFocus] = useState(mode === 'practice' || mode === 'analysis')
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<ReadingAttemptResult | null>(null)
+  const [analysisResult, setAnalysisResult] = useState<ReadingAttemptResult | null>(null)
   const [addingUnanswered, setAddingUnanswered] = useState(false)
   const [unansweredAdded, setUnansweredAdded] = useState(false)
   const [confirmBackOpen, setConfirmBackOpen] = useState(false)
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false)
+
+  useEffect(() => {
+    setCurrentMode(mode)
+  }, [mode])
+
+  const handleSplitRatioChange = (next: ReadingSplitRatio): void => {
+    setSplitRatio(next)
+    try {
+      window.localStorage.setItem(SPLIT_RATIO_STORAGE_KEY, next)
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  const handleModeSwitch = (next: 'practice' | 'analysis' | 'readonly'): void => {
+    // 模考隔离红线：mock 模式下禁止切换
+    if (mode === 'mock') return
+    setCurrentMode(next)
+    if (next === 'analysis') {
+      setShowPosHints(true)
+      setHighlightFocus(true)
+    }
+  }
 
   const [aiTrigger, setAiTrigger] = useState<ReadingAiTrigger | null>(null)
   const aiSeqRef = useRef(0)
@@ -187,12 +244,19 @@ export default function ReadingWorkspace({
       if (initialAttemptId !== undefined) {
         const res = await call(() => window.api.reading.result(initialAttemptId))
         if (!mountedRef.current || loadSeqRef.current !== seq) return
-        setResult(res)
-        const prefilled: Record<number, string | null> = {}
-        for (const it of res.items) prefilled[it.questionId] = it.selectedLabel
-        setAnswers(prefilled)
+        if (mode === 'analysis') {
+          setAnalysisResult(res)
+          setResult(null)
+          setAnswers({})
+        } else {
+          setResult(res)
+          const prefilled: Record<number, string | null> = {}
+          for (const it of res.items) prefilled[it.questionId] = it.selectedLabel
+          setAnswers(prefilled)
+        }
       } else {
         setResult(null)
+        setAnalysisResult(null)
         setAnswers({})
         startedAtRef.current = new Date().toISOString()
       }
@@ -200,7 +264,24 @@ export default function ReadingWorkspace({
       if (!mountedRef.current || loadSeqRef.current !== seq) return
       setError(e instanceof Error ? e.message : String(e))
     }
-  }, [paperId, scope, initialAttemptId])
+  }, [paperId, scope, initialAttemptId, mode])
+
+  useEffect(() => {
+    if (currentMode !== 'analysis' || result || analysisResult) return
+    const targetAttemptId = initialAttemptId ?? lastAttemptId ?? undefined
+    if (!targetAttemptId) return
+    let cancelled = false
+    void call(() => window.api.reading.result(targetAttemptId))
+      .then((res) => {
+        if (!cancelled && mountedRef.current) setAnalysisResult(res)
+      })
+      .catch(() => {
+        // 静默忽略，二刷解析仍可正常查看题干译文与 AI 解析
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [currentMode, result, analysisResult, initialAttemptId, lastAttemptId])
 
   useEffect(() => {
     void load()
@@ -219,7 +300,8 @@ export default function ReadingWorkspace({
   )
 
   const handleSubmit = useCallback(async () => {
-    if (!detail || submitting || result) return
+    if (!detail || submitting || result || currentMode === 'analysis' || currentMode === 'readonly') return
+    const submitMode: 'mock' | 'practice' = currentMode === 'mock' ? 'mock' : 'practice'
     setSubmitting(true)
     try {
       const elapsedMs = timerRef.current?.getElapsedMs() ?? 0
@@ -227,7 +309,7 @@ export default function ReadingWorkspace({
         window.api.reading.submit({
           paperId: detail.paper.id,
           scope,
-          mode,
+          mode: submitMode,
           durationMs: elapsedMs,
           startedAt: startedAtRef.current,
           answers: allQuestions.map((q) => ({
@@ -249,7 +331,7 @@ export default function ReadingWorkspace({
         setSubmitting(false)
       }
     }
-  }, [detail, submitting, result, scope, mode, allQuestions, answers])
+  }, [detail, submitting, result, scope, currentMode, allQuestions, answers])
 
   const openAiQuestion = (passage: ReadingPassageDetail, question: ReadingQuestionDetail): void => {
     if (!detail) return
@@ -309,15 +391,27 @@ export default function ReadingWorkspace({
   }
 
   const isMockRunning = mode === 'mock' && !result
+  const isAnalysisMode = currentMode === 'analysis' && mode !== 'mock'
+  const isReadonlyMode = currentMode === 'readonly' && mode !== 'mock'
+  const isAnsweringMode = (currentMode === 'practice' || currentMode === 'mock') && !result
   const unansweredCount = Math.max(0, allQuestions.length - answeredCount)
 
   const handleRequestBack = (): void => {
-    if (!result && (answeredCount >= 1 || mode === 'mock')) {
+    if (!result && (currentMode === 'mock' || (currentMode === 'practice' && answeredCount >= 1))) {
       setConfirmBackOpen(true)
       return
     }
     onBack()
   }
+
+  const modeBadge =
+    currentMode === 'mock'
+      ? { tone: 'brand' as const, label: '限时模考' }
+      : isAnalysisMode
+        ? { tone: 'ok' as const, label: '二刷解析' }
+        : isReadonlyMode
+          ? { tone: 'neutral' as const, label: '纯通读' }
+          : { tone: 'neutral' as const, label: '精练复盘' }
 
   return (
     <div className="@container/reading-ws flex flex-col gap-4 @[920px]/reading-ws:h-[calc(100dvh-6.25rem)] @[920px]/reading-ws:min-h-[34rem]">
@@ -338,16 +432,34 @@ export default function ReadingWorkspace({
                 <h1 tabIndex={-1} className="text-title font-semibold text-ink focus:outline-none">
                   {detail.paper.title}
                 </h1>
-                <Badge tone={mode === 'mock' ? 'brand' : 'neutral'}>
-                  {mode === 'mock' ? '限时模考' : '精练复盘'}
-                </Badge>
+                <Badge tone={modeBadge.tone}>{modeBadge.label}</Badge>
               </div>
               <p className="text-caption text-ink-3">{SUGGESTED_PACE_LABEL[scope]}</p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!isMockRunning && (
+            {mode !== 'mock' && !result && (
+              <Segmented
+                size="sm"
+                aria-label="阅读模式切换"
+                value={currentMode === 'mock' ? 'practice' : currentMode}
+                onChange={handleModeSwitch}
+                options={WORKSPACE_MODE_OPTIONS}
+              />
+            )}
+
+            {!isReadonlyMode && (
+              <Segmented
+                size="sm"
+                aria-label="双栏分屏比例"
+                value={splitRatio}
+                onChange={handleSplitRatioChange}
+                options={SPLIT_RATIO_OPTIONS}
+              />
+            )}
+
+            {!isMockRunning && !isReadonlyMode && (
               <>
                 {activeSection === 'A' && (
                   <Button
@@ -374,10 +486,10 @@ export default function ReadingWorkspace({
               </>
             )}
 
-            {!result && (
+            {isAnsweringMode && (
               <ReadingSessionTimer
                 ref={timerRef}
-                mode={mode}
+                mode={mode === 'mock' ? 'mock' : 'practice'}
                 paused={Boolean(result)}
                 onTimeout={() => {
                   if (mode === 'mock' && !result) {
@@ -388,7 +500,7 @@ export default function ReadingWorkspace({
               />
             )}
 
-            {!result && (
+            {isAnsweringMode && (
               <Button
                 size="sm"
                 variant="primary"
@@ -401,6 +513,12 @@ export default function ReadingWorkspace({
           </div>
         </div>
       </Surface>
+
+      {isAnalysisMode && !result && !analysisResult && (
+        <InlineAlert tone="info" className="shrink-0">
+          二刷解析模式（不计入作答记录与错题本）：该试卷暂无历史交卷记录，本地标准答案未解锁；可直接使用段落译文对照、划词查词与右侧 AI 精析。
+        </InlineAlert>
+      )}
 
       {/* 交卷成绩汇总条 */}
       {result && (
@@ -491,11 +609,14 @@ export default function ReadingWorkspace({
         onChangeSection={setActiveSection}
         answers={answers}
         onSelectAnswer={(qId, lbl) => setAnswers((prev) => ({ ...prev, [qId]: lbl }))}
-        readonly={Boolean(result)}
+        readonly={Boolean(result) || isAnalysisMode || isReadonlyMode}
+        analysisMode={isAnalysisMode}
+        readingOnly={isReadonlyMode}
+        splitRatio={splitRatio}
         examStrictMode={isMockRunning}
         showPosHints={showPosHints}
         highlightOptionFocus={highlightFocus}
-        resultItems={result?.items}
+        resultItems={(isAnalysisMode ? analysisResult?.items : undefined) ?? result?.items}
         flaggedQuestions={flagged}
         onToggleFlag={(qId) => setFlagged((prev) => ({ ...prev, [qId]: !prev[qId] }))}
         onAskAiQuestion={openAiQuestion}

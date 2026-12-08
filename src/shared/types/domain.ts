@@ -80,6 +80,14 @@ export function getSectionShortTitle(level: ExamLevel, section: SectionCode): st
   return QUESTION_TYPE_TITLES[getSectionQuestionType(level, section)]
 }
 
+export type ListeningDifficultyLevel = 1 | 2 | 3 | 4 | 5
+
+export interface ListeningDifficultyMeta {
+  wpm: number
+  hardWordRatio: number
+  avgSentenceWords: number
+}
+
 export interface PaperSummary {
   id: number
   year: number
@@ -93,6 +101,36 @@ export interface PaperSummary {
   lastScore: number | null
   /** 该卷已提交的作答次数 */
   attemptCount: number
+  /** 同级别同考期音频重复提示（如 "音频同第 1 套"） */
+  duplicateAudioOfTitle?: string | null
+  /** 听力综合难度等级（1 偏易 ~ 5 偏难） */
+  difficultyLevel?: ListeningDifficultyLevel | null
+  /** 听力难度指标明细 */
+  difficultyMeta?: ListeningDifficultyMeta | null
+}
+
+export interface ListeningLoopHistoryItem {
+  id: number
+  paperId: number
+  paperTitle: string
+  level: ExamLevel
+  section: SectionCode | string
+  startMs: number
+  endMs: number
+  excerptEn: string
+  excerptZh: string | null
+  loopCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RecordListeningLoopInput {
+  paperId: number
+  section: string
+  startMs: number
+  endMs: number
+  excerptEn: string
+  excerptZh?: string | null
 }
 
 export interface PaperDetail {
@@ -322,6 +360,39 @@ export interface VocabLookupResult {
   personal?: { mastered: boolean; srsReps: number; srsIntervalDays: number } | null
   /** 该词命中的考纲词书与进度（词书与生词本双向互通） */
   wordbooks?: VocabLookupWordbookHit[]
+  /** 历史累计查词次数（命中词典并记录足迹时返回） */
+  lookupCount?: number
+}
+
+export interface VocabLookupInput {
+  word: string
+  sourceType?: string
+  sourceId?: number
+  contextEn?: string
+  contextZh?: string
+}
+
+export interface WordLookupHistoryItem {
+  id: number
+  word: string
+  wordLower: string
+  phonetic: string | null
+  definition: string
+  lookupCount: number
+  lastSourceType: string | null
+  lastSourceId: number | null
+  lastContextEn: string | null
+  lastContextZh: string | null
+  firstLookedAt: string
+  lastLookedAt: string
+  inPersonalVocab: boolean
+}
+
+export interface WordLookupHistoryQuery {
+  sort?: 'freq_desc' | 'recent' | 'oldest' | 'alpha'
+  onlyNotSaved?: boolean
+  search?: string
+  limit?: number
 }
 
 export interface VocabLookupAiInput {
@@ -1750,4 +1821,70 @@ export interface TitleBarOverlaySyncInput {
   backgroundColor?: string
   /** 可选覆盖层高度（CSS 像素，主进程夹紧至 32..64） */
   height?: number
+}
+
+// ---- 文本高亮批注与划句翻译 ----
+
+export type TextAnnotationTargetType =
+  | 'listening_transcript'
+  | 'reading_paragraph'
+  | 'question_option'
+
+export type TextAnnotationColor = 'amber' | 'rose' | 'teal' | 'violet'
+
+export type AnnotationColorLabels = Record<TextAnnotationColor, string>
+
+export interface TextAnnotationItem {
+  id: number
+  targetType: TextAnnotationTargetType
+  targetId: string
+  paperRef: string
+  paperTitle: string | null
+  startOffset: number
+  endOffset: number
+  quoteText: string
+  color: TextAnnotationColor
+  note: string | null
+  translation: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface TextAnnotationListQuery {
+  targetType?: TextAnnotationTargetType
+  targetIds?: string[]
+  paperRef?: string
+  color?: TextAnnotationColor
+  search?: string
+}
+
+export interface TextAnnotationCreateInput {
+  targetType: TextAnnotationTargetType
+  targetId: string
+  paperRef: string
+  paperTitle?: string | null
+  startOffset: number
+  endOffset: number
+  quoteText: string
+  color?: TextAnnotationColor
+  note?: string | null
+  translation?: string | null
+}
+
+export interface TextAnnotationUpdateInput {
+  id: number
+  color?: TextAnnotationColor
+  note?: string | null
+  translation?: string | null
+}
+
+export interface TextAnnotationTranslateInput {
+  text: string
+  context?: string | null
+  annotationId?: number
+}
+
+export interface TextAnnotationTranslateResult {
+  translation: string
+  cached: boolean
 }

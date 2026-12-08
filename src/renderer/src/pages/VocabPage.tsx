@@ -57,6 +57,7 @@ import {
 } from '../components/ui'
 import CustomWordbookManageModal from '../components/vocab/CustomWordbookManageModal'
 import CustomWordbookModal from '../components/vocab/CustomWordbookModal'
+import LookupHistoryPanel from '../components/vocab/LookupHistoryPanel'
 import {
   AutoPronounceToggle,
   PronounceSettingsPopover,
@@ -71,12 +72,13 @@ interface VocabPageProps {
   onGoLibrary?: () => void
 }
 
-type VocabTabView = 'wordbooks' | 'personal'
+type VocabTabView = 'wordbooks' | 'personal' | 'history'
 type FilterType = 'all' | 'due' | 'learning' | 'mastered'
 
 const VIEW_TABS: SegmentedOption<VocabTabView>[] = [
   { label: '词书背诵', value: 'wordbooks' },
-  { label: '我的生词本', value: 'personal' }
+  { label: '我的生词本', value: 'personal' },
+  { label: '查词足迹', value: 'history' }
 ]
 
 const FILTER_TABS: { id: FilterType; label: string }[] = [
@@ -253,6 +255,7 @@ function buildPersonalChoices(
 
 export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.Element {
   const [viewTab, setViewTab] = useState<VocabTabView>('wordbooks')
+  const [historyCount, setHistoryCount] = useState<number | null>(null)
   const [books, setBooks] = useState<WordbookSummary[] | null>(null)
   const [booksLoading, setBooksLoading] = useState(true)
   const [activeBookId, setActiveBookId] = useState<WordbookId>('cet6_core')
@@ -1151,9 +1154,17 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
         description={
           viewTab === 'wordbooks'
             ? '内置四六级考纲词书与高频短语，按近 10 年真题考频排序，每词绑定真实真题原句，支持翻卡、四选一与听音拼写。'
-            : '在真题选项、听力原文或阅读正文中选中单词即可快速查词与批量收录，系统采用 SM-2 算法科学安排复习。'
+            : viewTab === 'history'
+              ? '自动记录每次查词次数与最近语境，标出高频卡壳词，支持遮住释义自测与一键批量收入生词本。'
+              : '在真题选项、听力原文或阅读正文中选中单词即可快速查词与批量收录，系统采用 SM-2 算法科学安排复习。'
         }
-        aside={viewTab === 'personal' && items ? `${items.length} 词` : undefined}
+        aside={
+          viewTab === 'personal' && items
+            ? `${items.length} 词`
+            : viewTab === 'history' && historyCount !== null
+              ? `${historyCount} 词`
+              : undefined
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
             <Segmented
@@ -1229,6 +1240,12 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
             onRetry={loadBooks}
           />
         )
+      ) : viewTab === 'history' ? (
+        <LookupHistoryPanel
+          onAddedToPersonal={loadWords}
+          onCountChange={setHistoryCount}
+          onGoLibrary={onGoLibrary}
+        />
       ) : (
       <div className="space-y-6">
         {/* 快捷查词 / 手动收录栏 */}

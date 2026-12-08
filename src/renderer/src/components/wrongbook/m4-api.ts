@@ -5,6 +5,7 @@ export interface WrongBookPatch {
   mastered?: MasteredLevel
   note?: string | null
   tags?: string[]
+  source?: 'manual' | 'review'
 }
 
 /**

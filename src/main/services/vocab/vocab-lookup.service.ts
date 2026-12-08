@@ -1,4 +1,8 @@
-import type { VocabLookupAiInput, VocabLookupResult } from '../../../shared/types/domain'
+import type {
+  VocabLookupAiInput,
+  VocabLookupInput,
+  VocabLookupResult
+} from '../../../shared/types/domain'
 import { vocabRepo } from '../../db/repositories/vocab.repository'
 import { wordbookRepo } from '../../db/repositories/wordbook.repository'
 import { getWordbooksDataset } from './wordbook.service'
@@ -57,11 +61,33 @@ function enrichLookupResult(base: VocabLookupResult): VocabLookupResult {
 
 /**
  * 查词结果富化：把词典命中、历史 AI 词条缓存与「个人生词本熟练度」「考纲词书进度」双向打通。
+ * 命中本地词典时自动记录查词足迹并回填最新 lookupCount。
  */
-export function lookupWordEnriched(rawWord: string): VocabLookupResult {
+export function lookupWordEnriched(rawInput: string | VocabLookupInput): VocabLookupResult {
+  const input: VocabLookupInput =
+    typeof rawInput === 'string' ? { word: rawInput } : rawInput
+  const rawWord = input.word
   const dictHit = lookupWord(rawWord)
   if (dictHit.found) {
-    return enrichLookupResult({ ...dictHit, source: 'dict' })
+    let lookupCount: number | undefined
+    try {
+      lookupCount = vocabRepo.recordLookup({
+        word: dictHit.word || rawWord,
+        phonetic: dictHit.phonetic ?? null,
+        definition: dictHit.definition ?? '',
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+        contextEn: input.contextEn,
+        contextZh: input.contextZh
+      })
+    } catch (error) {
+      console.warn('[vocab-lookup] 记录查词足迹失败:', error)
+    }
+    return enrichLookupResult({
+      ...dictHit,
+      source: 'dict',
+      ...(lookupCount !== undefined ? { lookupCount } : {})
+    })
   }
   const cachedAiHit = findCachedAiLookup(dictHit.word || rawWord)
   if (cachedAiHit) {

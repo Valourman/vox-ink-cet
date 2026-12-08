@@ -21,7 +21,7 @@ import {
   type SegmentedOption,
   type SelectOption
 } from '../components/ui'
-import ReadingWorkspace from '../components/reading/ReadingWorkspace'
+import ReadingWorkspace, { type ReadingWorkspaceMode } from '../components/reading/ReadingWorkspace'
 
 interface ReadingLibraryPageProps {
   onOpenSettings?: () => void
@@ -95,8 +95,9 @@ export default function ReadingLibraryPage({
   const [activeSession, setActiveSession] = useState<{
     paperId: number
     scope: ReadingScope
-    mode: 'mock' | 'practice'
+    mode: ReadingWorkspaceMode
     attemptId?: number
+    lastAttemptId?: number | null
   } | null>(null)
   const [submittedSessionKey, setSubmittedSessionKey] = useState<string | null>(null)
 
@@ -223,6 +224,7 @@ export default function ReadingLibraryPage({
         scope={activeSession.scope}
         mode={activeSession.mode}
         initialAttemptId={activeSession.attemptId}
+        lastAttemptId={activeSession.lastAttemptId}
         onSubmittedChange={handleSubmittedChange}
         onOpenSettings={onOpenSettings}
         onGoWrongBook={onGoWrongBook}
@@ -243,14 +245,15 @@ export default function ReadingLibraryPage({
   const startSession = (
     paperId: number,
     scope: ReadingScope,
-    mode: 'mock' | 'practice',
-    attemptId?: number
+    mode: ReadingWorkspaceMode,
+    attemptId?: number,
+    lastAttemptId?: number | null
   ): void => {
     runViewTransition({
       kind: 'push',
       update: () => {
         setSubmittedSessionKey(null)
-        setActiveSession({ paperId, scope, mode, attemptId })
+        setActiveSession({ paperId, scope, mode, attemptId, lastAttemptId })
       }
     })
   }
@@ -452,13 +455,53 @@ export default function ReadingLibraryPage({
                         <span>尚未作答</span>
                       )}
                     </div>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => startSession(paper.id, diff.sectionCode, 'practice')}
-                    >
-                      开始精练
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          startSession(
+                            paper.id,
+                            diff.sectionCode,
+                            'analysis',
+                            paper.lastAttemptId ?? undefined,
+                            paper.lastAttemptId
+                          )
+                        }
+                      >
+                        二刷解析
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          startSession(
+                            paper.id,
+                            diff.sectionCode,
+                            'readonly',
+                            undefined,
+                            paper.lastAttemptId
+                          )
+                        }
+                      >
+                        纯通读
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() =>
+                          startSession(
+                            paper.id,
+                            diff.sectionCode,
+                            'practice',
+                            undefined,
+                            paper.lastAttemptId
+                          )
+                        }
+                      >
+                        开始精练
+                      </Button>
+                    </div>
                   </div>
                 </Surface>
               )
@@ -529,9 +572,35 @@ export default function ReadingLibraryPage({
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => startSession(paper.id, 'full', 'practice')}
+                        onClick={() =>
+                          startSession(paper.id, 'full', 'practice', undefined, paper.lastAttemptId)
+                        }
                       >
                         整卷精练
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          startSession(
+                            paper.id,
+                            'full',
+                            'analysis',
+                            paper.lastAttemptId ?? undefined,
+                            paper.lastAttemptId
+                          )
+                        }
+                      >
+                        二刷解析
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          startSession(paper.id, 'full', 'readonly', undefined, paper.lastAttemptId)
+                        }
+                      >
+                        纯通读
                       </Button>
                       {paper.lastAttemptId !== null && (
                         <Button
@@ -574,7 +643,9 @@ export default function ReadingLibraryPage({
                             size="xs"
                             variant="subtle"
                             title={titleText}
-                            onClick={() => startSession(paper.id, code, 'practice')}
+                            onClick={() =>
+                              startSession(paper.id, code, 'practice', undefined, paper.lastAttemptId)
+                            }
                             className={cn(
                               'border bg-surface-sunken hover:border-accent hover:text-accent',
                               isMatchedFilter

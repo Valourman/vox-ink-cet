@@ -3,6 +3,7 @@ import { getDb } from '../index'
 import { isTopicCode } from '../../../shared/topics'
 import { ipcFail } from '../../utils/errors'
 import { clampInt } from '../../utils/numbers'
+import { isStrictClearModeEnabled } from './wrongbook.repository'
 import type {
   DrillAnswerInput,
   DrillComposeResult,
@@ -86,7 +87,7 @@ export function createDrillRepository(db: Database.Database): DrillRepository {
 
   const updateWrongBookCorrectStmt = db.prepare(
     `UPDATE wrong_book
-        SET mastered = MIN(2, mastered + 1),
+        SET mastered = CASE WHEN ? = 1 THEN 2 ELSE MIN(2, mastered + 1) END,
             updated_at = ?
       WHERE question_id = ?`
   )
@@ -355,7 +356,11 @@ export function createDrillRepository(db: Database.Database): DrillRepository {
 
           if (isCorrect) {
             correctCount++
-            updateWrongBookCorrectStmt.run(now, answer.questionId)
+            updateWrongBookCorrectStmt.run(
+              isStrictClearModeEnabled(db) ? 1 : 0,
+              now,
+              answer.questionId
+            )
           } else if (normalizedSelected !== null) {
             upsertWrongBookIncorrectStmt.run(answer.questionId, now, now)
           }

@@ -62,6 +62,7 @@ const DesignGalleryPage = import.meta.env.DEV
 interface ActivePaperSession {
   paperId: number
   mode: AttemptMode
+  initialLoopRange?: { startMs: number; endMs: number } | null
 }
 
 function focusMainHeading(): void {
@@ -408,7 +409,11 @@ export default function App(): React.JSX.Element {
 
       if (modalBlockingVt) {
         setSessionSubmitted(false)
-        setActiveSession({ paperId, mode })
+        setActiveSession({
+          paperId,
+          mode,
+          initialLoopRange: options?.initialLoopRange ?? null
+        })
         queueMicrotask(focusMainHeading)
         return
       }
@@ -430,7 +435,11 @@ export default function App(): React.JSX.Element {
         kind: 'enter-paper',
         update: () => {
           setSessionSubmitted(false)
-          setActiveSession({ paperId, mode })
+          setActiveSession({
+            paperId,
+            mode,
+            initialLoopRange: options?.initialLoopRange ?? null
+          })
         },
         onFinish: () => {
           releaseVtNodes(vtNodes, preToken)
@@ -510,6 +519,10 @@ export default function App(): React.JSX.Element {
               paperId={activeSession.paperId}
               mode={activeSession.mode}
               initialPaper={papers?.find((p) => p.id === activeSession.paperId) ?? null}
+              initialLoopRange={activeSession.initialLoopRange ?? null}
+              onConsumeInitialLoopRange={() =>
+                setActiveSession((prev) => (prev ? { ...prev, initialLoopRange: null } : null))
+              }
               onBack={backToList}
               onGoWrongBook={() => navigateTab('wrongbook')}
               onOpenSettings={() => openSettings('preferences')}

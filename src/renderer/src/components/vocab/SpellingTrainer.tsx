@@ -357,11 +357,10 @@ function buildClozeSegments(sentence: string, target: string): {
   }
 
   const runRegex = (re: RegExp): RegExpMatchArray[] => Array.from(sentence.matchAll(re))
-  let matches: RegExpMatchArray[] = []
 
   // 1. 精确目标词 + 常见正则屈折
   const exactEscaped = escapeRegExp(cleanTarget)
-  matches = runRegex(new RegExp(`\\b${exactEscaped}[a-z]*\\b`, 'gi'))
+  let matches = runRegex(new RegExp(`\\b${exactEscaped}[a-z]*\\b`, 'gi'))
 
   // 2. 全面形态学变体（去 e、y->ies、双写、f->ves、不规则动词/名词、英美拼写、连字符/合写）
   if (matches.length === 0) {

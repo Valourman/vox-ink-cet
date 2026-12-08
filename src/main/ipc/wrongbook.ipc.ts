@@ -31,7 +31,8 @@ const patchInput = z
     mastered: mastered.optional(),
     note: z.string().max(2000).nullable().optional(),
     tags: z.array(z.string().max(20)).max(10).optional(),
-    upsert: z.boolean().optional()
+    upsert: z.boolean().optional(),
+    source: z.enum(['manual', 'review']).optional()
   })
   .strict()
   .refine(
@@ -72,7 +73,8 @@ const readingPatchInput = z
     mastered: mastered.optional(),
     note: z.string().max(2000).nullable().optional(),
     tags: z.array(z.string().max(20)).max(10).optional(),
-    incrementReview: z.boolean().optional()
+    incrementReview: z.boolean().optional(),
+    source: z.enum(['manual', 'review']).optional()
   })
   .strict()
   .refine((p) => Object.keys(p).length > 0, { message: 'patch 至少需要一个字段' })

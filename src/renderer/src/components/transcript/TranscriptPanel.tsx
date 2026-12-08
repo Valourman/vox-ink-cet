@@ -18,6 +18,8 @@ import {
 } from '../ui'
 import { cn } from '../../lib/cn'
 import WordLookupPopover, { type AnchorRect } from '../vocab/WordLookupPopover'
+import LookupableText, { isRecentWordLookupInteraction } from '../vocab/LookupableText'
+import { useTextAnnotations } from '../../hooks/useTextAnnotations'
 import AiTranscriptAnalysis from '../ai/AiTranscriptAnalysis'
 import DictationRow from './DictationRow'
 import DictationSectionSummary from './DictationSectionSummary'
@@ -103,6 +105,7 @@ function renderTextWithSignalHighlight(
 
 export interface TranscriptPanelProps {
   paperId?: number
+  paperTitle?: string | null
   sections: SectionGroup[]
   /** 点句子时的跳转回调，参数是句子起点（毫秒） */
   onSeek: (ms: number) => void
@@ -138,6 +141,7 @@ export interface TranscriptPanelProps {
  */
 export default function TranscriptPanel({
   paperId,
+  paperTitle,
   sections,
   onSeek,
   onOpenSettings,
@@ -200,6 +204,11 @@ export default function TranscriptPanel({
         ? 'blind'
         : 'en'
   const showEvidenceBadges = !isHidden && effectiveMaskLevel !== 'blind'
+  const textAnns = useTextAnnotations(
+    paperId ? `listening:${paperId}` : null,
+    'listening_transcript',
+    Boolean(forceHideTranscript) || isHidden
+  )
 
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set())
   const [autoRevealed, setAutoRevealed] = useState<Set<string>>(() => new Set())
@@ -531,6 +540,7 @@ export default function TranscriptPanel({
 
   const handleMouseUp = (): void => {
     if (isHidden) return
+    if (isRecentWordLookupInteraction()) return
     const sel = window.getSelection()
     if (!sel || sel.isCollapsed) return
     const text = sel.toString().trim().replace(/\s+/g, ' ')
@@ -564,6 +574,7 @@ export default function TranscriptPanel({
 
   const handleSentenceClick = (startMs: number): void => {
     // 若用户正在划词查词或刚结束划词的同手势尾随 click，不触发整句跳转
+    if (isRecentWordLookupInteraction()) return
     if (performance.now() < suppressClickSeekUntilRef.current) return
     const selectedText = window.getSelection()?.toString().trim()
     if (selectedText && selectedText.length > 0) return
@@ -894,9 +905,35 @@ export default function TranscriptPanel({
                                   )}
                                 >
                                   <SpeakerBadge speaker={speaker} />
-                                  <span>
-                                    {renderTextWithSignalHighlight(cleanText, highlightSignalWords)}
-                                  </span>
+                                  {highlightSignalWords ? (
+                                    <span>
+                                      {renderTextWithSignalHighlight(cleanText, highlightSignalWords)}
+                                    </span>
+                                  ) : (
+                                    <LookupableText
+                                      text={cleanText}
+                                      questionId={line.questionId}
+                                      disabled={forceHideTranscript || isHidden}
+                                      annotations={textAnns.byTargetId[String(line.id)]}
+                                      colorLabels={textAnns.colorLabels}
+                                      targetMeta={
+                                        paperId
+                                          ? {
+                                              targetType: 'listening_transcript',
+                                              targetId: String(line.id),
+                                              paperRef: `listening:${paperId}`,
+                                              paperTitle: paperTitle ?? null
+                                            }
+                                          : undefined
+                                      }
+                                      existingZh={directZh ?? locateZh}
+                                      onCreateAnnotation={textAnns.create}
+                                      onUpdateAnnotation={textAnns.update}
+                                      onDeleteAnnotation={textAnns.remove}
+                                      onTranslateText={textAnns.translate}
+                                      onOpenSettings={onOpenSettings}
+                                    />
+                                  )}
                                   {interpolated && (
                                     <span
                                       aria-label="时间戳为插值"

@@ -39,9 +39,10 @@ import {
   extractYearFromTitle,
   type WrongBookPatchInput
 } from '../components/wrongbook'
+import { AnnotationNotesPanel } from '../components/wrongbook/AnnotationNotesPanel'
 import DrillPage from './DrillPage'
 
-type SubjectTab = 'listening' | 'reading' | 'wt'
+type SubjectTab = 'listening' | 'reading' | 'wt' | 'notes'
 export type WrongBookNavTarget = 'library' | 'reading' | 'writing-translation' | 'vocab'
 
 interface WrongBookPageProps {
@@ -95,6 +96,8 @@ export default function WrongBookPage({
   const [drillResult, setDrillResult] = useState<DrillComposeResult | null>(null)
   const [lastDrillFilter, setLastDrillFilter] = useState<DrillFilter | null>(null)
   const [allTags, setAllTags] = useState<string[]>([])
+  const [strictClearMode, setStrictClearMode] = useState(false)
+  const [togglingStrictMode, setTogglingStrictMode] = useState(false)
 
   /** items 的同步镜像：编辑要在「上一次乐观更新之后」的基础上算 patch，不能只靠 props */
   const itemsRef = useRef<ListeningWrongBookItem[]>([])
@@ -150,6 +153,38 @@ export default function WrongBookPage({
   useEffect(() => {
     void loadSummary()
   }, [loadSummary])
+
+  useEffect(() => {
+    let cancelled = false
+    void call(() => window.api.settings.get('wrongbook.strictClearMode'))
+      .then((raw) => {
+        if (!cancelled) setStrictClearMode(raw === 'true')
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const handleToggleStrictClearMode = useCallback(async () => {
+    if (togglingStrictMode) return
+    const next = !strictClearMode
+    setTogglingStrictMode(true)
+    setStrictClearMode(next)
+    try {
+      await call(() => window.api.settings.set('wrongbook.strictClearMode', String(next)))
+      toast.success(
+        next
+          ? '已开启严格清零模式：禁止列表手动标为已掌握，需复习或重练答对自动清零'
+          : '已关闭严格清零模式：允许列表手动切换掌握状态'
+      )
+    } catch (e: unknown) {
+      setStrictClearMode(!next)
+      toast.error(`切换严格清零模式失败：${toIpcError(e).message}`)
+    } finally {
+      setTogglingStrictMode(false)
+    }
+  }, [strictClearMode, togglingStrictMode])
 
   const query = useMemo<WrongBookQuery>(
     () => ({
@@ -485,6 +520,10 @@ export default function WrongBookPage({
             ? `写作翻译复盘 (${summary.writingTranslation.pending}/${summary.writingTranslation.total})`
             : `写作翻译复盘 (${summary.writingTranslation.total})`
           : '写作翻译复盘'
+      },
+      {
+        value: 'notes',
+        label: '批注笔记'
       }
     ],
     [summary]
@@ -540,6 +579,7 @@ export default function WrongBookPage({
     return (
       <ReviewMode
         questions={reviewQs}
+        strictClearMode={strictClearMode}
         onExit={() => {
           runViewTransition({
             kind: 'pop',
@@ -572,14 +612,47 @@ export default function WrongBookPage({
           description="听力原音复听与自适应重练 · 阅读定位重做与真题精解 · 写译低分与范文对照复盘"
           actions={
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Button
-                variant={showAll ? 'outline' : 'ghost'}
-                size="sm"
-                aria-pressed={showAll}
-                onClick={() => setShowAll((v) => !v)}
-              >
-                {showAll ? '收起已掌握' : '展开全部'}
-              </Button>
+              {subjectTab !== 'notes' && (
+                <>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={strictClearMode}
+                    disabled={togglingStrictMode}
+                    onClick={() => void handleToggleStrictClearMode()}
+                    title="开启后禁止列表手动标为已掌握，必须复习或重练答对自动清零"
+                    className={`inline-flex h-8 items-center gap-2 rounded-ctl border px-2.5 text-caption font-medium transition-colors ${
+                      strictClearMode
+                        ? 'border-accent/50 bg-accent-soft text-accent'
+                        : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink'
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-4 w-7 shrink-0 items-center rounded-pill p-0.5 transition-colors ${
+                        strictClearMode ? 'bg-accent' : 'bg-line-strong'
+                      }`}
+                    >
+                      <span
+                        className={`h-3 w-3 rounded-full bg-surface transition-transform ${
+                          strictClearMode ? 'translate-x-3' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                    <span>严格清零</span>
+                    <span className="hidden text-micro opacity-80 xl:inline">
+                      {strictClearMode ? '· 仅答对清零' : '· 可手动标记'}
+                    </span>
+                  </button>
+                  <Button
+                    variant={showAll ? 'outline' : 'ghost'}
+                    size="sm"
+                    aria-pressed={showAll}
+                    onClick={() => setShowAll((v) => !v)}
+                  >
+                    {showAll ? '收起已掌握' : '展开全部'}
+                  </Button>
+                </>
+              )}
 
               {subjectTab === 'listening' && (
                 <>
@@ -830,7 +903,12 @@ export default function WrongBookPage({
                     variant="outline"
                     leftIcon={<CheckIcon size="xs" />}
                     loading={batchUpdating}
-                    disabled={selectedIds.size === 0 || batchUpdating}
+                    disabled={strictClearMode || selectedIds.size === 0 || batchUpdating}
+                    title={
+                      strictClearMode
+                        ? '严格模式：需在复习/重练中答对自动清零'
+                        : '将所选错题批量标为已掌握'
+                    }
                     onClick={() => void handleBatchMastered()}
                   >
                     批量标为已掌握
@@ -854,6 +932,7 @@ export default function WrongBookPage({
                     expanded={showAll || item.mastered !== 2 || expandedIds.has(item.questionId)}
                     collapsible={!showAll && item.mastered === 2}
                     selected={selectedIds.has(item.questionId)}
+                    strictClearMode={strictClearMode}
                     onToggleSelect={() => toggleSelect(item.questionId)}
                     onToggle={() => toggleExpand(item.questionId)}
                     onUpdate={updateItem}
@@ -870,6 +949,7 @@ export default function WrongBookPage({
       {subjectTab === 'reading' && (
         <ReadingWrongPanel
           showAll={showAll}
+          strictClearMode={strictClearMode}
           onGoReading={() => goTarget('reading')}
           onOpenSettings={onOpenSettings}
           onSummaryChange={() => void loadSummary()}
@@ -887,6 +967,9 @@ export default function WrongBookPage({
           onSummaryChange={() => void loadSummary()}
         />
       )}
+
+      {/* 科目 4：文本高亮与批注笔记中心 */}
+      {subjectTab === 'notes' && <AnnotationNotesPanel onOpenSettings={onOpenSettings} />}
 
       <DrillConfigModal
         isOpen={isDrillModalOpen}

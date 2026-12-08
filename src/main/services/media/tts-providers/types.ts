@@ -185,7 +185,6 @@ interface ElectronModuleLike {
 function loadElectronModule(): ElectronModuleLike | null {
   try {
     // 运行时惰性加载，保证非 Electron 环境（如脚本/单测）无缝回退
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('electron') as ElectronModuleLike
     return mod ?? null
   } catch {

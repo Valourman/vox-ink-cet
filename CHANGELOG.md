@@ -4,6 +4,25 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+按 [`docs/12-体验升级改进计划.md`](./docs/12-体验升级改进计划.md) 完成的 Phase 1–4 体验升级（查词足迹、精听/通读双模式、4 色文本高亮批注、三粒度回听与循环足迹、错题严格清零闭环及离线选项预读）。
+
+### Added
+
+- **查词足迹沉淀与高频词识别（Phase 1）**：新增 `0015_word_lookup_log.sql`（`word_lookup_log` 表）、`vocab:lookup-history` / `vocab:clear-lookup-history` IPC 通道；`WordLookupPopover` 展示「已查 N 次」徽章并对 `>= 3` 次未收录词提示「高频卡壳词」；`VocabPage` 新增「查词足迹」Tab（`LookupHistoryPanel`），支持排序、筛选、遮住释义自测、单条/批量加入生词本与清理。
+- **听力/阅读「二刷解析」与「专注精听/纯通读」模式（Phase 1）**：`ReadingWorkspace` 与 `PlayerPage` 在非模考态新增 `analysis`（直接显示答案与定位解析，不写做题与错题记录）和 `readonly`（隐藏题目栏宽屏精听/通读）模式；阅读双栏支持 `40/60`、`50/50`、`60/40` 三档分屏比例记忆（`localStorage`）。
+- **4 色文本高亮批注与统一笔记中心（Phase 2）**：新增 `0016_text_annotations.sql`（`text_annotations` 表）与 `annotation:*` 全套 IPC 通道；`LookupableText` 集成 `SelectionToolbar` 与 `AnnotationEditPopover`，支持在听力原文与阅读段落/选项上划词标记 4 色高亮、编辑批注及 AI 划句译文（复用 `ai_analyses` 缓存）；`WrongBookPage` 新增「批注笔记」Tab（`AnnotationNotesPanel`），支持多维筛选、分组/时间流切换、遮罩自测与导出 Markdown 复习讲义；「设置 → 偏好设置」支持自定义 4 色标签名（默认：同义替换 / 干扰陷阱 / 长难句 / 熟词僻义）。
+- **听力三粒度回听与循环足迹沉淀（Phase 3）**：新增 `0017_listening_loop_history.sql`（`listening_loop_history` 表）、`src/shared/replay-windows.ts`（推算「核心定位句 / 答案上下文 / 题目提问句」三粒度时间窗）与 `GranularReplayMenu`，接入成绩页、专项复盘页与错题卡片；`PlayerPage` 在单句/A-B 循环 `>= 2` 轮时静默上报循环足迹并支持从 `LoopHistoryDrawer`（`PaperLibraryPage`「最近卡壳句」）一键回练定位。
+- **听力相对难度分级与同套音频去重（Phase 3）**：新增 `src/shared/listening-difficulty.ts` 与 `paper.repository.ts` 进程内缓存，结合语速 WPM、超纲词占比与均句长按同级别分位数映射 `1..5` 档难度条，并在 `PaperLibraryPage` 支持按难度筛选/排序及同级别同考期重复音频去重徽章（「音频同第 X 套」）。
+- **错题本严格清零闭环（Phase 4）**：新增 `settings` 键 `wrongbook.strictClearMode`（由 `WrongBookPage` 顶部「严格清零」开关控制），开启后后端校验拒绝手动将错题标为已掌握，必须通过 `ReviewMode` / `ReadingReviewMode` / 错题重练答对（`source: 'review'`）自动流转 `mastered = 2`，再次答错自动打回 `0`。
+- **离线选项预读小灯泡（Phase 4）**：新增纯函数启发式分析器 `src/shared/option-preview-heuristics.ts` 与 `OptionPreviewBulb` 组件，在非模考态的 `QuestionCard` 与 `QuestionList` 右上角零延迟识别「绝对/极端词」「正负向态度词」「比较/转折限定词」与「跨题高频复现主题词」，并可选联动 AI 深度预读；全真模考/限时实战/禁用态彻底隐藏。
+
+### Changed
+
+- **模考防作弊隔离强化**：`ReadingWorkspace`、`PlayerPage`、`LookupableText`、`QuestionCard` 与 `QuestionList` 在全真模考或禁用锁定态下严格屏蔽二刷解析/纯通读切换、文本高亮批注工具栏及离线选项预读小灯泡。
+- **接口与数据文档同步**：同步更新 `docs/02-数据模型.md`、`docs/03-接口契约.md`（补充 `0015`–`0017` 表结构、`annotation:*` / `vocab:lookup-history` / `paper:*loop*` 通道及 `wrongbook:update*` 的 `source` 字段），并归档 [`docs/12-体验升级改进计划.md`](./docs/12-体验升级改进计划.md)。
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

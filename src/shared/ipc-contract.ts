@@ -9,6 +9,7 @@ import type {
   AiPublicConfig,
   AiTestConnectionInput,
   AmbientListResult,
+  AnnotationColorLabels,
   AppHealth,
   AttemptMode,
   AttemptResult,
@@ -34,6 +35,7 @@ import type {
   DrillSubmitPayload,
   DrillSubmitResult,
   ExamLevel,
+  ListeningLoopHistoryItem,
   MasteredLevel,
   MockDraftPayload,
   MockExamPayload,
@@ -57,9 +59,16 @@ import type {
   ReadingPaperSummary,
   ReadingScope,
   ReadingSubmitInput,
+  RecordListeningLoopInput,
   StatsOverview,
   StatsRange,
   SubmitAnswer,
+  TextAnnotationCreateInput,
+  TextAnnotationItem,
+  TextAnnotationListQuery,
+  TextAnnotationTranslateInput,
+  TextAnnotationTranslateResult,
+  TextAnnotationUpdateInput,
   TitleBarOverlaySyncInput,
   TopicStat,
   UpdateStatus,
@@ -67,6 +76,7 @@ import type {
   VocabBatchAddResult,
   VocabItem,
   VocabLookupAiInput,
+  VocabLookupInput,
   VocabLookupResult,
   VocabQuery,
   VocabReviewInput,
@@ -78,6 +88,8 @@ import type {
   WordbookSessionResult,
   WordbookStartSessionInput,
   WordbookSummary,
+  WordLookupHistoryItem,
+  WordLookupHistoryQuery,
   WrongBookQuery,
   WtAiCoachInput,
   WtAiCoachResult,
@@ -123,6 +135,15 @@ export interface IpcInvokeMap {
   // ---- Paper ----
   [IPC.PAPER_LIST]: { input: void; output: PaperSummary[] }
   [IPC.PAPER_DETAIL]: { input: { paperId: number }; output: PaperDetail }
+  [IPC.PAPER_LIST_LOOP_HISTORY]: {
+    input: { limit?: number } | undefined
+    output: ListeningLoopHistoryItem[]
+  }
+  [IPC.PAPER_RECORD_LOOP]: {
+    input: RecordListeningLoopInput
+    output: ListeningLoopHistoryItem
+  }
+  [IPC.PAPER_DELETE_LOOP]: { input: { id: number }; output: void }
 
   // ---- Attempt ----
   [IPC.ATTEMPT_START]: {
@@ -146,6 +167,7 @@ export interface IpcInvokeMap {
         note?: string | null
         tags?: string[]
         upsert?: boolean
+        source?: 'manual' | 'review'
       }
     }
     output: void
@@ -186,8 +208,16 @@ export interface IpcInvokeMap {
   [IPC.VOCAB_ADD]: { input: VocabAddInput; output: number }
   [IPC.VOCAB_ADD_BATCH]: { input: { items: VocabAddInput[] }; output: VocabBatchAddResult }
   [IPC.VOCAB_LIST]: { input: VocabQuery | undefined; output: VocabItem[] }
-  [IPC.VOCAB_LOOKUP]: { input: { word: string }; output: VocabLookupResult }
+  [IPC.VOCAB_LOOKUP]: { input: VocabLookupInput; output: VocabLookupResult }
   [IPC.VOCAB_LOOKUP_AI]: { input: VocabLookupAiInput; output: VocabLookupResult }
+  [IPC.VOCAB_LOOKUP_HISTORY]: {
+    input: WordLookupHistoryQuery | undefined
+    output: WordLookupHistoryItem[]
+  }
+  [IPC.VOCAB_CLEAR_LOOKUP_HISTORY]: {
+    input: { wordLower?: string } | undefined
+    output: number
+  }
   [IPC.VOCAB_TRANSLATE_EXAMPLE]: {
     input: VocabTranslateExampleInput
     output: VocabTranslateExampleResult
@@ -378,6 +408,30 @@ export interface IpcInvokeMap {
 
   // ---- Window ----
   [IPC.WINDOW_SET_TITLEBAR_OVERLAY]: { input: TitleBarOverlaySyncInput; output: void }
+
+  // ---- Text Annotations ----
+  [IPC.ANNOTATION_LIST]: {
+    input: TextAnnotationListQuery | undefined
+    output: TextAnnotationItem[]
+  }
+  [IPC.ANNOTATION_CREATE]: {
+    input: TextAnnotationCreateInput
+    output: TextAnnotationItem
+  }
+  [IPC.ANNOTATION_UPDATE]: {
+    input: TextAnnotationUpdateInput
+    output: TextAnnotationItem
+  }
+  [IPC.ANNOTATION_DELETE]: { input: { id: number }; output: void }
+  [IPC.ANNOTATION_TRANSLATE]: {
+    input: TextAnnotationTranslateInput
+    output: TextAnnotationTranslateResult
+  }
+  [IPC.ANNOTATION_COLOR_LABELS_GET]: { input: void; output: AnnotationColorLabels }
+  [IPC.ANNOTATION_COLOR_LABELS_SET]: {
+    input: AnnotationColorLabels
+    output: AnnotationColorLabels
+  }
 }
 
 export type IpcInvokeChannel = keyof IpcInvokeMap

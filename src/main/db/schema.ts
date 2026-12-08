@@ -219,6 +219,29 @@ export const vocab = sqliteTable(
   ]
 )
 
+/** 2.9b word_lookup_log — 查词足迹与高频未收生词统计 */
+export const wordLookupLog = sqliteTable(
+  'word_lookup_log',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    word: text('word').notNull(),
+    wordLower: text('word_lower').notNull().unique(),
+    phonetic: text('phonetic'),
+    definition: text('definition').notNull(),
+    lookupCount: integer('lookup_count').notNull().default(1),
+    lastSourceType: text('last_source_type'),
+    lastSourceId: integer('last_source_id'),
+    lastContextEn: text('last_context_en'),
+    lastContextZh: text('last_context_zh'),
+    firstLookedAt: text('first_looked_at').notNull(),
+    lastLookedAt: text('last_looked_at').notNull()
+  },
+  (t) => [
+    index('idx_word_lookup_freq').on(t.lookupCount, t.lastLookedAt),
+    index('idx_word_lookup_recent').on(t.lastLookedAt)
+  ]
+)
+
 /** 2.10 ai_analyses — AI 解析缓存（多态外键，刻意不建 FK） */
 export const aiAnalyses = sqliteTable(
   'ai_analyses',
@@ -581,6 +604,54 @@ export const customWordbookEntries = sqliteTable(
   ]
 )
 
+/** 2.28 text_annotations — 文本高亮批注（听力原文 / 阅读段落 / 题目选项） */
+export const textAnnotations = sqliteTable(
+  'text_annotations',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id').notNull(),
+    paperRef: text('paper_ref').notNull(),
+    paperTitle: text('paper_title'),
+    startOffset: integer('start_offset').notNull(),
+    endOffset: integer('end_offset').notNull(),
+    quoteText: text('quote_text').notNull(),
+    color: text('color').notNull().default('amber'),
+    note: text('note'),
+    translation: text('translation'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (t) => [
+    index('idx_text_ann_target').on(t.targetType, t.targetId),
+    index('idx_text_ann_paper').on(t.paperRef, t.updatedAt),
+    index('idx_text_ann_color').on(t.color, t.updatedAt)
+  ]
+)
+
+/** 2.29 listening_loop_history — 听力 AB 循环精听足迹 */
+export const listeningLoopHistory = sqliteTable(
+  'listening_loop_history',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    paperId: integer('paper_id')
+      .notNull()
+      .references(() => papers.id, { onDelete: 'cascade' }),
+    section: text('section').notNull(),
+    startMs: integer('start_ms').notNull(),
+    endMs: integer('end_ms').notNull(),
+    excerptEn: text('excerpt_en').notNull(),
+    excerptZh: text('excerpt_zh'),
+    loopCount: integer('loop_count').notNull().default(1),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (t) => [
+    index('idx_loop_hist_updated').on(t.updatedAt),
+    index('idx_loop_hist_paper').on(t.paperId, t.startMs, t.endMs)
+  ]
+)
+
 export type Paper = typeof papers.$inferSelect
 export type NewPaper = typeof papers.$inferInsert
 export type AudioAsset = typeof audioAssets.$inferSelect
@@ -599,6 +670,8 @@ export type WrongBookEntry = typeof wrongBook.$inferSelect
 export type NewWrongBookEntry = typeof wrongBook.$inferInsert
 export type Vocab = typeof vocab.$inferSelect
 export type NewVocab = typeof vocab.$inferInsert
+export type WordLookupLogRecord = typeof wordLookupLog.$inferSelect
+export type NewWordLookupLogRecord = typeof wordLookupLog.$inferInsert
 export type AiAnalysis = typeof aiAnalyses.$inferSelect
 export type NewAiAnalysis = typeof aiAnalyses.$inferInsert
 export type ActivityLog = typeof activityLog.$inferSelect
@@ -629,3 +702,7 @@ export type CustomWordbookRecord = typeof customWordbooks.$inferSelect
 export type NewCustomWordbookRecord = typeof customWordbooks.$inferInsert
 export type CustomWordbookEntryRecord = typeof customWordbookEntries.$inferSelect
 export type NewCustomWordbookEntryRecord = typeof customWordbookEntries.$inferInsert
+export type TextAnnotationRecord = typeof textAnnotations.$inferSelect
+export type NewTextAnnotationRecord = typeof textAnnotations.$inferInsert
+export type ListeningLoopHistoryRecord = typeof listeningLoopHistory.$inferSelect
+export type NewListeningLoopHistoryRecord = typeof listeningLoopHistory.$inferInsert

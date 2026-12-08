@@ -9,8 +9,20 @@ import type {
   VocabBatchAddResult,
   VocabItem,
   VocabQuery,
-  VocabReviewInput
+  VocabReviewInput,
+  WordLookupHistoryItem,
+  WordLookupHistoryQuery
 } from '../../../shared/types/domain'
+
+export interface RecordWordLookupInput {
+  word: string
+  phonetic?: string | null
+  definition: string
+  sourceType?: string
+  sourceId?: number
+  contextEn?: string
+  contextZh?: string
+}
 
 export interface VocabRepository {
   add(input: VocabAddInput): number
@@ -23,6 +35,9 @@ export interface VocabRepository {
   findByWord(word: string): VocabItem | null
   getMasteryMap(): Map<string, { mastered: boolean }>
   updateSourceContextZh(id: number, sourceContextZh: string): boolean
+  recordLookup(input: RecordWordLookupInput): number
+  listLookupHistory(query?: WordLookupHistoryQuery): WordLookupHistoryItem[]
+  clearLookupHistory(wordLower?: string): number
 }
 
 interface VocabRow {
@@ -511,5 +526,165 @@ export const vocabRepo: VocabRepository = {
       .prepare(`UPDATE vocab SET source_context_zh = ? WHERE id = ?`)
       .run(cleaned, id)
     return info.changes > 0
+  },
+
+  recordLookup(input: RecordWordLookupInput): number {
+    const word = input.word.trim()
+    const wordLower = word.toLowerCase()
+    if (!wordLower) return 0
+
+    const db = getDb()
+    const nowIso = new Date().toISOString()
+    const phonetic = input.phonetic?.trim().slice(0, 100) || null
+    const definition = input.definition.trim().slice(0, 2000)
+    const sourceType = input.sourceType?.trim().slice(0, 64) || null
+    const sourceId =
+      typeof input.sourceId === 'number' && Number.isFinite(input.sourceId) && input.sourceId > 0
+        ? Math.trunc(input.sourceId)
+        : null
+    const contextEn = input.contextEn?.trim().slice(0, 500) || null
+    const contextZh = input.contextZh?.trim().slice(0, 800) || null
+
+    const row = db
+      .prepare(
+        `INSERT INTO word_lookup_log (
+           word, word_lower, phonetic, definition, lookup_count,
+           last_source_type, last_source_id, last_context_en, last_context_zh,
+           first_looked_at, last_looked_at
+         ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(word_lower) DO UPDATE SET
+           word = excluded.word,
+           phonetic = COALESCE(excluded.phonetic, word_lookup_log.phonetic),
+           definition = CASE
+             WHEN excluded.definition != '' THEN excluded.definition
+             ELSE word_lookup_log.definition
+           END,
+           lookup_count = word_lookup_log.lookup_count + 1,
+           last_source_type = COALESCE(excluded.last_source_type, word_lookup_log.last_source_type),
+           last_source_id = COALESCE(excluded.last_source_id, word_lookup_log.last_source_id),
+           last_context_en = COALESCE(excluded.last_context_en, word_lookup_log.last_context_en),
+           last_context_zh = COALESCE(excluded.last_context_zh, word_lookup_log.last_context_zh),
+           last_looked_at = excluded.last_looked_at
+         RETURNING lookup_count`
+      )
+      .get(
+        word,
+        wordLower,
+        phonetic,
+        definition,
+        sourceType,
+        sourceId,
+        contextEn,
+        contextZh,
+        nowIso,
+        nowIso
+      ) as { lookup_count: number } | undefined
+
+    return row?.lookup_count ?? 1
+  },
+
+  listLookupHistory(query?: WordLookupHistoryQuery): WordLookupHistoryItem[] {
+    const db = getDb()
+    const where: string[] = ['1 = 1']
+    const params: unknown[] = []
+
+    if (query?.onlyNotSaved) {
+      where.push(`NOT EXISTS (SELECT 1 FROM vocab v WHERE LOWER(v.word) = l.word_lower)`)
+    }
+
+    const search = query?.search?.trim()
+    if (search) {
+      const pattern = `%${escapeLike(search.toLowerCase())}%`
+      where.push(`(l.word_lower LIKE ? ESCAPE '\\' OR LOWER(l.definition) LIKE ? ESCAPE '\\')`)
+      params.push(pattern, pattern)
+    }
+
+    let orderBy: string
+    switch (query?.sort) {
+      case 'recent':
+        orderBy = 'l.last_looked_at DESC, l.id DESC'
+        break
+      case 'oldest':
+        orderBy = 'l.last_looked_at ASC, l.id ASC'
+        break
+      case 'alpha':
+        orderBy = 'l.word_lower ASC'
+        break
+      case 'freq_desc':
+      default:
+        orderBy = 'l.lookup_count DESC, l.last_looked_at DESC'
+        break
+    }
+
+    const limit = clampInt(query?.limit ?? 200, 1, 500, 200)
+    params.push(limit)
+
+    const rows = db
+      .prepare(
+        `SELECT l.id,
+                l.word,
+                l.word_lower,
+                l.phonetic,
+                l.definition,
+                l.lookup_count,
+                l.last_source_type,
+                l.last_source_id,
+                l.last_context_en,
+                l.last_context_zh,
+                l.first_looked_at,
+                l.last_looked_at,
+                CASE
+                  WHEN EXISTS (SELECT 1 FROM vocab v WHERE LOWER(v.word) = l.word_lower) THEN 1
+                  ELSE 0
+                END AS in_personal_vocab
+           FROM word_lookup_log l
+          WHERE ${where.join(' AND ')}
+          ORDER BY ${orderBy}
+          LIMIT ?`
+      )
+      .all(...params) as Array<{
+      id: number
+      word: string
+      word_lower: string
+      phonetic: string | null
+      definition: string
+      lookup_count: number
+      last_source_type: string | null
+      last_source_id: number | null
+      last_context_en: string | null
+      last_context_zh: string | null
+      first_looked_at: string
+      last_looked_at: string
+      in_personal_vocab: number
+    }>
+
+    return rows.map((row) => ({
+      id: row.id,
+      word: row.word,
+      wordLower: row.word_lower,
+      phonetic: row.phonetic,
+      definition: row.definition,
+      lookupCount: row.lookup_count,
+      lastSourceType: row.last_source_type,
+      lastSourceId: row.last_source_id,
+      lastContextEn: row.last_context_en,
+      lastContextZh: row.last_context_zh,
+      firstLookedAt: row.first_looked_at,
+      lastLookedAt: row.last_looked_at,
+      inPersonalVocab: row.in_personal_vocab === 1
+    }))
+  },
+
+  clearLookupHistory(wordLower?: string): number {
+    const db = getDb()
+    const normalized = wordLower?.trim().toLowerCase()
+    if (normalized) {
+      const info = db
+        .prepare(`DELETE FROM word_lookup_log WHERE word_lower = ?`)
+        .run(normalized)
+      return info.changes
+    }
+    const info = db.prepare(`DELETE FROM word_lookup_log`).run()
+    return info.changes
   }
 }

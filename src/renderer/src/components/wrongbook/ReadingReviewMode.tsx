@@ -41,11 +41,13 @@ const SECTION_LABELS: Record<ReadingSectionCode, string> = {
 
 export function ReadingReviewMode({
   questions,
+  strictClearMode = false,
   onExit,
   onUpdate,
   onRequestAi
 }: {
   questions: ReadingWrongBookItem[]
+  strictClearMode?: boolean
   onExit: () => void
   onUpdate: (questionId: number, patch: ReadingWrongBookUpdate) => void
   onRequestAi?: (item: ReadingWrongBookItem) => void
@@ -103,7 +105,8 @@ export function ReadingReviewMode({
       setResults((prev) => [...prev, correct])
       onUpdate(current.questionId, {
         mastered: correct ? 2 : 0,
-        incrementReview: true
+        incrementReview: true,
+        source: 'review'
       })
     },
     [current, revealed, onUpdate]
@@ -177,7 +180,11 @@ export function ReadingReviewMode({
         total={total}
         ringLabel="阅读重做正确率"
         badgeText="阅读错题重做完成"
-        summaryHint="已自动同步掌握度与重练次数（答对标为「已掌握」，答错重置「未掌握」）"
+        summaryHint={
+          strictClearMode
+            ? '严格模式：答对错题已自动清零为「已掌握」，答错已打回「未掌握」'
+            : '已自动同步掌握度与重练次数（答对标为「已掌握」，答错重置「未掌握」）'
+        }
         backLabel="返回阅读错题列表"
         onExit={onExit}
       />
@@ -423,7 +430,14 @@ export function ReadingReviewMode({
                         isCorrect ? 'text-ok' : 'text-bad'
                       )}
                     >
-                      {formatLabel(selected)} · {isCorrect ? '正确（已掌握）' : '错误（待复习）'}
+                      {formatLabel(selected)} ·{' '}
+                      {isCorrect
+                        ? strictClearMode
+                          ? '正确（严格模式已自动清零为已掌握）'
+                          : '正确（已掌握）'
+                        : strictClearMode
+                          ? '错误（严格模式已打回未掌握）'
+                          : '错误（待复习）'}
                     </div>
                   </div>
                 </div>

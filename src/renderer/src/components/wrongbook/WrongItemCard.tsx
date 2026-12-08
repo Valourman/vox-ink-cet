@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { WRONGBOOK_PRESET_TAGS, type MasteredLevel } from '@shared/types/domain'
+import {
+  WRONGBOOK_PRESET_TAGS,
+  type MasteredLevel,
+  type TranscriptLine
+} from '@shared/types/domain'
 import type { ListeningWrongBookItem } from '@shared/types/wrongbook'
 import { cn } from '../../lib/cn'
+import { call } from '../../lib/ipc'
 import { setForegroundAudioActive } from '../../lib/audio-ducking'
 import { formatClock } from '../../lib/format'
 import {
@@ -20,6 +25,7 @@ import {
 } from '../ui'
 import AiExplanation from '../ai/AiExplanation'
 import LookupableText from '../vocab/LookupableText'
+import GranularReplayMenu from '../player/GranularReplayMenu'
 import { Segmented, type SegmentedOption } from './Segmented'
 import { WrongCardMetaEditor, formatWrongShortDate } from './WrongCardMetaEditor'
 import { deriveWrongItemMeta } from './derive'
@@ -48,6 +54,19 @@ function detachAudioHandlers(audio: HTMLAudioElement): void {
   audio.onerror = null
 }
 
+const paperTranscriptCache = new Map<number, Promise<TranscriptLine[]>>()
+
+function getPaperTranscripts(paperId: number): Promise<TranscriptLine[]> {
+  let cached = paperTranscriptCache.get(paperId)
+  if (!cached) {
+    cached = call(() => window.api.paper.detail(paperId))
+      .then((detail) => detail.sections.flatMap((s) => s.transcripts))
+      .catch(() => [])
+    paperTranscriptCache.set(paperId, cached)
+  }
+  return cached
+}
+
 const shortDate = formatWrongShortDate
 
 export function WrongItemCard({
@@ -55,6 +74,7 @@ export function WrongItemCard({
   expanded,
   collapsible,
   selected = false,
+  strictClearMode = false,
   onToggleSelect,
   onToggle,
   onUpdate,
@@ -64,6 +84,7 @@ export function WrongItemCard({
   expanded: boolean
   collapsible: boolean
   selected?: boolean
+  strictClearMode?: boolean
   onToggleSelect?: () => void
   onToggle: () => void
   onUpdate: (questionId: number, patch: WrongBookPatchInput) => void
@@ -71,7 +92,9 @@ export function WrongItemCard({
 }): React.JSX.Element {
   const [showAnswer, setShowAnswer] = useState(false)
   const [clipPlaying, setClipPlaying] = useState(false)
+  const [playingRange, setPlayingRange] = useState<{ startMs: number; endMs: number } | null>(null)
   const [clipError, setClipError] = useState<string | null>(null)
+  const [transcripts, setTranscripts] = useState<TranscriptLine[]>([])
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const stopperRef = useRef<(() => void) | null>(null)
   const cardTokenRef = useRef<symbol | null>(null)
@@ -103,7 +126,19 @@ export function WrongItemCard({
       activeClipStopper = null
     }
     setClipPlaying(false)
+    setPlayingRange(null)
   }
+
+  useEffect(() => {
+    if (!expanded || !item.audioUrl || !item.paperId) return
+    let cancelled = false
+    void getPaperTranscripts(item.paperId).then((lines) => {
+      if (!cancelled) setTranscripts(lines)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [expanded, item.audioUrl, item.paperId])
 
   useEffect(() => {
     return () => {
@@ -121,13 +156,8 @@ export function WrongItemCard({
     }
   }, [item.questionId])
 
-  const handleToggleClip = (): void => {
+  const playClipRange = (startMs: number, endMs: number | null): void => {
     if (!item.audioUrl) return
-
-    if (clipPlaying) {
-      stopAudio()
-      return
-    }
 
     if (activeClipStopper && activeClipStopper !== stopperRef.current) {
       activeClipStopper()
@@ -144,11 +174,8 @@ export function WrongItemCard({
       audioRef.current = audio
     }
 
-    const startSec = Math.max(0, (item.audioStartMs ?? 0) / 1000)
-    const endSec =
-      item.audioEndMs != null && item.audioEndMs > (item.audioStartMs ?? 0)
-        ? item.audioEndMs / 1000
-        : null
+    const startSec = Math.max(0, startMs / 1000)
+    const endSec = endMs != null && endMs > startMs ? endMs / 1000 : null
 
     const stopThis = (): void => {
       if (audio) {
@@ -156,6 +183,7 @@ export function WrongItemCard({
         audio.pause()
       }
       setClipPlaying(false)
+      setPlayingRange(null)
       if (activeClipStopper === stopThis) activeClipStopper = null
     }
     stopperRef.current = stopThis
@@ -180,9 +208,7 @@ export function WrongItemCard({
       if (activeClipStopper !== stopThis) return
       if (!audio) return
       try {
-        if (Math.abs(audio.currentTime - startSec) > 0.3 || (endSec !== null && audio.currentTime >= endSec)) {
-          audio.currentTime = startSec
-        }
+        audio.currentTime = startSec
       } catch {
         // 某些解码器在 metadata 未就绪时拒绝 seek，待 loadedmetadata 兜底
       }
@@ -193,9 +219,11 @@ export function WrongItemCard({
             detachAudioHandlers(audio)
             audio.pause()
             setClipPlaying(false)
+            setPlayingRange(null)
             return
           }
           setClipPlaying(true)
+          setPlayingRange(endMs != null && endMs > startMs ? { startMs, endMs } : null)
         })
         .catch(() => {
           if (activeClipStopper !== stopThis) return
@@ -213,6 +241,17 @@ export function WrongItemCard({
       }
       audio.load()
     }
+  }
+
+  const handleToggleClip = (): void => {
+    if (!item.audioUrl) return
+
+    if (clipPlaying) {
+      stopAudio()
+      return
+    }
+
+    playClipRange(item.audioStartMs ?? 0, item.audioEndMs ?? null)
   }
 
   const meta = deriveWrongItemMeta(item)
@@ -302,31 +341,92 @@ export function WrongItemCard({
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {item.audioUrl && (
-            <Button
-              size="xs"
-              variant={clipPlaying ? 'primary' : 'outline'}
-              leftIcon={clipPlaying ? <PauseIcon size="xs" /> : <PlayIcon size="xs" />}
-              onClick={handleToggleClip}
-              title={clipRangeLabel ? `原音区间 ${clipRangeLabel}` : '播放所属原音'}
-            >
-              <span>{clipPlaying ? '暂停原音' : '复听原音'}</span>
-              {clipRangeLabel && (
-                <span className="tnum ml-1 font-mono text-micro opacity-80">{clipRangeLabel}</span>
-              )}
-            </Button>
+            <>
+              <Button
+                size="xs"
+                variant={clipPlaying && !playingRange ? 'primary' : 'outline'}
+                leftIcon={clipPlaying ? <PauseIcon size="xs" /> : <PlayIcon size="xs" />}
+                onClick={handleToggleClip}
+                title={clipRangeLabel ? `原音区间 ${clipRangeLabel}` : '播放所属原音'}
+              >
+                <span>{clipPlaying ? '暂停原音' : '复听原音'}</span>
+                {clipRangeLabel && (
+                  <span className="tnum ml-1 font-mono text-micro opacity-80">{clipRangeLabel}</span>
+                )}
+              </Button>
+              <GranularReplayMenu
+                question={{
+                  id: item.questionId,
+                  audioStartMs: item.audioStartMs,
+                  audioEndMs: item.audioEndMs
+                }}
+                transcripts={transcripts}
+                isPlaying={clipPlaying && Boolean(playingRange)}
+                activeRange={playingRange}
+                onPlayWindow={(startMs, endMs) => playClipRange(startMs, endMs)}
+                onStop={stopAudio}
+              />
+            </>
           )}
           {collapsible && (
             <IconButton size="sm" label="收起卡片" onClick={onToggle}>
               <ChevronDownIcon size="sm" />
             </IconButton>
           )}
-          <Segmented
-            size="sm"
-            aria-label="掌握度状态"
-            options={LEVEL_OPTIONS}
-            value={item.mastered}
-            onChange={(v) => update({ mastered: v })}
-          />
+          {strictClearMode ? (
+            <div className="flex flex-col items-end gap-1">
+              <div
+                role="group"
+                aria-label="掌握度状态"
+                className="inline-flex rounded-ctl border border-line bg-surface-sunken p-0.5"
+              >
+                {LEVEL_OPTIONS.map((opt) => {
+                  const active = item.mastered === opt.value
+                  const lockMastered = opt.value === 2 && item.mastered !== 2
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      disabled={lockMastered}
+                      aria-pressed={active}
+                      title={
+                        lockMastered
+                          ? '严格模式：需在复习/重练中答对自动清零'
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (lockMastered) return
+                        update({ mastered: opt.value })
+                      }}
+                      className={cn(
+                        'rounded-xs px-2.5 py-1 text-caption font-medium transition-colors',
+                        active
+                          ? 'bg-surface text-accent shadow-xs'
+                          : lockMastered
+                            ? 'cursor-not-allowed text-ink-3/50'
+                            : 'text-ink-3 hover:text-ink'
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+              {item.mastered !== 2 && (
+                <span className="text-micro text-ink-3">
+                  严格模式：需在复习/重练中答对自动清零
+                </span>
+              )}
+            </div>
+          ) : (
+            <Segmented
+              size="sm"
+              aria-label="掌握度状态"
+              options={LEVEL_OPTIONS}
+              value={item.mastered}
+              onChange={(v) => update({ mastered: v })}
+            />
+          )}
         </div>
       </div>
 

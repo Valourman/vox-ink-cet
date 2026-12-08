@@ -4,6 +4,7 @@ import { useSettingsStore } from '../../stores/settings.store'
 import { Badge, BookOpenIcon, Button, SparklesIcon, Surface } from '../ui'
 import LookupableText from '../vocab/LookupableText'
 import AiOptionPreview from '../ai/AiOptionPreview'
+import OptionPreviewBulb from '../question/OptionPreviewBulb'
 
 const SECTION_INDEX: Record<SectionCode, string> = {
   A: '01',
@@ -148,22 +149,42 @@ export default function QuestionList({
                 <ol className="mt-3 space-y-4">
                   {section.questions.map((question) => {
                     const qFocus = focusByQuestion?.[question.id]
+                    const siblingOptions = allowOptionAid
+                      ? section.questions
+                          .filter((other) => other.id !== question.id)
+                          .map((other) => other.options)
+                      : undefined
                     return (
                       <li key={question.id} className="flex gap-3">
                         <span className="w-6 shrink-0 pt-1 font-mono text-caption font-semibold text-ink-3 tnum">
                           {String(question.qNo).padStart(2, '0')}
                         </span>
                         <div className="min-w-0 flex-1 max-w-[68ch]">
-                          {!hideStem && question.stem && (
-                            <p className="mb-1.5 text-reading leading-[1.68] text-ink">
-                              <LookupableText
-                                text={question.stem}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              {!hideStem && question.stem && (
+                                <p className="mb-1.5 text-reading leading-[1.68] text-ink">
+                                  <LookupableText
+                                    text={question.stem}
+                                    questionId={question.id}
+                                    disabled={!allowOptionAid}
+                                    clickLookup={clickWordLookup}
+                                  />
+                                </p>
+                              )}
+                            </div>
+                            {allowOptionAid && (
+                              <OptionPreviewBulb
+                                compact
                                 questionId={question.id}
-                                disabled={!allowOptionAid}
-                                clickLookup={clickWordLookup}
+                                options={question.options}
+                                siblingQuestionsOptions={siblingOptions}
+                                onRequestAiPreview={
+                                  paperId ? () => setActiveAiSection(section.code) : undefined
+                                }
                               />
-                            </p>
-                          )}
+                            )}
+                          </div>
                           <ul className="space-y-1">
                             {question.options.map((option) => (
                               <li

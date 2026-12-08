@@ -44,8 +44,27 @@ const listInputSchema = z
   .optional()
 
 const lookupInputSchema = z.object({
-  word: z.string().trim().min(1).max(120)
+  word: z.string().trim().min(1).max(120),
+  sourceType: z.string().trim().min(1).max(64).optional(),
+  sourceId: z.number().int().positive().optional(),
+  contextEn: z.string().max(500).optional(),
+  contextZh: z.string().max(800).optional()
 })
+
+const lookupHistoryInputSchema = z
+  .object({
+    sort: z.enum(['freq_desc', 'recent', 'oldest', 'alpha']).optional(),
+    onlyNotSaved: z.boolean().optional(),
+    search: z.string().max(100).optional(),
+    limit: z.number().int().min(1).max(500).optional()
+  })
+  .optional()
+
+const clearLookupHistoryInputSchema = z
+  .object({
+    wordLower: z.string().trim().min(1).max(120).optional()
+  })
+  .optional()
 
 const lookupAiInputSchema = z.object({
   word: z.string().trim().min(1).max(120),
@@ -219,7 +238,22 @@ export function registerVocabIpc(): void {
   )
 
   ipcMain.handle(IPC.VOCAB_LOOKUP, (_e, raw: unknown) =>
-    guard(() => lookupWordEnriched(parseOrFail(lookupInputSchema, raw, '查词参数不合法').word))
+    guard(() => lookupWordEnriched(parseOrFail(lookupInputSchema, raw, '查词参数不合法')))
+  )
+
+  ipcMain.handle(IPC.VOCAB_LOOKUP_HISTORY, (_e, raw: unknown) =>
+    guard(() =>
+      vocabRepo.listLookupHistory(
+        parseOrFail(lookupHistoryInputSchema, raw, '查词足迹查询参数不合法')
+      )
+    )
+  )
+
+  ipcMain.handle(IPC.VOCAB_CLEAR_LOOKUP_HISTORY, (_e, raw: unknown) =>
+    guard(() => {
+      const parsed = parseOrFail(clearLookupHistoryInputSchema, raw, '清空查词足迹参数不合法')
+      return vocabRepo.clearLookupHistory(parsed?.wordLower)
+    })
   )
 
   ipcMain.handle(IPC.VOCAB_LOOKUP_AI, (_e, raw: unknown) =>

@@ -15,6 +15,7 @@ export default tseslint.config(
       'assets/**',
       'data/**',
       'docs/**',
+      '.tmp/**',
       '*.cjs',
       'scripts/**/*.mjs',
       'scripts/**/*.cjs'

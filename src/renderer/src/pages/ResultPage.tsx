@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CET4_SECTION_TITLES,
   CET6_SECTION_TITLES,
   type AttemptResult,
   type ExamLevel,
   type QuestionDetail,
-  type SectionCode
+  type SectionCode,
+  type TranscriptLine
 } from '@shared/types/domain'
 import type { SectionDrillMode } from '@shared/types/section-drill'
 import { call } from '../lib/ipc'
@@ -35,10 +36,15 @@ import {
 import { ContentContainer } from '../components/layout'
 import AiExplanation from '../components/ai/AiExplanation'
 import LookupableText from '../components/vocab/LookupableText'
+import GranularReplayMenu from '../components/player/GranularReplayMenu'
 
 interface ResultPageProps {
   result: AttemptResult
   questions?: QuestionDetail[]
+  /** 试卷音频地址，用于成绩单页题级三粒度回听 */
+  audioUrl?: string | null
+  /** 试卷逐句原文，用于推导三粒度回听时间窗 */
+  transcripts?: TranscriptLine[]
   /** 试卷级别（CET4/CET6），可选，未传时从 paperLabel/questions 自动推断 */
   level?: 'CET4' | 'CET6'
   /** 试卷标题，如「2023年6月 第1套」 */
@@ -104,6 +110,8 @@ function resolvePaperLevel(
 export default function ResultPage({
   result,
   questions,
+  audioUrl = null,
+  transcripts,
   level,
   paperLabel,
   onBack,
@@ -118,15 +126,98 @@ export default function ResultPage({
   const [detailFilter, setDetailFilter] = useState<DetailFilter>('all')
   const [addingUnanswered, setAddingUnanswered] = useState(false)
   const [unansweredAdded, setUnansweredAdded] = useState(false)
+  const [playingWindow, setPlayingWindow] = useState<{
+    questionId: number
+    startMs: number
+    endMs: number
+  } | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const stopEndSecRef = useRef<number | null>(null)
   const scoreRef = useRef<HTMLSpanElement | null>(null)
   const reduceMotion = prefersReducedMotion()
+
+  const stopReplay = useCallback(() => {
+    const audio = audioRef.current
+    if (audio) audio.pause()
+    stopEndSecRef.current = null
+    setPlayingWindow(null)
+  }, [])
+
+  useEffect(() => {
+    const audio = new Audio()
+    audio.preload = 'auto'
+    audioRef.current = audio
+
+    const onTimeUpdate = (): void => {
+      const endSec = stopEndSecRef.current
+      if (endSec !== null && audio.currentTime >= endSec) {
+        audio.pause()
+        stopEndSecRef.current = null
+        setPlayingWindow(null)
+      }
+    }
+    const onEnded = (): void => {
+      stopEndSecRef.current = null
+      setPlayingWindow(null)
+    }
+    audio.addEventListener('timeupdate', onTimeUpdate)
+    audio.addEventListener('ended', onEnded)
+    return () => {
+      audio.removeEventListener('timeupdate', onTimeUpdate)
+      audio.removeEventListener('ended', onEnded)
+      audio.pause()
+      audio.src = ''
+      audioRef.current = null
+    }
+  }, [])
+
+  const playReplayWindow = useCallback(
+    (questionId: number, startMs: number, endMs: number) => {
+      if (!audioUrl) return
+      const audio = audioRef.current
+      if (!audio) return
+      const startSec = Math.max(0, startMs / 1000)
+      const endSec = endMs > startMs ? endMs / 1000 : null
+      stopEndSecRef.current = endSec
+
+      const startPlay = (): void => {
+        try {
+          audio.currentTime = startSec
+          setPlayingWindow({ questionId, startMs, endMs })
+          void audio.play().catch((err: unknown) => {
+            stopEndSecRef.current = null
+            setPlayingWindow(null)
+            toast.error(`音频播放失败：${err instanceof Error ? err.message : String(err)}`)
+          })
+        } catch (err) {
+          stopEndSecRef.current = null
+          setPlayingWindow(null)
+          toast.error(`音频定位失败：${err instanceof Error ? err.message : String(err)}`)
+        }
+      }
+
+      if (audio.src !== audioUrl) {
+        audio.pause()
+        audio.src = audioUrl
+        audio.onloadedmetadata = () => {
+          audio.onloadedmetadata = null
+          startPlay()
+        }
+        audio.load()
+      } else {
+        startPlay()
+      }
+    },
+    [audioUrl]
+  )
 
   useEffect(() => {
     setExpandedId(null)
     setDetailFilter('all')
     setAddingUnanswered(false)
     setUnansweredAdded(false)
-  }, [result.attemptId])
+    stopReplay()
+  }, [result.attemptId, stopReplay])
 
   const questionMap = useMemo(() => {
     const map = new Map<number, QuestionDetail>()
@@ -514,81 +605,100 @@ export default function ResultPage({
                 {visibleItems.map((item) => {
                   const isUnanswered = item.selectedLabel === null
                   const expanded = expandedId === item.questionId
+                  const qDetail = questionMap.get(item.questionId)
+                  const isPlayingThis = playingWindow?.questionId === item.questionId
 
                   return (
                     <li key={item.questionId} className="border-b border-line last:border-0">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedId(expanded ? null : item.questionId)}
-                        aria-expanded={expanded}
+                      <div
                         className={cn(
-                          'flex min-h-11 w-full items-center gap-3 px-5 py-2.5 text-left transition-colors',
+                          'flex min-h-11 w-full items-center gap-2 pr-5 transition-colors',
                           item.isCorrect
                             ? 'hover:bg-surface-sunken'
                             : 'bg-bad-soft/45 hover:bg-bad-soft/75'
                         )}
                       >
-                        <span className="tnum w-8 shrink-0 font-mono text-fine font-semibold text-ink-3">
-                          #{String(item.qNo).padStart(2, '0')}
-                        </span>
-
-                        <span className="flex items-center gap-2 font-mono text-fine">
-                          <span
-                            className={cn(
-                              'tnum inline-flex min-w-5 justify-center rounded-xs border px-1.5 py-0.5 text-caption',
-                              isUnanswered
-                                ? 'border-line bg-surface-sunken text-ink-3'
-                                : item.isCorrect
-                                  ? 'border-ok/35 bg-ok-soft text-ok'
-                                  : 'border-bad/35 bg-bad-soft text-bad'
-                            )}
-                          >
-                            {isUnanswered ? '未答' : item.selectedLabel}
-                          </span>
-                          <ArrowRightIcon size="xs" className="text-ink-3" />
-                          <span className="tnum inline-flex min-w-5 justify-center rounded-xs border border-line-strong bg-surface px-1.5 py-0.5 text-caption font-semibold text-ink">
-                            {item.answerLabel}
-                          </span>
-                        </span>
-
-                        <span className="ml-auto flex items-center gap-2.5">
-                          <span
-                            className={cn(
-                              'inline-flex items-center gap-1 text-fine font-medium',
-                              item.isCorrect
-                                ? 'text-ok'
-                                : isUnanswered
-                                  ? 'text-ink-3'
-                                  : 'text-bad'
-                            )}
-                          >
-                            {item.isCorrect ? (
-                              <>
-                                <CheckCircleIcon size="xs" />
-                                <span>正确</span>
-                              </>
-                            ) : isUnanswered ? (
-                              <>
-                                <MinusIcon size="xs" />
-                                <span>未作答</span>
-                              </>
-                            ) : (
-                              <>
-                                <AlertCircleIcon size="xs" />
-                                <span>错误</span>
-                              </>
-                            )}
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(expanded ? null : item.questionId)}
+                          aria-expanded={expanded}
+                          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2.5 pl-5 text-left"
+                        >
+                          <span className="tnum w-8 shrink-0 font-mono text-fine font-semibold text-ink-3">
+                            #{String(item.qNo).padStart(2, '0')}
                           </span>
 
-                          <ChevronRightIcon
-                            size="sm"
-                            className={cn(
-                              'text-ink-3 transition-transform duration-150',
-                              expanded && 'rotate-90'
-                            )}
+                          <span className="flex items-center gap-2 font-mono text-fine">
+                            <span
+                              className={cn(
+                                'tnum inline-flex min-w-5 justify-center rounded-xs border px-1.5 py-0.5 text-caption',
+                                isUnanswered
+                                  ? 'border-line bg-surface-sunken text-ink-3'
+                                  : item.isCorrect
+                                    ? 'border-ok/35 bg-ok-soft text-ok'
+                                    : 'border-bad/35 bg-bad-soft text-bad'
+                              )}
+                            >
+                              {isUnanswered ? '未答' : item.selectedLabel}
+                            </span>
+                            <ArrowRightIcon size="xs" className="text-ink-3" />
+                            <span className="tnum inline-flex min-w-5 justify-center rounded-xs border border-line-strong bg-surface px-1.5 py-0.5 text-caption font-semibold text-ink">
+                              {item.answerLabel}
+                            </span>
+                          </span>
+
+                          <span className="ml-auto flex items-center gap-2.5">
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1 text-fine font-medium',
+                                item.isCorrect
+                                  ? 'text-ok'
+                                  : isUnanswered
+                                    ? 'text-ink-3'
+                                    : 'text-bad'
+                              )}
+                            >
+                              {item.isCorrect ? (
+                                <>
+                                  <CheckCircleIcon size="xs" />
+                                  <span>正确</span>
+                                </>
+                              ) : isUnanswered ? (
+                                <>
+                                  <MinusIcon size="xs" />
+                                  <span>未作答</span>
+                                </>
+                              ) : (
+                                <>
+                                  <AlertCircleIcon size="xs" />
+                                  <span>错误</span>
+                                </>
+                              )}
+                            </span>
+
+                            <ChevronRightIcon
+                              size="sm"
+                              className={cn(
+                                'text-ink-3 transition-transform duration-150',
+                                expanded && 'rotate-90'
+                              )}
+                            />
+                          </span>
+                        </button>
+
+                        {audioUrl && (
+                          <GranularReplayMenu
+                            question={qDetail ?? { id: item.questionId }}
+                            transcripts={transcripts}
+                            isPlaying={isPlayingThis}
+                            activeRange={isPlayingThis ? playingWindow : null}
+                            onPlayWindow={(startMs, endMs) =>
+                              playReplayWindow(item.questionId, startMs, endMs)
+                            }
+                            onStop={stopReplay}
                           />
-                        </span>
-                      </button>
+                        )}
+                      </div>
 
                       <Collapsible open={expanded} unmountOnClose>
                         <div className="space-y-3.5 border-t border-line bg-surface-sunken px-5 py-4">

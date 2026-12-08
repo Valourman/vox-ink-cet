@@ -15,6 +15,9 @@ export const IPC = {
   // ---- 试卷与题目 ----
   PAPER_LIST: 'paper:list',
   PAPER_DETAIL: 'paper:detail',
+  PAPER_LIST_LOOP_HISTORY: 'paper:list-loop-history',
+  PAPER_RECORD_LOOP: 'paper:record-loop',
+  PAPER_DELETE_LOOP: 'paper:delete-loop',
 
   // ---- 作答与评分 ----
   ATTEMPT_START: 'attempt:start',
@@ -64,6 +67,8 @@ export const IPC = {
   VOCAB_PRONOUNCE_PREFETCH: 'vocab:pronounce-prefetch',
   VOCAB_PRONOUNCE_CACHE_STATS: 'vocab:pronounce-cache-stats',
   VOCAB_PRONOUNCE_CLEAR_CACHE: 'vocab:pronounce-clear-cache',
+  VOCAB_LOOKUP_HISTORY: 'vocab:lookup-history',
+  VOCAB_CLEAR_LOOKUP_HISTORY: 'vocab:clear-lookup-history',
 
   // ---- 统计 ----
   STATS_OVERVIEW: 'stats:overview',
@@ -145,7 +150,16 @@ export const IPC = {
   AMBIENT_OPEN_FOLDER: 'ambient:open-folder',
 
   // ---- 窗口外观与标题栏覆盖层 ----
-  WINDOW_SET_TITLEBAR_OVERLAY: 'window:set-titlebar-overlay'
+  WINDOW_SET_TITLEBAR_OVERLAY: 'window:set-titlebar-overlay',
+
+  // ---- 文本高亮批注与划句翻译 ----
+  ANNOTATION_LIST: 'annotation:list',
+  ANNOTATION_CREATE: 'annotation:create',
+  ANNOTATION_UPDATE: 'annotation:update',
+  ANNOTATION_DELETE: 'annotation:delete',
+  ANNOTATION_TRANSLATE: 'annotation:translate',
+  ANNOTATION_COLOR_LABELS_GET: 'annotation:color-labels-get',
+  ANNOTATION_COLOR_LABELS_SET: 'annotation:color-labels-set'
 } as const
 
 /**

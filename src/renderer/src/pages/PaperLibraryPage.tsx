@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatLocalDate } from '@shared/date'
+import { getListeningDifficultyInfo } from '@shared/listening-difficulty'
 import type {
   AppHealth,
   AttemptMode,
   DrillComposeResult,
+  ListeningDifficultyLevel,
+  ListeningDifficultyMeta,
+  ListeningLoopHistoryItem,
   PaperSummary,
   StatsOverview
 } from '@shared/types/domain'
 import type { LastPracticeRecord } from '../stores/settings.store'
+import { LoopHistoryDrawer } from '../components/library/LoopHistoryDrawer'
 import { TodayDashboardBar } from '../components/library/TodayDashboardBar'
 import { cn } from '../lib/cn'
 import { call } from '../lib/ipc'
@@ -19,6 +24,7 @@ import {
   EmptyState,
   PlayIcon,
   RefreshIcon,
+  RepeatIcon,
   Segmented,
   Select,
   Skeleton,
@@ -30,12 +36,16 @@ import {
 
 export type LevelFilter = 'all' | 'CET6' | 'CET4'
 export type StatusFilter = 'all' | 'practiced' | 'unpracticed'
+export type DifficultyFilter = 'all' | ListeningDifficultyLevel
+export type PaperSortBy = 'year-desc' | 'diff-asc' | 'diff-desc'
 
 export interface StartSessionOptions {
   /** 触发进卷的套卷标题 DOM 元素，用于动态绑定唯一 view-transition-name */
   vtTitleEl?: HTMLElement | null
   /** 触发进卷的套卷卡片容器 DOM 元素（可选） */
   vtCardEl?: HTMLElement | null
+  /** 从循环足迹一键回练时透传的 A-B 循环区间（毫秒） */
+  initialLoopRange?: { startMs: number; endMs: number } | null
 }
 
 const LEVEL_FILTERS: readonly SegmentedOption<LevelFilter>[] = [
@@ -49,6 +59,23 @@ const STATUS_FILTERS: readonly SegmentedOption<StatusFilter>[] = [
   { value: 'practiced', label: '已作答' },
   { value: 'unpracticed', label: '未作答' }
 ]
+
+const DIFFICULTY_OPTIONS: readonly SelectOption[] = [
+  { value: 'all', label: '全部难度' },
+  { value: '1', label: '1 档 · 偏易' },
+  { value: '2', label: '2 档 · 较易' },
+  { value: '3', label: '3 档 · 适中' },
+  { value: '4', label: '4 档 · 较难' },
+  { value: '5', label: '5 档 · 偏难' }
+]
+
+const SORT_OPTIONS: readonly SelectOption[] = [
+  { value: 'year-desc', label: '默认（按年份）' },
+  { value: 'diff-asc', label: '难度从易到难' },
+  { value: 'diff-desc', label: '难度从难到易' }
+]
+
+const DIFFICULTY_LEVELS: readonly ListeningDifficultyLevel[] = [1, 2, 3, 4, 5]
 
 const SKELETON_CARD_IDS = [1, 2, 3, 4, 5, 6, 7, 8] as const
 
@@ -96,6 +123,49 @@ function groupByYearDesc(list: PaperSummary[]): { year: number; papers: PaperSum
   return Array.from(map.entries())
     .sort((a, b) => b[0] - a[0])
     .map(([year, items]) => ({ year, papers: items }))
+}
+
+function formatHardWordPercent(ratio: number): number {
+  const pct = ratio <= 1 ? ratio * 100 : ratio
+  return Math.max(0, Math.round(pct))
+}
+
+function DifficultyMeter({
+  level,
+  meta
+}: {
+  level: ListeningDifficultyLevel
+  meta?: ListeningDifficultyMeta | null
+}): React.JSX.Element | null {
+  const info = getListeningDifficultyInfo(level)
+  if (!info) return null
+  const activeBarClass =
+    level <= 2 ? 'bg-ok' : level === 3 ? 'bg-accent' : level === 4 ? 'bg-warn' : 'bg-bad'
+
+  const tooltipText = meta
+    ? `${info.label}（${level}/5）· 语速 ${Math.round(meta.wpm)} WPM · 超纲词 ${formatHardWordPercent(meta.hardWordRatio)}%`
+    : `${info.label}（${level}/5）· ${info.description}`
+
+  return (
+    <div
+      className="inline-flex items-center gap-1.5"
+      title={tooltipText}
+      aria-label={tooltipText}
+    >
+      <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+        {DIFFICULTY_LEVELS.map((step) => (
+          <span
+            key={step}
+            className={cn(
+              'h-2 w-1.5 rounded-[1px] transition-colors',
+              step <= level ? activeBarClass : 'bg-line-strong/60'
+            )}
+          />
+        ))}
+      </span>
+      <span className="text-micro font-medium text-ink-3">{info.label}</span>
+    </div>
+  )
 }
 
 function MiniWavePreview({
@@ -186,6 +256,29 @@ function PaperCard({
           questionCount={paper.questionCount}
           durationMin={durationMin}
         />
+
+        {(paper.difficultyLevel || paper.duplicateAudioOfTitle) && (
+          <div className="mb-2 flex min-h-5 flex-wrap items-center justify-between gap-1.5">
+            {paper.difficultyLevel ? (
+              <DifficultyMeter level={paper.difficultyLevel} meta={paper.difficultyMeta} />
+            ) : (
+              <span />
+            )}
+
+            {paper.duplicateAudioOfTitle && (
+              <span
+                className="shrink-0"
+                title={`该套试卷与「${paper.duplicateAudioOfTitle}」共享同一套音频素材`}
+              >
+                <Badge tone="neutral" className="px-1.5 py-0 text-micro">
+                  {paper.duplicateAudioOfTitle.startsWith('音频同')
+                    ? paper.duplicateAudioOfTitle
+                    : `音频同${paper.duplicateAudioOfTitle}`}
+                </Badge>
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       <div>
@@ -325,6 +418,63 @@ export default function PaperLibraryPage({
 }: PaperLibraryPageProps): React.JSX.Element {
   const resumeTitleRef = useRef<HTMLSpanElement | null>(null)
   const [appHealth, setAppHealth] = useState<AppHealth | null>(null)
+  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>('all')
+  const [sortBy, setSortBy] = useState<PaperSortBy>('year-desc')
+  const [loopDrawerOpen, setLoopDrawerOpen] = useState(false)
+  const [loopHistory, setLoopHistory] = useState<ListeningLoopHistoryItem[]>([])
+  const [loopLoading, setLoopLoading] = useState(false)
+  const [deletingLoopId, setDeletingLoopId] = useState<number | null>(null)
+
+  const refreshLoopHistory = useCallback(async () => {
+    const listApi = window.api.paper?.listLoopHistory
+    if (!listApi) return
+    setLoopLoading(true)
+    try {
+      const items = await call(() => listApi(50))
+      setLoopHistory(items)
+    } catch {
+      // 静默容错，不阻断主页面浏览
+    } finally {
+      setLoopLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshLoopHistory()
+  }, [refreshLoopHistory])
+
+  const handleOpenLoopDrawer = useCallback(() => {
+    setLoopDrawerOpen(true)
+    void refreshLoopHistory()
+  }, [refreshLoopHistory])
+
+  const handleDeleteLoop = useCallback(async (id: number) => {
+    const deleteApi = window.api.paper?.deleteLoop
+    if (!deleteApi) return
+    setDeletingLoopId(id)
+    try {
+      await call(() => deleteApi(id))
+      setLoopHistory((prev) => prev.filter((item) => item.id !== id))
+      toast.success('已删除该循环足迹')
+    } catch (e) {
+      toast.error(`删除失败：${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setDeletingLoopId((curr) => (curr === id ? null : curr))
+    }
+  }, [])
+
+  const handleReplayLoop = useCallback(
+    (item: ListeningLoopHistoryItem) => {
+      setLoopDrawerOpen(false)
+      onStartSession(item.paperId, 'practice', {
+        initialLoopRange: {
+          startMs: item.startMs,
+          endMs: item.endMs
+        }
+      })
+    },
+    [onStartSession]
+  )
 
   // 仅当题库为空时按需获取本地素材根目录路径，供用户直接定位导入位置
   useEffect(() => {
@@ -412,14 +562,30 @@ export default function PaperLibraryPage({
       if (statusFilter === 'practiced' && !practiced) return false
       if (statusFilter === 'unpracticed' && practiced) return false
       if (yearFilter !== 'all' && p.year !== yearFilter) return false
+      if (difficultyFilter !== 'all' && p.difficultyLevel !== difficultyFilter) return false
       return true
     })
-  }, [papers, levelFilter, statusFilter, yearFilter])
+  }, [papers, levelFilter, statusFilter, yearFilter, difficultyFilter])
+
+  const sortedPapers = useMemo(() => {
+    if (!filteredPapers) return []
+    if (sortBy === 'year-desc') return filteredPapers
+    const dir = sortBy === 'diff-asc' ? 1 : -1
+    return [...filteredPapers].sort((a, b) => {
+      const da = a.difficultyLevel ?? null
+      const db = b.difficultyLevel ?? null
+      if (da === null && db === null) return b.year - a.year || a.setNo - b.setNo
+      if (da === null) return 1
+      if (db === null) return -1
+      if (da !== db) return (da - db) * dir
+      return b.year - a.year || b.month - a.month || a.setNo - b.setNo
+    })
+  }, [filteredPapers, sortBy])
 
   const yearGroups = useMemo(() => {
-    if (!filteredPapers) return []
+    if (!filteredPapers || sortBy !== 'year-desc') return []
     return groupByYearDesc(filteredPapers)
-  }, [filteredPapers])
+  }, [filteredPapers, sortBy])
 
   const runWithFilterTransition = useCallback((applyUpdate: () => void) => {
     runViewTransition({
@@ -433,6 +599,8 @@ export default function PaperLibraryPage({
       onLevelFilterChange('all')
       onStatusFilterChange('all')
       onYearFilterChange('all')
+      setDifficultyFilter('all')
+      setSortBy('year-desc')
     })
   }, [runWithFilterTransition, onLevelFilterChange, onStatusFilterChange, onYearFilterChange])
 
@@ -457,7 +625,9 @@ export default function PaperLibraryPage({
   const activeFilterValueCount =
     (levelFilter !== 'all' ? 1 : 0) +
     (statusFilter !== 'all' ? 1 : 0) +
-    (yearFilter !== 'all' ? 1 : 0)
+    (yearFilter !== 'all' ? 1 : 0) +
+    (difficultyFilter !== 'all' ? 1 : 0) +
+    (sortBy !== 'year-desc' ? 1 : 0)
 
   const resumePaper = resumeTarget?.paper ?? null
   const resumeLevelLabel = resumePaper
@@ -586,7 +756,7 @@ export default function PaperLibraryPage({
         />
       )}
 
-      {/* 三维筛选工具条（级别 × 完成状态 × 年份） */}
+      {/* 多维筛选工具条（级别 × 完成状态 × 年份 × 相对难度 × 排序） */}
       {papers && papers.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-3.5">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -613,7 +783,33 @@ export default function PaperLibraryPage({
                   onYearFilterChange(val === 'all' ? 'all' : Number(val))
                 )
               }}
-              containerClassName="w-48"
+              containerClassName="w-44"
+            />
+            <Select
+              aria-label="相对难度筛选"
+              size="sm"
+              value={String(difficultyFilter)}
+              options={DIFFICULTY_OPTIONS}
+              onChange={(e) => {
+                const val = e.target.value
+                runWithFilterTransition(() =>
+                  setDifficultyFilter(
+                    val === 'all' ? 'all' : (Number(val) as ListeningDifficultyLevel)
+                  )
+                )
+              }}
+              containerClassName="w-36"
+            />
+            <Select
+              aria-label="排序方式"
+              size="sm"
+              value={sortBy}
+              options={SORT_OPTIONS}
+              onChange={(e) => {
+                const val = e.target.value as PaperSortBy
+                runWithFilterTransition(() => setSortBy(val))
+              }}
+              containerClassName="w-36"
             />
             {activeFilterValueCount > 0 && (
               <Button variant="ghost" size="sm" onClick={resetAllFilters} className="min-h-8">
@@ -623,6 +819,15 @@ export default function PaperLibraryPage({
           </div>
 
           <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<RepeatIcon size="xs" />}
+              onClick={handleOpenLoopDrawer}
+              className="tnum min-h-8 whitespace-nowrap"
+            >
+              最近卡壳句（{loopHistory.length}）
+            </Button>
             <span className="tnum font-mono text-caption text-ink-3">
               显示 {filteredPapers?.length ?? 0} / {papers.length} 套
             </span>
@@ -684,7 +889,7 @@ export default function PaperLibraryPage({
           />
         )}
 
-        {!error && yearGroups.length > 0 && (
+        {!error && sortBy === 'year-desc' && yearGroups.length > 0 && (
           <div className="space-y-8">
             {yearGroups.map((group) => (
               <section key={group.year} aria-label={`${group.year} 年真题`}>
@@ -715,7 +920,47 @@ export default function PaperLibraryPage({
             ))}
           </div>
         )}
+
+        {!error && sortBy !== 'year-desc' && sortedPapers.length > 0 && (
+          <section
+            aria-label={sortBy === 'diff-asc' ? '按难度从易到难排序' : '按难度从难到易排序'}
+          >
+            <div className="mb-4 flex items-baseline justify-between border-b border-line-strong pb-2">
+              <div className="flex items-baseline gap-3">
+                <h2 className="font-display text-heading leading-none text-ink">
+                  {sortBy === 'diff-asc' ? '难度从易到难' : '难度从难到易'}
+                </h2>
+                <span className="font-mono text-micro uppercase tracking-wider text-ink-3">
+                  DIFFICULTY SORTED · {sortedPapers.length} SETS
+                </span>
+              </div>
+              <span className="tnum font-mono text-caption text-ink-3">
+                {sortedPapers.length} 套
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 @[640px]:grid-cols-2 @[960px]:grid-cols-3 @[1240px]:grid-cols-4">
+              {sortedPapers.map((paper) => (
+                <PaperCard
+                  key={paper.id}
+                  paper={paper}
+                  onStartSession={onStartSession}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
+
+      <LoopHistoryDrawer
+        open={loopDrawerOpen}
+        onClose={() => setLoopDrawerOpen(false)}
+        items={loopHistory}
+        loading={loopLoading}
+        deletingId={deletingLoopId}
+        onDelete={handleDeleteLoop}
+        onReplay={handleReplayLoop}
+      />
     </div>
   )
 }

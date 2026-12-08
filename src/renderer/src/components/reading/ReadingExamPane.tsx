@@ -19,6 +19,7 @@ import {
   matchesShortcut
 } from '../../lib/shortcuts'
 import { useSettingsStore } from '../../stores/settings.store'
+import { useTextAnnotations } from '../../hooks/useTextAnnotations'
 import LookupableText, { isRecentWordLookupInteraction } from '../vocab/LookupableText'
 import {
   Badge,
@@ -33,13 +34,29 @@ import {
 } from '../ui'
 import { ReadingTypographyPopover } from './ReadingTypographyPopover'
 
+export type ReadingSplitRatio = '40/60' | '50/50' | '60/40'
+
+const SPLIT_GRID_CLASS: Record<ReadingSplitRatio, string> = {
+  '40/60': '@[920px]/reading:grid-cols-[2fr_3fr]',
+  '50/50': '@[920px]/reading:grid-cols-[1fr_1fr]',
+  '60/40': '@[920px]/reading:grid-cols-[3fr_2fr]'
+}
+
 export interface ReadingExamPaneProps {
+  paperId?: number
+  paperTitle?: string | null
   passages: ReadingPassageDetail[]
   activeSection: ReadingSectionCode
   onChangeSection?: (code: ReadingSectionCode) => void
   answers: Record<number, string | null>
   onSelectAnswer: (questionId: number, label: string | null) => void
   readonly?: boolean
+  /** 二刷解析模式：跳过作答直接展示答案、定位段标亮、译文与解析 */
+  analysisMode?: boolean
+  /** 纯通读模式：隐藏右侧答题栏，左栏文章全宽展示 */
+  readingOnly?: boolean
+  /** 双栏分屏比例 */
+  splitRatio?: ReadingSplitRatio
   /** 严格考试模式（模考专用）：禁用点击查词、禁用词性透视提示、禁用选项差异焦点词高亮 */
   examStrictMode?: boolean
   /** 自主练习模式下是否开启 Section A 词性透视辅助 */
@@ -54,6 +71,7 @@ export interface ReadingExamPaneProps {
   onAskAiQuestion?: (passage: ReadingPassageDetail, question: ReadingQuestionDetail) => void
   onAskAiLongSentence?: (passage: ReadingPassageDetail, sentence: string) => void
   onAskAiCloze?: (passage: ReadingPassageDetail, question: ReadingQuestionDetail) => void
+  onOpenSettings?: () => void
   className?: string
 }
 
@@ -109,12 +127,17 @@ const EMPTY_OPTION_FOCUS: {
 }
 
 export default function ReadingExamPane({
+  paperId,
+  paperTitle,
   passages,
   activeSection,
   onChangeSection,
   answers,
   onSelectAnswer,
   readonly = false,
+  analysisMode = false,
+  readingOnly = false,
+  splitRatio = '60/40',
   examStrictMode = false,
   showPosHints = false,
   highlightOptionFocus = true,
@@ -124,18 +147,28 @@ export default function ReadingExamPane({
   onAskAiQuestion,
   onAskAiLongSentence,
   onAskAiCloze,
+  onOpenSettings,
   className
 }: ReadingExamPaneProps): React.JSX.Element {
   const customShortcuts = useSettingsStore((s) => s.customShortcuts)
   const currentPassage =
     passages.find((p) => p.sectionCode === activeSection) ?? passages[0] ?? null
   const currentPassageId = currentPassage?.id ?? null
+  const effectivePaperRef =
+    paperId != null
+      ? `reading:${paperId}`
+      : currentPassageId != null
+        ? `reading:passage:${currentPassageId}`
+        : null
+  const effectivePaperTitle = paperTitle ?? currentPassage?.title ?? null
+  const textAnns = useTextAnnotations(effectivePaperRef, 'reading_paragraph', examStrictMode)
 
   const [activeBlankQNo, setActiveBlankQNo] = useState<number>(26)
   const [focusedQuestionId, setFocusedQuestionId] = useState<number | null>(null)
   const [selectedSnippet, setSelectedSnippet] = useState<string>('')
   const [highlightedPara, setHighlightedPara] = useState<string | null>(null)
   const [expandedExplanations, setExpandedExplanations] = useState<Record<number, boolean>>({})
+  const [showPassageZh, setShowPassageZh] = useState(true)
   const [paraHighlights, setParaHighlights] = useState<Record<string, boolean>>({})
   const leftPaneRef = useRef<HTMLDivElement | null>(null)
   const rightPaneRef = useRef<HTMLDivElement | null>(null)
@@ -260,6 +293,29 @@ export default function ReadingExamPane({
     return m
   }, [resultItems])
 
+  const locateQsByPara = useMemo(() => {
+    const m = new Map<string, number[]>()
+    if (!currentPassage || !resultItems) return m
+    const qMap = new Map<number, number>()
+    for (const q of currentPassage.questions) qMap.set(q.id, q.qNo)
+    for (const r of resultItems) {
+      const qNo = qMap.get(r.questionId)
+      if (!qNo || !r.locatePara) continue
+      const key = r.locatePara.trim()
+      const list = m.get(key) ?? []
+      list.push(qNo)
+      m.set(key, list)
+    }
+    return m
+  }, [currentPassage, resultItems])
+
+  const toggleExplanation = (qId: number): void => {
+    setExpandedExplanations((prev) => {
+      const current = analysisMode ? prev[qId] !== false : Boolean(prev[qId])
+      return { ...prev, [qId]: !current }
+    })
+  }
+
   // Section A 题号 <-> 题目映射 & 已选词反查
   const blankQByNo = useMemo(() => {
     const m = new Map<number, ReadingQuestionDetail>()
@@ -355,13 +411,23 @@ export default function ReadingExamPane({
   const renderSectionA = (): React.JSX.Element => {
     const activeQ = blankQByNo.get(activeBlankQNo) ?? currentPassage.questions[0]
 
+    const hasAnyParaZh = currentPassage.paragraphs.some((p) => Boolean(p.textZh?.trim()))
+
     return (
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @[920px]/reading:grid-cols-12">
+      <div
+        className={cn(
+          'grid min-h-0 flex-1 grid-cols-1 gap-4',
+          !readingOnly && SPLIT_GRID_CLASS[splitRatio]
+        )}
+      >
         {/* 左栏：带交互填空槽的文章 */}
         <div
           ref={leftPaneRef}
           onMouseUp={handleLeftMouseUp}
-          className="min-h-0 @[920px]/reading:col-span-7 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+          className={cn(
+            'min-h-0 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1',
+            readingOnly && 'mx-auto w-full max-w-4xl'
+          )}
         >
         <Surface
           elevation="raised"
@@ -370,27 +436,60 @@ export default function ReadingExamPane({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
             <Badge tone="sectionA">{SECTION_LABELS.A}</Badge>
-            <span className="text-caption text-ink-3">
-              {readonly
-                ? '点击空格可查看该题词性解析与标准答案'
-                : '点击文中空格编号，再从右侧词池选词填入'}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {analysisMode && hasAnyParaZh && (
+                <Button
+                  size="xs"
+                  variant={showPassageZh ? 'primary' : 'outline'}
+                  aria-pressed={showPassageZh}
+                  onClick={() => setShowPassageZh((v) => !v)}
+                >
+                  译文 {showPassageZh ? '开' : '关'}
+                </Button>
+              )}
+              <span className="text-caption text-ink-3">
+                {readingOnly
+                  ? '纯通读模式 · 支持划词查词与 AI 长难句拆解'
+                  : readonly
+                    ? '点击空格可查看该题词性解析与标准答案'
+                    : '点击文中空格编号，再从右侧词池选词填入'}
+              </span>
+            </div>
           </div>
 
           <div className="space-y-4 font-serif text-reading leading-[1.85] text-ink">
             {currentPassage.paragraphs.map((para, pIdx) => {
               const parts = para.textEn.split(/(\{\{\d{2}\}\})/g)
               return (
-                <p key={pIdx}>
+                <div key={pIdx} className="space-y-1.5">
+                  <p>
                   {parts.map((part, i) => {
                     const m = /^\{\{(\d{2})\}\}$/.exec(part)
                     if (!m) {
+                      const targetId = `${currentPassage.id}:${pIdx}:${i}`
                       return (
                         <LookupableText
                           key={i}
                           text={part}
                           disabled={examStrictMode}
                           clickLookup={!examStrictMode}
+                          annotations={textAnns.byTargetId[targetId]}
+                          colorLabels={textAnns.colorLabels}
+                          targetMeta={
+                            effectivePaperRef
+                              ? {
+                                  targetType: 'reading_paragraph',
+                                  targetId,
+                                  paperRef: effectivePaperRef,
+                                  paperTitle: effectivePaperTitle
+                                }
+                              : undefined
+                          }
+                          onCreateAnnotation={textAnns.create}
+                          onUpdateAnnotation={textAnns.update}
+                          onDeleteAnnotation={textAnns.remove}
+                          onTranslateText={textAnns.translate}
+                          onOpenSettings={onOpenSettings}
                         />
                       )
                     }
@@ -400,6 +499,8 @@ export default function ReadingExamPane({
                     const selectedWord = selectedLbl ? wordByLabel.get(selectedLbl) : null
                     const res = q ? resultMap.get(q.id) : undefined
                     const isActive = activeQ?.qNo === qNo
+                    const showDirectAnswer = analysisMode && res && !selectedLbl
+                    const answerWord = res ? wordByLabel.get(res.answerLabel) : null
 
                     return (
                       <button
@@ -411,7 +512,7 @@ export default function ReadingExamPane({
                         className={cn(
                           'mx-1 inline-flex items-center gap-1 rounded-ctl border px-2 py-0.5 font-mono text-fine align-baseline transition-colors',
                           res
-                            ? res.isCorrect
+                            ? showDirectAnswer || res.isCorrect
                               ? 'border-ok bg-ok-soft text-ok'
                               : 'border-bad bg-bad-soft text-bad'
                             : isActive
@@ -423,19 +524,25 @@ export default function ReadingExamPane({
                       >
                         <span className="text-micro opacity-75">{qNo}</span>
                         <span>
-                          {selectedWord
-                            ? `${selectedLbl}) ${selectedWord}`
-                            : '______'}
+                          {showDirectAnswer
+                            ? `${res.answerLabel}) ${answerWord ?? ''}`
+                            : selectedWord
+                              ? `${selectedLbl}) ${selectedWord}`
+                              : '______'}
                         </span>
-                        {res && !res.isCorrect && (
+                        {res && !showDirectAnswer && !res.isCorrect && (
                           <span className="ml-1 text-caption font-semibold text-ok">
-                            → {res.answerLabel}) {wordByLabel.get(res.answerLabel)}
+                            → {res.answerLabel}) {answerWord}
                           </span>
                         )}
                       </button>
                     )
                   })}
-                </p>
+                  </p>
+                  {analysisMode && showPassageZh && para.textZh && (
+                    <p className="font-sans text-fine leading-relaxed text-ink-3">{para.textZh}</p>
+                  )}
+                </div>
               )
             })}
           </div>
@@ -443,9 +550,10 @@ export default function ReadingExamPane({
         </div>
 
         {/* 右栏：15 选 10 词池 + 当前题槽位控制 */}
+        {!readingOnly && (
         <div
           ref={rightPaneRef}
-          className="min-h-0 space-y-3 @[920px]/reading:col-span-5 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+          className="min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
         >
           <Surface elevation="raised" padding="md" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -565,7 +673,7 @@ export default function ReadingExamPane({
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-fine font-semibold text-ink">
-                        第 {activeQ.qNo} 空答案：{res?.answerLabel}) {res ? wordByLabel.get(res.answerLabel) : ''}
+                        第 {activeQ.qNo} 空答案：{res ? `${res.answerLabel}) ${wordByLabel.get(res.answerLabel) ?? ''}` : '暂无本地答案'}
                       </span>
                       {onAskAiCloze && (
                         <Button
@@ -592,120 +700,181 @@ export default function ReadingExamPane({
             </Surface>
           )}
         </div>
+        )}
       </div>
     )
   }
 
-  const renderSectionB = (): React.JSX.Element => (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @[920px]/reading:grid-cols-12">
-      {/* 左栏：[A]–[P] 段落卡片 */}
+  const renderSectionB = (): React.JSX.Element => {
+    const hasAnyParaZh = currentPassage.paragraphs.some((p) => Boolean(p.textZh?.trim()))
+
+    return (
       <div
-        ref={leftPaneRef}
-        onMouseUp={handleLeftMouseUp}
-        className="min-h-0 space-y-3 @[920px]/reading:col-span-7 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+        className={cn(
+          'grid min-h-0 flex-1 grid-cols-1 gap-4',
+          !readingOnly && SPLIT_GRID_CLASS[splitRatio]
+        )}
       >
-        <Surface elevation="raised" padding="sm" className="px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge tone="sectionB">{SECTION_LABELS.B}</Badge>
-            {currentPassage.title && (
-              <h2 className="font-serif text-body font-semibold text-ink">
-                {currentPassage.title}
-              </h2>
-            )}
-          </div>
-        </Surface>
-
-        {currentPassage.paragraphs.map((para) => {
-          const lbl = para.label ?? '?'
-          const matchedNos = matchedQsByPara.get(lbl) ?? []
-          const isTargetHighlight = highlightedPara === lbl
-          const isMarked = !!paraHighlights[lbl]
-
-          return (
-            <div key={lbl} data-para-label={lbl}>
-              <Surface
-                elevation="raised"
-                padding="md"
-                className={cn(
-                  'space-y-2 transition-[border-color,background-color,box-shadow] duration-200',
-                  isTargetHighlight && 'border-accent ring-2 ring-accent/40 bg-accent-soft/20',
-                  isMarked && !isTargetHighlight && 'border-warn/60 bg-warn-soft/15'
+        {/* 左栏：[A]–[P] 段落卡片 */}
+        <div
+          ref={leftPaneRef}
+          onMouseUp={handleLeftMouseUp}
+          className={cn(
+            'min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1',
+            readingOnly && 'mx-auto w-full max-w-4xl'
+          )}
+        >
+          <Surface elevation="raised" padding="sm" className="px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="sectionB">{SECTION_LABELS.B}</Badge>
+                {currentPassage.title && (
+                  <h2 className="font-serif text-body font-semibold text-ink">
+                    {currentPassage.title}
+                  </h2>
                 )}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge tone={matchedNos.length > 0 ? 'brand' : 'neutral'}>
-                      段落 {lbl}
-                    </Badge>
-                    {matchedNos.map((qNo) => (
-                      <Badge key={qNo} tone="ok" className="tnum">
-                        已配 #{qNo}
-                      </Badge>
-                    ))}
-                  </div>
-                  {!examStrictMode && (
-                    <Button
-                      size="xs"
-                      variant={isMarked ? 'subtle' : 'ghost'}
-                      aria-pressed={isMarked}
-                      onClick={() =>
-                        setParaHighlights((prev) => ({ ...prev, [lbl]: !prev[lbl] }))
-                      }
-                      className={cn(isMarked && 'text-warn')}
-                    >
-                      {isMarked ? '取消标记' : '标记重点'}
-                    </Button>
-                  )}
-                </div>
-
-                <p className="font-serif text-reading leading-[1.78] text-ink">
-                  <LookupableText
-                    text={para.textEn}
-                    disabled={examStrictMode}
-                    clickLookup={!examStrictMode}
-                  />
-                </p>
-              </Surface>
+              </div>
+              {analysisMode && hasAnyParaZh && (
+                <Button
+                  size="xs"
+                  variant={showPassageZh ? 'primary' : 'outline'}
+                  aria-pressed={showPassageZh}
+                  onClick={() => setShowPassageZh((v) => !v)}
+                >
+                  译文 {showPassageZh ? '开' : '关'}
+                </Button>
+              )}
             </div>
-          )
-        })}
-      </div>
+          </Surface>
 
-      {/* 右栏：36–45 待匹配陈述句 */}
-      <div
-        ref={rightPaneRef}
-        className="min-h-0 space-y-3 @[920px]/reading:col-span-5 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
-      >
-        {currentPassage.questions.map((q) => {
-          const sel = answers[q.id] ?? null
-          const res = resultMap.get(q.id)
-          const isFlagged = !!flaggedQuestions?.[q.id]
-          const isExpOpen = !!expandedExplanations[q.id]
-          const isFocused = !readonly && q.id === effectiveFocusedQId
+          {currentPassage.paragraphs.map((para, pIdx) => {
+            const lbl = para.label ?? '?'
+            const paraTargetId = `${currentPassage.id}:${para.label ?? pIdx}`
+            const matchedNos = matchedQsByPara.get(lbl) ?? []
+            const locatedNos = analysisMode ? (locateQsByPara.get(lbl) ?? []) : []
+            const isTargetHighlight = highlightedPara === lbl
+            const isMarked = !!paraHighlights[lbl]
 
-          return (
-            <div
-              key={q.id}
-              data-reading-q-id={q.id}
-              onClick={() => setFocusedQuestionId(q.id)}
-              onFocus={() => setFocusedQuestionId(q.id)}
-            >
-              <Surface
-                elevation="raised"
-                padding="md"
-                className={cn('space-y-2.5', isFocused && 'ring-1 ring-accent/40')}
-              >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="tnum font-mono text-fine font-bold text-accent">
-                    Q{q.qNo}
-                  </span>
-                  {res && (
-                    <Badge tone={res.isCorrect ? 'ok' : 'bad'}>
-                      {res.isCorrect ? '正确' : `错 · 正解 ${res.answerLabel} 段`}
-                    </Badge>
+            return (
+              <div key={lbl} data-para-label={lbl}>
+                <Surface
+                  elevation="raised"
+                  padding="md"
+                  className={cn(
+                    'space-y-2 transition-[border-color,background-color,box-shadow] duration-200',
+                    isTargetHighlight && 'border-accent ring-2 ring-accent/40 bg-accent-soft/20',
+                    !isTargetHighlight && locatedNos.length > 0 && 'border-ok/45 bg-ok-soft/15',
+                    isMarked && !isTargetHighlight && 'border-warn/60 bg-warn-soft/15'
                   )}
-                </div>
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone={matchedNos.length > 0 || locatedNos.length > 0 ? 'brand' : 'neutral'}>
+                        段落 {lbl}
+                      </Badge>
+                      {matchedNos.map((qNo) => (
+                        <Badge key={qNo} tone="ok" className="tnum">
+                          已配 #{qNo}
+                        </Badge>
+                      ))}
+                      {locatedNos.map((qNo) => (
+                        <Badge key={`loc-${qNo}`} tone="ok" className="tnum">
+                          定位 Q{qNo}
+                        </Badge>
+                      ))}
+                    </div>
+                    {!examStrictMode && (
+                      <Button
+                        size="xs"
+                        variant={isMarked ? 'subtle' : 'ghost'}
+                        aria-pressed={isMarked}
+                        onClick={() =>
+                          setParaHighlights((prev) => ({ ...prev, [lbl]: !prev[lbl] }))
+                        }
+                        className={cn(isMarked && 'text-warn')}
+                      >
+                        {isMarked ? '取消标记' : '标记重点'}
+                      </Button>
+                    )}
+                  </div>
+
+                  <p className="font-serif text-reading leading-[1.78] text-ink">
+                    <LookupableText
+                      text={para.textEn}
+                      disabled={examStrictMode}
+                      clickLookup={!examStrictMode}
+                      annotations={textAnns.byTargetId[paraTargetId]}
+                      colorLabels={textAnns.colorLabels}
+                      targetMeta={
+                        effectivePaperRef
+                          ? {
+                              targetType: 'reading_paragraph',
+                              targetId: paraTargetId,
+                              paperRef: effectivePaperRef,
+                              paperTitle: effectivePaperTitle
+                            }
+                          : undefined
+                      }
+                      existingZh={para.textZh?.trim() || null}
+                      onCreateAnnotation={textAnns.create}
+                      onUpdateAnnotation={textAnns.update}
+                      onDeleteAnnotation={textAnns.remove}
+                      onTranslateText={textAnns.translate}
+                      onOpenSettings={onOpenSettings}
+                    />
+                  </p>
+                  {analysisMode && showPassageZh && para.textZh && (
+                    <p className="font-sans text-fine leading-relaxed text-ink-3">{para.textZh}</p>
+                  )}
+                </Surface>
+              </div>
+            )
+          })}
+        </div>
+
+        {/* 右栏：36–45 待匹配陈述句 */}
+        {!readingOnly && (
+        <div
+          ref={rightPaneRef}
+          className="min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+        >
+          {currentPassage.questions.map((q) => {
+            const sel = answers[q.id] ?? null
+            const res = resultMap.get(q.id)
+            const isFlagged = !!flaggedQuestions?.[q.id]
+            const isExpOpen = analysisMode
+              ? expandedExplanations[q.id] !== false
+              : !!expandedExplanations[q.id]
+            const isFocused = !readonly && q.id === effectiveFocusedQId
+            const showDirectAnswer = analysisMode && res && sel === null
+
+            return (
+              <div
+                key={q.id}
+                data-reading-q-id={q.id}
+                onClick={() => setFocusedQuestionId(q.id)}
+                onFocus={() => setFocusedQuestionId(q.id)}
+              >
+                <Surface
+                  elevation="raised"
+                  padding="md"
+                  className={cn('space-y-2.5', isFocused && 'ring-1 ring-accent/40')}
+                >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="tnum font-mono text-fine font-bold text-accent">
+                      Q{q.qNo}
+                    </span>
+                    {res && (
+                      <Badge tone={showDirectAnswer || res.isCorrect ? 'ok' : 'bad'}>
+                        {showDirectAnswer
+                          ? `正解 ${res.answerLabel} 段`
+                          : res.isCorrect
+                            ? '正确'
+                            : `错 · 正解 ${res.answerLabel} 段`}
+                      </Badge>
+                    )}
+                  </div>
                 <div className="flex items-center gap-1">
                   {res?.locatePara && (
                     <Button
@@ -769,59 +938,68 @@ export default function ReadingExamPane({
                 })}
               </div>
 
-              {readonly && (
-                <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
-                  {res?.explanation && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() =>
-                        setExpandedExplanations((prev) => ({ ...prev, [q.id]: !prev[q.id] }))
-                      }
-                    >
-                      {isExpOpen ? '收起解析' : '查看同义替换解析'}
-                    </Button>
-                  )}
-                  {onAskAiQuestion && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => onAskAiQuestion(currentPassage, q)}
-                    >
-                      AI 深度定位分析
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              {readonly && res?.explanation && (
-                <Collapsible open={isExpOpen} unmountOnClose>
-                  <div className="rounded-ctl border border-line bg-surface-sunken/50 p-3 text-fine">
-                    <MarkdownView text={res.explanation} />
+                {readonly && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
+                    {res?.explanation && (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => toggleExplanation(q.id)}
+                      >
+                        {isExpOpen ? '收起解析' : '查看同义替换解析'}
+                      </Button>
+                    )}
+                    {onAskAiQuestion && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() => onAskAiQuestion(currentPassage, q)}
+                      >
+                        AI 深度定位分析
+                      </Button>
+                    )}
                   </div>
-                </Collapsible>
-              )}
-              </Surface>
-            </div>
-          )
-        })}
+                )}
+
+                {readonly && res?.explanation && (
+                  <Collapsible open={isExpOpen} unmountOnClose>
+                    <div className="rounded-ctl border border-line bg-surface-sunken/50 p-3 text-fine">
+                      <MarkdownView text={res.explanation} />
+                    </div>
+                  </Collapsible>
+                )}
+                </Surface>
+              </div>
+            )
+          })}
+        </div>
+        )}
       </div>
-    </div>
-  )
+    )
+  }
 
   const renderSectionC = (): React.JSX.Element => {
     const difficultyInfo = !examStrictMode
       ? getReadingDifficultyInfo(currentPassage.difficulty)
       : null
     const difficultyMeta = !examStrictMode ? currentPassage.difficultyMeta : null
+    const hasAnyParaZh = currentPassage.paragraphs.some((p) => Boolean(p.textZh?.trim()))
 
     return (
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 @[920px]/reading:grid-cols-12">
+      <div
+        className={cn(
+          'grid min-h-0 flex-1 grid-cols-1 gap-4',
+          !readingOnly && SPLIT_GRID_CLASS[splitRatio]
+        )}
+      >
         {/* 左栏：文章正文 */}
         <div
           ref={leftPaneRef}
           onMouseUp={handleLeftMouseUp}
-          className="min-h-0 @[920px]/reading:col-span-7 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+          className={cn(
+            'min-h-0 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1',
+            readingOnly && 'mx-auto w-full max-w-4xl'
+          )}
         >
         <Surface
           elevation="raised"
@@ -841,15 +1019,27 @@ export default function ReadingExamPane({
                   </Badge>
                 )}
               </div>
-              {!examStrictMode && selectedSnippet && onAskAiLongSentence && (
-                <Button
-                  size="xs"
-                  variant="primary"
-                  onClick={() => onAskAiLongSentence(currentPassage, selectedSnippet)}
-                >
-                  AI 拆解选中长难句
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {analysisMode && hasAnyParaZh && (
+                  <Button
+                    size="xs"
+                    variant={showPassageZh ? 'primary' : 'outline'}
+                    aria-pressed={showPassageZh}
+                    onClick={() => setShowPassageZh((v) => !v)}
+                  >
+                    译文 {showPassageZh ? '开' : '关'}
+                  </Button>
+                )}
+                {!examStrictMode && selectedSnippet && onAskAiLongSentence && (
+                  <Button
+                    size="xs"
+                    variant="primary"
+                    onClick={() => onAskAiLongSentence(currentPassage, selectedSnippet)}
+                  >
+                    AI 拆解选中长难句
+                  </Button>
+                )}
+              </div>
             </div>
             {difficultyMeta && (
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-ink-3">
@@ -877,15 +1067,28 @@ export default function ReadingExamPane({
         <div className="space-y-4 font-serif text-reading leading-[1.82] text-ink">
           {currentPassage.paragraphs.map((para, idx) => {
             const pLabel = para.label ?? `P${idx + 1}`
+            const locatedNos = analysisMode ? (locateQsByPara.get(pLabel) ?? []) : []
             return (
               <div
                 key={idx}
                 data-para-label={pLabel}
                 className={cn(
-                  'rounded-ctl transition-colors',
-                  highlightedPara === pLabel && 'bg-accent-soft/45 p-2'
+                  'space-y-1.5 rounded-ctl transition-colors',
+                  highlightedPara === pLabel && 'bg-accent-soft/45 p-2',
+                  highlightedPara !== pLabel &&
+                    locatedNos.length > 0 &&
+                    'border-l-2 border-ok/60 bg-ok-soft/15 pl-3 py-1'
                 )}
               >
+                {locatedNos.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {locatedNos.map((qNo) => (
+                      <Badge key={qNo} tone="ok" className="tnum text-micro">
+                        定位 Q{qNo}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
                 <p>
                   {para.label && (
                     <span className="mr-2 font-mono text-caption font-semibold text-ink-3">
@@ -896,8 +1099,29 @@ export default function ReadingExamPane({
                     text={para.textEn}
                     disabled={examStrictMode}
                     clickLookup={!examStrictMode}
+                    annotations={textAnns.byTargetId[`${currentPassage.id}:${idx}`]}
+                    colorLabels={textAnns.colorLabels}
+                    targetMeta={
+                      effectivePaperRef
+                        ? {
+                            targetType: 'reading_paragraph',
+                            targetId: `${currentPassage.id}:${idx}`,
+                            paperRef: effectivePaperRef,
+                            paperTitle: effectivePaperTitle
+                          }
+                        : undefined
+                    }
+                    existingZh={para.textZh?.trim() || null}
+                    onCreateAnnotation={textAnns.create}
+                    onUpdateAnnotation={textAnns.update}
+                    onDeleteAnnotation={textAnns.remove}
+                    onTranslateText={textAnns.translate}
+                    onOpenSettings={onOpenSettings}
                   />
                 </p>
+                {analysisMode && showPassageZh && para.textZh && (
+                  <p className="font-sans text-fine leading-relaxed text-ink-3">{para.textZh}</p>
+                )}
               </div>
             )
           })}
@@ -906,9 +1130,10 @@ export default function ReadingExamPane({
       </div>
 
       {/* 右栏：5 道选择题 */}
+      {!readingOnly && (
       <div
         ref={rightPaneRef}
-        className="min-h-0 space-y-3 @[920px]/reading:col-span-5 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+        className="min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
       >
         {currentPassage.questions.map((q) => {
           const sel = answers[q.id] ?? null
@@ -916,7 +1141,10 @@ export default function ReadingExamPane({
           const opts = q.options ?? []
           const focus = optionFocusByQuestionId.get(q.id) ?? EMPTY_OPTION_FOCUS
           const isFlagged = !!flaggedQuestions?.[q.id]
-          const isExpOpen = !!expandedExplanations[q.id]
+          const isExpOpen = analysisMode
+            ? expandedExplanations[q.id] !== false
+            : !!expandedExplanations[q.id]
+          const showDirectAnswer = analysisMode && res && sel === null
 
           const isFocused = !readonly && q.id === effectiveFocusedQId
           return (
@@ -937,22 +1165,37 @@ export default function ReadingExamPane({
                     Q{q.qNo}
                   </span>
                   {res && (
-                    <Badge tone={res.isCorrect ? 'ok' : 'bad'}>
-                      {res.isCorrect ? '正确' : `错 · 正解 ${res.answerLabel}`}
+                    <Badge tone={showDirectAnswer || res.isCorrect ? 'ok' : 'bad'}>
+                      {showDirectAnswer
+                        ? `正解 ${res.answerLabel}`
+                        : res.isCorrect
+                          ? '正确'
+                          : `错 · 正解 ${res.answerLabel}`}
                     </Badge>
                   )}
                 </div>
-                {onToggleFlag && !readonly && (
-                  <IconButton
-                    label={`标记第 ${q.qNo} 题`}
-                    active={isFlagged}
-                    size="sm"
-                    onClick={() => onToggleFlag(q.id)}
-                    className={cn(isFlagged && 'text-warn')}
-                  >
-                    <FlagIcon size="xs" filled={isFlagged} />
-                  </IconButton>
-                )}
+                <div className="flex items-center gap-1">
+                  {res?.locatePara && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => scrollToPara(res.locatePara!)}
+                    >
+                      定位 {res.locatePara}
+                    </Button>
+                  )}
+                  {onToggleFlag && !readonly && (
+                    <IconButton
+                      label={`标记第 ${q.qNo} 题`}
+                      active={isFlagged}
+                      size="sm"
+                      onClick={() => onToggleFlag(q.id)}
+                      className={cn(isFlagged && 'text-warn')}
+                    >
+                      <FlagIcon size="xs" filled={isFlagged} />
+                    </IconButton>
+                  )}
+                </div>
               </div>
 
               <p className="font-serif text-reading-stem font-medium leading-[1.65] text-ink">
@@ -1057,9 +1300,7 @@ export default function ReadingExamPane({
                     <Button
                       size="xs"
                       variant="ghost"
-                      onClick={() =>
-                        setExpandedExplanations((prev) => ({ ...prev, [q.id]: !prev[q.id] }))
-                      }
+                      onClick={() => toggleExplanation(q.id)}
                     >
                       {isExpOpen ? '收起解析' : '查看真题解析'}
                     </Button>
@@ -1088,6 +1329,7 @@ export default function ReadingExamPane({
           )
         })}
       </div>
+      )}
     </div>
     )
   }

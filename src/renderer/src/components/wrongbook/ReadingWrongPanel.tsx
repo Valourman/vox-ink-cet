@@ -55,6 +55,7 @@ const SOURCE_OPTIONS: SelectOption[] = [
 
 export interface ReadingWrongPanelProps {
   showAll: boolean
+  strictClearMode?: boolean
   onGoReading: () => void
   onOpenSettings?: () => void
   onSummaryChange: () => void
@@ -64,6 +65,7 @@ export interface ReadingWrongPanelProps {
 
 export function ReadingWrongPanel({
   showAll,
+  strictClearMode = false,
   onGoReading,
   onOpenSettings,
   onSummaryChange,
@@ -377,6 +379,7 @@ export function ReadingWrongPanel({
       <>
         <ReadingReviewMode
           questions={reviewQs}
+          strictClearMode={strictClearMode}
           onExit={() => {
             runViewTransition({
               kind: 'pop',
@@ -575,7 +578,12 @@ export function ReadingWrongPanel({
                 variant="outline"
                 leftIcon={<CheckIcon size="xs" />}
                 loading={batchUpdating}
-                disabled={selectedIds.size === 0 || batchUpdating}
+                disabled={strictClearMode || selectedIds.size === 0 || batchUpdating}
+                title={
+                  strictClearMode
+                    ? '严格模式：需在复习/重练中答对自动清零'
+                    : '将所选阅读错题批量标为已掌握'
+                }
                 onClick={() => void handleBatchMastered()}
               >
                 批量标为已掌握
@@ -599,6 +607,7 @@ export function ReadingWrongPanel({
                 expanded={showAll || item.mastered !== 2 || expandedIds.has(item.questionId)}
                 collapsible={!showAll && item.mastered === 2}
                 selected={selectedIds.has(item.questionId)}
+                strictClearMode={strictClearMode}
                 onToggleSelect={() => toggleSelect(item.questionId)}
                 onToggle={() => toggleExpand(item.questionId)}
                 onUpdate={updateItem}

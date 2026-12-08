@@ -20,6 +20,7 @@ import SpeakerBadge from '../transcript/SpeakerBadge'
 import LookupableText from '../vocab/LookupableText'
 import AiExplanation from '../ai/AiExplanation'
 import { WrongCardMetaEditor } from '../wrongbook/WrongCardMetaEditor'
+import GranularReplayMenu from '../player/GranularReplayMenu'
 import { ContentContainer } from '../layout'
 import {
   AlertCircleIcon,
@@ -54,6 +55,8 @@ type ReviewFilter = 'all' | 'wrong' | 'bookmarked'
 interface ActiveClipPlayback {
   key: string
   rate: number
+  startMs?: number
+  endMs?: number
 }
 
 const MODE_LABELS: Record<SectionDrillSubmitResult['mode'], string> = {
@@ -153,7 +156,12 @@ export default function SectionDrillReviewView({
       const audio = audioRef.current
       if (!audio) return
 
-      if (playingClip?.key === key && Math.abs(playingClip.rate - rate) < 1e-4) {
+      if (
+        playingClip?.key === key &&
+        Math.abs(playingClip.rate - rate) < 1e-4 &&
+        playingClip.startMs === startMs &&
+        playingClip.endMs === endMs
+      ) {
         stopClipPlayback()
         return
       }
@@ -166,7 +174,7 @@ export default function SectionDrillReviewView({
         try {
           audio.currentTime = startSec
           audio.playbackRate = rate
-          setPlayingClip({ key, rate })
+          setPlayingClip({ key, rate, startMs, endMs })
           void audio.play().catch((err: unknown) => {
             setPlayingClip(null)
             toast.error(`音频播放失败：${err instanceof Error ? err.message : String(err)}`)
@@ -565,10 +573,12 @@ export default function SectionDrillReviewView({
                   const relRangeLabel = `${formatClock(Math.max(0, clipStartMs - unitBaseMs))}–${formatClock(Math.max(0, clipEndMs - unitBaseMs))}`
 
                   const clipKey = `q-${item.questionId}`
+                  const granularKey = `q-granular-${item.questionId}`
                   const isPlayingNormal =
                     playingClip?.key === clipKey && Math.abs(playingClip.rate - 1.0) < 1e-4
                   const isPlayingSlow =
                     playingClip?.key === clipKey && Math.abs(playingClip.rate - 0.8) < 1e-4
+                  const isPlayingGranular = playingClip?.key === granularKey
 
                   // 证据句对象
                   const anchorLine =
@@ -691,6 +701,35 @@ export default function SectionDrillReviewView({
                         >
                           {isPlayingSlow ? '停止 0.8×' : '0.8× 慢听'}
                         </Button>
+
+                        {unit?.audioUrl && (
+                          <GranularReplayMenu
+                            question={{
+                              id: item.questionId,
+                              audioStartMs: item.evidenceWindow?.startMs ?? null,
+                              audioEndMs: item.evidenceWindow?.endMs ?? null
+                            }}
+                            transcripts={unit.transcripts}
+                            isPlaying={isPlayingGranular}
+                            activeRange={
+                              isPlayingGranular &&
+                              playingClip?.startMs != null &&
+                              playingClip?.endMs != null
+                                ? { startMs: playingClip.startMs, endMs: playingClip.endMs }
+                                : null
+                            }
+                            onPlayWindow={(startMs, endMs) =>
+                              playClipSegment(
+                                granularKey,
+                                unit.audioUrl ?? null,
+                                startMs,
+                                endMs,
+                                1.0
+                              )
+                            }
+                            onStop={stopClipPlayback}
+                          />
+                        )}
 
                         {!hasEvidenceWindow && (
                           <span className="text-micro text-ink-3">

@@ -51,6 +51,7 @@ export function ReadingWrongItemCard({
   expanded,
   collapsible,
   selected = false,
+  strictClearMode = false,
   onToggleSelect,
   onToggle,
   onUpdate,
@@ -60,6 +61,7 @@ export function ReadingWrongItemCard({
   expanded: boolean
   collapsible: boolean
   selected?: boolean
+  strictClearMode?: boolean
   onToggleSelect?: () => void
   onToggle: () => void
   onUpdate: (questionId: number, patch: ReadingWrongPatchInput) => void
@@ -113,7 +115,8 @@ export function ReadingWrongItemCard({
     setShowAnswer(true)
     update({
       mastered: ok ? 2 : 0,
-      incrementReview: true
+      incrementReview: true,
+      source: 'review'
     })
   }
 
@@ -214,13 +217,60 @@ export function ReadingWrongItemCard({
                 <ChevronDownIcon size="sm" />
               </IconButton>
             )}
-            <Segmented
-              size="sm"
-              aria-label="阅读错题掌握度"
-              options={LEVEL_OPTIONS}
-              value={item.mastered}
-              onChange={(v) => update({ mastered: v })}
-            />
+            {strictClearMode ? (
+              <div className="flex flex-col items-end gap-1">
+                <div
+                  role="group"
+                  aria-label="阅读错题掌握度"
+                  className="inline-flex rounded-ctl border border-line bg-surface-sunken p-0.5"
+                >
+                  {LEVEL_OPTIONS.map((opt) => {
+                    const active = item.mastered === opt.value
+                    const lockMastered = opt.value === 2 && item.mastered !== 2
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={lockMastered}
+                        aria-pressed={active}
+                        title={
+                          lockMastered
+                            ? '严格模式：需在复习/重练中答对自动清零'
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (lockMastered) return
+                          update({ mastered: opt.value })
+                        }}
+                        className={cn(
+                          'rounded-xs px-2.5 py-1 text-caption font-medium transition-colors',
+                          active
+                            ? 'bg-surface text-accent shadow-xs'
+                            : lockMastered
+                              ? 'cursor-not-allowed text-ink-3/50'
+                              : 'text-ink-3 hover:text-ink'
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                {item.mastered !== 2 && (
+                  <span className="text-micro text-ink-3">
+                    严格模式：需在复习/重练中答对自动清零
+                  </span>
+                )}
+              </div>
+            ) : (
+              <Segmented
+                size="sm"
+                aria-label="阅读错题掌握度"
+                options={LEVEL_OPTIONS}
+                value={item.mastered}
+                onChange={(v) => update({ mastered: v })}
+              />
+            )}
           </div>
         </div>
 

@@ -35,6 +35,7 @@ interface WordLookupPopoverProps {
   x?: number
   y?: number
   onClose: () => void
+  sourceType?: string | null
   sourceQuestionId?: number | null
   sourceContext?: string | null
   sourceContextZh?: string | null
@@ -51,6 +52,7 @@ export default function WordLookupPopover({
   x = 0,
   y = 0,
   onClose,
+  sourceType,
   sourceQuestionId,
   sourceContext,
   sourceContextZh
@@ -203,7 +205,15 @@ export default function WordLookupPopover({
     setAiError(null)
     setAdding(false)
     setAdded(false)
-    call(() => window.api.vocab.lookup(word))
+    call(() =>
+      window.api.vocab.lookup({
+        word,
+        ...(sourceType ? { sourceType } : {}),
+        ...(sourceQuestionId != null ? { sourceId: sourceQuestionId } : {}),
+        ...(sourceContext ? { contextEn: sourceContext } : {}),
+        ...(sourceContextZh ? { contextZh: sourceContextZh } : {})
+      })
+    )
       .then((res) => {
         if (!active) return
         setResult(res)
@@ -223,7 +233,7 @@ export default function WordLookupPopover({
       active = false
       abortPendingAi()
     }
-  }, [word, abortPendingAi, runAiLookup])
+  }, [word, sourceType, sourceQuestionId, sourceContext, sourceContextZh, abortPendingAi, runAiLookup])
 
   const requestClose = useCallback(() => {
     const el = popoverRef.current as (HTMLDivElement & { hidePopover?: () => void }) | null
@@ -346,6 +356,14 @@ export default function WordLookupPopover({
                   {result.aiCached ? 'AI 词条' : 'AI 释义'}
                 </Badge>
               )}
+              {typeof result?.lookupCount === 'number' && result.lookupCount > 0 && (
+                <Badge
+                  tone={result.lookupCount >= 3 && !result.personal && !added ? 'warn' : 'neutral'}
+                  className="tnum text-micro"
+                >
+                  已查 {result.lookupCount} 次
+                </Badge>
+              )}
             </div>
             {result?.phonetic && (
               <p className="selectable mt-1 font-mono text-caption text-ink-3">{result.phonetic}</p>
@@ -355,6 +373,14 @@ export default function WordLookupPopover({
                 原形匹配：{result.matchedFrom} → {result.word}
               </p>
             )}
+            {typeof result?.lookupCount === 'number' &&
+              result.lookupCount >= 3 &&
+              !result.personal &&
+              !added && (
+                <div className="mt-1.5 inline-flex items-center gap-1 rounded-ctl border border-warn/35 bg-warn-soft/75 px-2 py-0.5 text-micro font-medium text-warn">
+                  <span>高频卡壳词 · 建议加入生词本</span>
+                </div>
+              )}
             {(result?.personal || (result?.wordbooks?.length ?? 0) > 0) && (
               <div className="mt-1 flex flex-wrap items-center gap-1">
                 {result?.personal && (

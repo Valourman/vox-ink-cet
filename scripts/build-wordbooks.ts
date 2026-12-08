@@ -342,7 +342,7 @@ function isPhraseBlocked(phrase: string): boolean {
  */
 function cleanAndValidateExampleEn(raw: string | undefined | null): string | null {
   if (!raw) return null
-  let s = raw
+  const s = raw
     .replace(/\{\{\d+\}\}/g, ' ')
     .replace(/__\(\d+\)__/g, ' ')
     // 剥离词典例句中的内联英文解释 `(= ...)`
@@ -517,7 +517,7 @@ function scoreExample(
   textZh: string | undefined,
   year: number
 ): number {
-  let score = 0
+  let score: number
   if (textZh) {
     if (kind === 'listening') score = 3000
     else if (kind === 'reading') score = 2600

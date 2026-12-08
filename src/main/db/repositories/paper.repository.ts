@@ -1,16 +1,22 @@
 import { basename } from 'node:path'
 import type Database from 'better-sqlite3'
+import { getDictData, lemmatizeWord } from '../../services/vocab/dict.service'
 import { getDb } from '../index'
 import { toQuestionType, toSection } from './common'
 import {
   CET4_SECTION_TITLES,
   CET6_SECTION_TITLES,
   type AudioAssetInfo,
+  type ExamLevel,
+  type ListeningDifficultyLevel,
+  type ListeningDifficultyMeta,
+  type ListeningLoopHistoryItem,
   type PaperDetail,
   type PaperSummary,
   type PaperUpsertInput,
   type PeaksPayload,
   type QuestionDetail,
+  type RecordListeningLoopInput,
   type SectionCode,
   type SectionGroup,
   type StemSource,
@@ -63,6 +69,9 @@ export interface PaperRepository {
   getAudioSourceMap(paperIds: number[]): Map<number, PaperAudioSource>
   getOptionsScanSource(paperId: number): OptionsScanSource | null
   getSectionPreviewSource(paperId: number, section: SectionCode): SectionPreviewSource | null
+  listLoopHistory(limit?: number): ListeningLoopHistoryItem[]
+  recordLoop(input: RecordListeningLoopInput): ListeningLoopHistoryItem
+  deleteLoop(id: number): void
   upsert(input: PaperUpsertInput): number
   remove(paperId: number): void
 }
@@ -130,6 +139,69 @@ interface TranscriptRow {
   end_ms: number
   question_id: number | null
   aligned: number
+}
+
+interface LoopHistoryRow {
+  id: number
+  paper_id: number
+  paper_title: string
+  paper_level: string | null
+  section: string
+  start_ms: number
+  end_ms: number
+  excerpt_en: string
+  excerpt_zh: string | null
+  loop_count: number
+  created_at: string
+  updated_at: string
+}
+
+interface CachedDifficulty {
+  difficultyLevel: ListeningDifficultyLevel
+  difficultyMeta: ListeningDifficultyMeta
+}
+
+function resolveExamLevel(level: string | null | undefined, title: string): ExamLevel {
+  const upperLevel = (level ?? '').toUpperCase()
+  const upperTitle = title.toUpperCase()
+  if (upperLevel === 'CET4' || upperTitle.includes('CET-4') || upperTitle.includes('CET4')) {
+    return 'CET4'
+  }
+  return 'CET6'
+}
+
+function mapLoopHistory(row: LoopHistoryRow): ListeningLoopHistoryItem {
+  return {
+    id: row.id,
+    paperId: row.paper_id,
+    paperTitle: row.paper_title,
+    level: resolveExamLevel(row.paper_level, row.paper_title),
+    section: row.section,
+    startMs: row.start_ms,
+    endMs: row.end_ms,
+    excerptEn: row.excerpt_en,
+    excerptZh: row.excerpt_zh,
+    loopCount: row.loop_count,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  }
+}
+
+function normalizeFingerprint(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 120)
+}
+
+function normalizeMetric(value: number, min: number, max: number): number {
+  if (max <= min) return 0.5
+  return (value - min) / (max - min)
+}
+
+function quantileToLevel(ratio: number): ListeningDifficultyLevel {
+  if (ratio < 0.2) return 1
+  if (ratio < 0.4) return 2
+  if (ratio < 0.6) return 3
+  if (ratio < 0.8) return 4
+  return 5
 }
 
 /** 列表与详情共用的聚合 SELECT：题数、最近一次已提交得分、已提交次数 */
@@ -227,6 +299,7 @@ function mapTranscript(row: TranscriptRow): TranscriptLine {
 }
 
 export function createPaperRepository(db: Database.Database): PaperRepository {
+  const difficultyCache = new Map<number, CachedDifficulty>()
   const listStmt = db.prepare(`${PAPER_SELECT}${PAPER_ORDER}`)
   const findStmt = db.prepare(`${PAPER_SELECT} WHERE p.id = ?`)
   const findMetaStmt = db.prepare(`SELECT id, title, level FROM papers WHERE id = ?`)
@@ -247,6 +320,211 @@ export function createPaperRepository(db: Database.Database): PaperRepository {
     `SELECT id, section, seq, speaker, text_en, text_zh, start_ms, end_ms, question_id, aligned
        FROM transcripts WHERE paper_id = ? ORDER BY seq`
   )
+  const listLoopStmt = db.prepare(
+    `SELECT h.id, h.paper_id, p.title AS paper_title, p.level AS paper_level,
+            h.section, h.start_ms, h.end_ms, h.excerpt_en, h.excerpt_zh,
+            h.loop_count, h.created_at, h.updated_at
+       FROM listening_loop_history h
+       JOIN papers p ON p.id = h.paper_id
+      ORDER BY h.updated_at DESC, h.id DESC
+      LIMIT ?`
+  )
+  const findLoopByIdStmt = db.prepare(
+    `SELECT h.id, h.paper_id, p.title AS paper_title, p.level AS paper_level,
+            h.section, h.start_ms, h.end_ms, h.excerpt_en, h.excerpt_zh,
+            h.loop_count, h.created_at, h.updated_at
+       FROM listening_loop_history h
+       JOIN papers p ON p.id = h.paper_id
+      WHERE h.id = ?`
+  )
+  const findNearbyLoopStmt = db.prepare(
+    `SELECT id FROM listening_loop_history
+      WHERE paper_id = ? AND ABS(start_ms - ?) <= 1500 AND ABS(end_ms - ?) <= 1500
+      ORDER BY updated_at DESC, id DESC
+      LIMIT 1`
+  )
+
+  function ensureDifficultyCache(rows: PaperListRow[]): void {
+    const uncached = rows.filter((r) => !difficultyCache.has(r.id))
+    if (uncached.length === 0) return
+
+    const dict = getDictData()
+    const rawMetricsByLevel = new Map<
+      ExamLevel,
+      Array<{ paperId: number; meta: ListeningDifficultyMeta }>
+    >()
+
+    const ids = uncached.map((r) => r.id)
+    const placeholders = ids.map(() => '?').join(',')
+    const transcriptRows = db
+      .prepare<
+        number[],
+        { paper_id: number; text_en: string; start_ms: number; end_ms: number }
+      >(
+        `SELECT paper_id, text_en, start_ms, end_ms
+           FROM transcripts
+          WHERE paper_id IN (${placeholders})
+          ORDER BY paper_id, seq`
+      )
+      .all(...ids)
+
+    const linesByPaper = new Map<
+      number,
+      Array<{ text_en: string; start_ms: number; end_ms: number }>
+    >()
+    for (const tr of transcriptRows) {
+      const bucket = linesByPaper.get(tr.paper_id)
+      if (bucket) bucket.push(tr)
+      else linesByPaper.set(tr.paper_id, [tr])
+    }
+
+    for (const row of uncached) {
+      const lines = linesByPaper.get(row.id)
+      if (!lines || lines.length === 0) continue
+
+      const examLevel = resolveExamLevel(row.level, row.title)
+      let totalWords = 0
+      let hardWords = 0
+      let sentenceCount = 0
+      let speakingMs = 0
+
+      for (const line of lines) {
+        const span = Math.max(0, line.end_ms - line.start_ms)
+        speakingMs += span
+
+        const parts = line.text_en.split(/[.!?]+/).filter((s) => s.trim().length > 0)
+        sentenceCount += Math.max(1, parts.length)
+
+        const tokens = line.text_en.match(/[a-zA-Z]+(?:'[a-zA-Z]+)?/g)
+        if (!tokens) continue
+        for (const token of tokens) {
+          totalWords += 1
+          const lower = token.toLowerCase()
+          if (lower.length < 3) continue
+          const lemma = lemmatizeWord(lower, dict)
+          const entry = dict.entries[lemma]
+          const wordLevel = entry?.[2]
+          const isHard =
+            examLevel === 'CET4'
+              ? wordLevel === 'cet6' || wordLevel === 'advanced' || (!entry && lemma.length >= 6)
+              : wordLevel === 'advanced' ||
+                (wordLevel === 'cet6' && lemma.length >= 7) ||
+                (!entry && lemma.length >= 7)
+          if (isHard) hardWords += 1
+        }
+      }
+
+      if (totalWords === 0) continue
+
+      const effectiveMinutes = Math.max(
+        0.5,
+        (speakingMs > 0 ? speakingMs : (row.duration_ms ?? 0)) / 60_000
+      )
+      const meta: ListeningDifficultyMeta = {
+        wpm: Math.round(totalWords / effectiveMinutes),
+        hardWordRatio: Number((hardWords / totalWords).toFixed(3)),
+        avgSentenceWords: Number((totalWords / Math.max(1, sentenceCount)).toFixed(1))
+      }
+
+      const cohort = rawMetricsByLevel.get(examLevel)
+      if (cohort) cohort.push({ paperId: row.id, meta })
+      else rawMetricsByLevel.set(examLevel, [{ paperId: row.id, meta }])
+    }
+
+    for (const cohort of rawMetricsByLevel.values()) {
+      if (cohort.length === 1) {
+        difficultyCache.set(cohort[0].paperId, {
+          difficultyLevel: 3,
+          difficultyMeta: cohort[0].meta
+        })
+        continue
+      }
+
+      const wpms = cohort.map((c) => c.meta.wpm)
+      const ratios = cohort.map((c) => c.meta.hardWordRatio)
+      const sentLens = cohort.map((c) => c.meta.avgSentenceWords)
+      const minWpm = Math.min(...wpms)
+      const maxWpm = Math.max(...wpms)
+      const minRatio = Math.min(...ratios)
+      const maxRatio = Math.max(...ratios)
+      const minSent = Math.min(...sentLens)
+      const maxSent = Math.max(...sentLens)
+
+      const scored = cohort
+        .map((c) => ({
+          ...c,
+          score:
+            0.45 * normalizeMetric(c.meta.hardWordRatio, minRatio, maxRatio) +
+            0.35 * normalizeMetric(c.meta.wpm, minWpm, maxWpm) +
+            0.2 * normalizeMetric(c.meta.avgSentenceWords, minSent, maxSent)
+        }))
+        .sort((a, b) => a.score - b.score)
+
+      const denom = scored.length - 1
+      scored.forEach((item, idx) => {
+        difficultyCache.set(item.paperId, {
+          difficultyLevel: quantileToLevel(idx / denom),
+          difficultyMeta: item.meta
+        })
+      })
+    }
+  }
+
+  function buildDuplicateAudioMap(rows: PaperListRow[]): Map<number, string> {
+    const dupMap = new Map<number, string>()
+    if (rows.length === 0) return dupMap
+
+    const audioByPaper = new Map<number, { checksum: string | null; durationMs: number | null }>()
+    for (const a of db
+      .prepare<[], { paper_id: number; checksum: string | null; duration_ms: number }>(
+        `SELECT paper_id, checksum, duration_ms FROM audio_assets ORDER BY id`
+      )
+      .all()) {
+      if (!audioByPaper.has(a.paper_id)) {
+        audioByPaper.set(a.paper_id, { checksum: a.checksum, durationMs: a.duration_ms })
+      }
+    }
+
+    const snippetByPaper = new Map<number, string>()
+    const lineCountByPaper = new Map<number, number>()
+    for (const t of db
+      .prepare<[], { paper_id: number; text_en: string }>(
+        `SELECT paper_id, text_en FROM transcripts WHERE seq <= 4 ORDER BY paper_id, seq`
+      )
+      .all()) {
+      const count = lineCountByPaper.get(t.paper_id) ?? 0
+      if (count >= 3) continue
+      lineCountByPaper.set(t.paper_id, count + 1)
+      const prev = snippetByPaper.get(t.paper_id) ?? ''
+      snippetByPaper.set(t.paper_id, prev ? `${prev} ${t.text_en}` : t.text_en)
+    }
+
+    const seenKeys = new Map<string, number>()
+    for (const row of rows) {
+      const examLevel = resolveExamLevel(row.level, row.title)
+      const periodPrefix = `${examLevel}:${row.year}:${row.month}`
+      const audio = audioByPaper.get(row.id)
+      const checksum = audio?.checksum?.trim() || ''
+      const fp = normalizeFingerprint(snippetByPaper.get(row.id) ?? '')
+      const durSec = Math.round((audio?.durationMs ?? row.duration_ms ?? 0) / 1000)
+
+      const csKey = checksum ? `${periodPrefix}:cs:${checksum}` : null
+      const fpKey = fp.length >= 20 ? `${periodPrefix}:fp:${durSec}:${fp}` : null
+
+      const matchedSetNo =
+        (csKey ? seenKeys.get(csKey) : undefined) ??
+        (fpKey ? seenKeys.get(fpKey) : undefined)
+
+      if (matchedSetNo !== undefined) {
+        dupMap.set(row.id, `音频同第 ${matchedSetNo} 套`)
+      } else {
+        if (csKey) seenKeys.set(csKey, row.set_no)
+        if (fpKey) seenKeys.set(fpKey, row.set_no)
+      }
+    }
+
+    return dupMap
+  }
 
   return {
     count(): number {
@@ -256,7 +534,18 @@ export function createPaperRepository(db: Database.Database): PaperRepository {
 
     list(): PaperSummary[] {
       const rows = listStmt.all() as PaperListRow[]
-      return rows.map(toSummary)
+      ensureDifficultyCache(rows)
+      const duplicateAudioMap = buildDuplicateAudioMap(rows)
+
+      return rows.map((row) => {
+        const diff = difficultyCache.get(row.id)
+        return {
+          ...toSummary(row),
+          duplicateAudioOfTitle: duplicateAudioMap.get(row.id) ?? null,
+          difficultyLevel: diff?.difficultyLevel ?? null,
+          difficultyMeta: diff?.difficultyMeta ?? null
+        }
+      })
     },
 
     findMetaById(paperId: number): PaperMeta | null {
@@ -404,6 +693,65 @@ export function createPaperRepository(db: Database.Database): PaperRepository {
       }
     },
 
+    listLoopHistory(limit = 50): ListeningLoopHistoryItem[] {
+      const safeLimit = Math.min(200, Math.max(1, Math.floor(limit)))
+      const rows = listLoopStmt.all(safeLimit) as LoopHistoryRow[]
+      return rows.map(mapLoopHistory)
+    },
+
+    recordLoop(input: RecordListeningLoopInput): ListeningLoopHistoryItem {
+      const paper = findMetaStmt.get(input.paperId) as PaperMetaRow | undefined
+      if (!paper) {
+        throw new Error(`试卷 ${input.paperId} 不存在`)
+      }
+
+      const startMs = Math.max(0, Math.round(input.startMs))
+      const endMs = Math.max(startMs + 1, Math.round(input.endMs))
+      const section = input.section.trim()
+      const excerptEn = input.excerptEn.trim()
+      const excerptZh = input.excerptZh?.trim() || null
+      const now = new Date().toISOString()
+
+      const existing = findNearbyLoopStmt.get(input.paperId, startMs, endMs) as
+        | { id: number }
+        | undefined
+
+      let recordId: number
+      if (existing) {
+        recordId = existing.id
+        db.prepare(
+          `UPDATE listening_loop_history
+              SET section = ?,
+                  start_ms = ?,
+                  end_ms = ?,
+                  excerpt_en = ?,
+                  excerpt_zh = COALESCE(?, excerpt_zh),
+                  loop_count = loop_count + 1,
+                  updated_at = ?
+            WHERE id = ?`
+        ).run(section, startMs, endMs, excerptEn, excerptZh, now, recordId)
+      } else {
+        const info = db
+          .prepare(
+            `INSERT INTO listening_loop_history
+               (paper_id, section, start_ms, end_ms, excerpt_en, excerpt_zh, loop_count, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`
+          )
+          .run(input.paperId, section, startMs, endMs, excerptEn, excerptZh, now, now)
+        recordId = Number(info.lastInsertRowid)
+      }
+
+      const saved = findLoopByIdStmt.get(recordId) as LoopHistoryRow | undefined
+      if (!saved) {
+        throw new Error('保存循环足迹失败')
+      }
+      return mapLoopHistory(saved)
+    },
+
+    deleteLoop(id: number): void {
+      db.prepare(`DELETE FROM listening_loop_history WHERE id = ?`).run(id)
+    },
+
     upsert(input: PaperUpsertInput): number {
       const now = new Date().toISOString()
       const setNo = input.paper.setNo ?? 1
@@ -529,11 +877,14 @@ export function createPaperRepository(db: Database.Database): PaperRepository {
         return paperId
       })
 
-      return run()
+      const id = run()
+      difficultyCache.clear()
+      return id
     },
 
     remove(paperId: number): void {
       db.prepare(`DELETE FROM papers WHERE id = ?`).run(paperId)
+      difficultyCache.clear()
     }
   }
 }
@@ -559,6 +910,9 @@ export const paperRepo: PaperRepository = {
   getAudioSourceMap: (paperIds) => repo().getAudioSourceMap(paperIds),
   getOptionsScanSource: (paperId) => repo().getOptionsScanSource(paperId),
   getSectionPreviewSource: (paperId, section) => repo().getSectionPreviewSource(paperId, section),
+  listLoopHistory: (limit) => repo().listLoopHistory(limit),
+  recordLoop: (input) => repo().recordLoop(input),
+  deleteLoop: (id) => repo().deleteLoop(id),
   upsert: (input) => repo().upsert(input),
   remove: (paperId) => repo().remove(paperId)
 }

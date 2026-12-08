@@ -47,7 +47,13 @@ export interface WrongBookRepository {
   list(q: WrongBookQuery): ListeningWrongBookItem[]
   update(
     questionId: number,
-    patch: { mastered?: MasteredLevel; note?: string | null; tags?: string[]; upsert?: boolean }
+    patch: {
+      mastered?: MasteredLevel
+      note?: string | null
+      tags?: string[]
+      upsert?: boolean
+      source?: 'manual' | 'review'
+    }
   ): void
 
   // ---- 全科摘要 ----
@@ -267,6 +273,15 @@ function tableExists(db: Database.Database, tableName: string): boolean {
   return Boolean(row)
 }
 
+/** 读取错题本「严格清零」设置（默认 false） */
+export function isStrictClearModeEnabled(db: Database.Database): boolean {
+  if (!tableExists(db, 'settings')) return false
+  const row = db
+    .prepare<[string], { value: string }>(`SELECT value FROM settings WHERE key = ?`)
+    .get('wrongbook.strictClearMode')
+  return row?.value === 'true'
+}
+
 export function createWrongBookRepository(db: Database.Database): WrongBookRepository {
   /**
    * 首次答错插入一行（wrong_count = 1），再次答错累加。
@@ -279,6 +294,7 @@ export function createWrongBookRepository(db: Database.Database): WrongBookRepos
      VALUES (?, 1, ?, 0, NULL, NULL, ?)
      ON CONFLICT(question_id) DO UPDATE SET
        wrong_count = wrong_book.wrong_count + 1,
+       mastered = CASE WHEN ? = 1 THEN 0 ELSE wrong_book.mastered END,
        last_wrong_at = excluded.last_wrong_at,
        updated_at = excluded.updated_at`
   )
@@ -286,7 +302,8 @@ export function createWrongBookRepository(db: Database.Database): WrongBookRepos
 
   return {
     upsert(questionId: number, at: string): void {
-      upsertStmt.run(questionId, at, at)
+      const strictFlag = isStrictClearModeEnabled(db) ? 1 : 0
+      upsertStmt.run(questionId, at, at, strictFlag)
     },
 
     addBatch(questionIds: number[], defaultTag?: string): { added: number; total: number } {
@@ -436,7 +453,13 @@ export function createWrongBookRepository(db: Database.Database): WrongBookRepos
 
     update(
       questionId: number,
-      patch: { mastered?: MasteredLevel; note?: string | null; tags?: string[]; upsert?: boolean }
+      patch: {
+        mastered?: MasteredLevel
+        note?: string | null
+        tags?: string[]
+        upsert?: boolean
+        source?: 'manual' | 'review'
+      }
     ): void {
       const now = new Date().toISOString()
       const exists = Boolean(existsStmt.get(questionId))
@@ -444,6 +467,12 @@ export function createWrongBookRepository(db: Database.Database): WrongBookRepos
       if (patch.mastered !== undefined) {
         const m = patch.mastered
         if (m !== 0 && m !== 1 && m !== 2) ipcFail('VALIDATION', 'mastered 只能是 0/1/2')
+        if (m === 2 && patch.source !== 'review' && isStrictClearModeEnabled(db)) {
+          ipcFail(
+            'VALIDATION',
+            '严格清零模式已开启：禁止手动标为已掌握，请在复习或重练中答对自动清零'
+          )
+        }
       }
 
       if (!exists) {
@@ -642,17 +671,19 @@ export function createWrongBookRepository(db: Database.Database): WrongBookRepos
     ): void {
       if (!tableExists(db, 'reading_wrong_book')) return
       const cleanLabel = selectedLabel ? selectedLabel.trim().toUpperCase() : null
+      const strictFlag = isStrictClearModeEnabled(db) ? 1 : 0
       db.prepare(
         `INSERT INTO reading_wrong_book
            (question_id, wrong_count, last_selected_label, last_wrong_at, source, mastered, review_count, note, tags, updated_at)
          VALUES (?, 1, ?, ?, ?, 0, 0, NULL, NULL, ?)
          ON CONFLICT(question_id) DO UPDATE SET
            wrong_count = reading_wrong_book.wrong_count + 1,
+           mastered = CASE WHEN ? = 1 THEN 0 ELSE reading_wrong_book.mastered END,
            last_selected_label = COALESCE(excluded.last_selected_label, reading_wrong_book.last_selected_label),
            last_wrong_at = excluded.last_wrong_at,
            source = excluded.source,
            updated_at = excluded.updated_at`
-      ).run(questionId, cleanLabel, at, source, at)
+      ).run(questionId, cleanLabel, at, source, at, strictFlag)
     },
 
     addReadingBatch(questionIds: number[], defaultTag?: string): { added: number; total: number } {
@@ -864,6 +895,12 @@ export function createWrongBookRepository(db: Database.Database): WrongBookRepos
       if (patch.mastered !== undefined) {
         const m = patch.mastered
         if (m !== 0 && m !== 1 && m !== 2) ipcFail('VALIDATION', 'mastered 只能是 0/1/2')
+        if (m === 2 && patch.source !== 'review' && isStrictClearModeEnabled(db)) {
+          ipcFail(
+            'VALIDATION',
+            '严格清零模式已开启：禁止手动标为已掌握，请在阅读错题重做中答对自动清零'
+          )
+        }
         sets.push('mastered = ?')
         params.push(m)
       }

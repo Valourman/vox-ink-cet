@@ -20,7 +20,8 @@ const DIRECT_WRITABLE_KEYS = new Set([
   'ai.visionModel',
   'ai.visionBaseUrl',
   'vocab.activeBook',
-  'vocab.dailyNewLimit'
+  'vocab.dailyNewLimit',
+  'wrongbook.strictClearMode'
 ])
 const UI_KEY_RE = /^ui\.[a-zA-Z0-9._-]+$/
 const MAX_KEY_LENGTH = 64
@@ -144,6 +145,15 @@ const settingsSetSchema = z
         code: 'custom',
         path: ['value'],
         message: 'vocab.activeBook 长度不能超过 64'
+      })
+      return
+    }
+
+    if (key === 'wrongbook.strictClearMode' && value !== 'true' && value !== 'false') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['value'],
+        message: "wrongbook.strictClearMode 必须是 'true' 或 'false'"
       })
     }
   })

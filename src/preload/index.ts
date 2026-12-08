@@ -8,6 +8,7 @@ import type {
   AiStreamChunk,
   AiStreamDone,
   AiTestConnectionInput,
+  AnnotationColorLabels,
   AttemptMode,
   CustomWordbookCreateInput,
   CustomWordbookEntryInput,
@@ -26,18 +27,25 @@ import type {
   ReadingPaperFilter,
   ReadingScope,
   ReadingSubmitInput,
+  RecordListeningLoopInput,
   StatsRange,
   SubmitAnswer,
+  TextAnnotationCreateInput,
+  TextAnnotationListQuery,
+  TextAnnotationTranslateInput,
+  TextAnnotationUpdateInput,
   TitleBarOverlaySyncInput,
   UpdateStatus,
   VocabAddInput,
   VocabLookupAiInput,
+  VocabLookupInput,
   VocabQuery,
   VocabReviewInput,
   VocabTranslateExampleInput,
   WordbookId,
   WordbookReviewInput,
   WordbookStartSessionInput,
+  WordLookupHistoryQuery,
   WrongBookQuery,
   DictationSubmitInput,
   DrillFilter,
@@ -81,7 +89,10 @@ const api = {
 
   paper: {
     list: () => typedInvoke(IPC.PAPER_LIST),
-    detail: (paperId: number) => typedInvoke(IPC.PAPER_DETAIL, { paperId })
+    detail: (paperId: number) => typedInvoke(IPC.PAPER_DETAIL, { paperId }),
+    listLoopHistory: (limit?: number) => typedInvoke(IPC.PAPER_LIST_LOOP_HISTORY, { limit }),
+    recordLoop: (input: RecordListeningLoopInput) => typedInvoke(IPC.PAPER_RECORD_LOOP, input),
+    deleteLoop: (id: number) => typedInvoke(IPC.PAPER_DELETE_LOOP, { id })
   },
 
   attempt: {
@@ -100,7 +111,13 @@ const api = {
     list: (q?: WrongBookQuery) => typedInvoke(IPC.WRONGBOOK_LIST, q ?? {}),
     update: (
       questionId: number,
-      patch: { mastered?: MasteredLevel; note?: string | null; tags?: string[]; upsert?: boolean }
+      patch: {
+        mastered?: MasteredLevel
+        note?: string | null
+        tags?: string[]
+        upsert?: boolean
+        source?: 'manual' | 'review'
+      }
     ) => typedInvoke(IPC.WRONGBOOK_UPDATE, { questionId, patch }),
     addBatch: (questionIds: number[], defaultTag?: string) =>
       typedInvoke(IPC.WRONGBOOK_ADD_BATCH, { questionIds, defaultTag }),
@@ -126,8 +143,19 @@ const api = {
     add: (input: VocabAddInput) => typedInvoke(IPC.VOCAB_ADD, input),
     addBatch: (items: VocabAddInput[]) => typedInvoke(IPC.VOCAB_ADD_BATCH, { items }),
     list: (q?: VocabQuery) => typedInvoke(IPC.VOCAB_LIST, q ?? {}),
-    lookup: (word: string) => typedInvoke(IPC.VOCAB_LOOKUP, { word }),
+    lookup: (
+      wordOrInput: string | VocabLookupInput,
+      context?: Omit<VocabLookupInput, 'word'>
+    ) =>
+      typedInvoke(
+        IPC.VOCAB_LOOKUP,
+        typeof wordOrInput === 'string' ? { word: wordOrInput, ...context } : wordOrInput
+      ),
     lookupAi: (input: VocabLookupAiInput) => typedInvoke(IPC.VOCAB_LOOKUP_AI, input),
+    lookupHistory: (query?: WordLookupHistoryQuery) =>
+      typedInvoke(IPC.VOCAB_LOOKUP_HISTORY, query),
+    clearLookupHistory: (wordLower?: string) =>
+      typedInvoke(IPC.VOCAB_CLEAR_LOOKUP_HISTORY, { wordLower }),
     translateExample: (input: VocabTranslateExampleInput) =>
       typedInvoke(IPC.VOCAB_TRANSLATE_EXAMPLE, input),
     scanOptions: (paperId: number) => typedInvoke(IPC.VOCAB_SCAN_OPTIONS, { paperId }),
@@ -340,6 +368,18 @@ const api = {
   window: {
     setTitleBarOverlay: (input: TitleBarOverlaySyncInput) =>
       typedInvoke(IPC.WINDOW_SET_TITLEBAR_OVERLAY, input)
+  },
+
+  annotation: {
+    list: (query?: TextAnnotationListQuery) => typedInvoke(IPC.ANNOTATION_LIST, query),
+    create: (input: TextAnnotationCreateInput) => typedInvoke(IPC.ANNOTATION_CREATE, input),
+    update: (input: TextAnnotationUpdateInput) => typedInvoke(IPC.ANNOTATION_UPDATE, input),
+    delete: (id: number) => typedInvoke(IPC.ANNOTATION_DELETE, { id }),
+    translate: (input: TextAnnotationTranslateInput) =>
+      typedInvoke(IPC.ANNOTATION_TRANSLATE, input),
+    getColorLabels: () => typedInvoke(IPC.ANNOTATION_COLOR_LABELS_GET),
+    setColorLabels: (labels: AnnotationColorLabels) =>
+      typedInvoke(IPC.ANNOTATION_COLOR_LABELS_SET, labels)
   }
 }
 

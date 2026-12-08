@@ -47,11 +47,13 @@ type ReviewQuestion = WrongBookItem & { explanation?: string | null }
  */
 export function ReviewMode({
   questions,
+  strictClearMode = false,
   onExit,
   onUpdate,
   onOpenSettings
 }: {
   questions: ReviewQuestion[]
+  strictClearMode?: boolean
   onExit: () => void
   onUpdate: (questionId: number, patch: WrongBookPatch) => void
   onOpenSettings?: () => void
@@ -174,7 +176,7 @@ export function ReviewMode({
       const correct = label === current.answerLabel
       setSelected(label)
       setResults((prev) => [...prev, correct])
-      onUpdate(current.questionId, { mastered: correct ? 2 : 0 })
+      onUpdate(current.questionId, { mastered: correct ? 2 : 0, source: 'review' })
     },
     [current, revealed, onUpdate]
   )
@@ -247,7 +249,11 @@ export function ReviewMode({
         total={total}
         ringLabel="快速复习正确率"
         badgeText="快速复习完成"
-        summaryHint="错题掌握度已按本次作答结果同步更新（答对已标为「已掌握」，答错标为「未掌握」）"
+        summaryHint={
+          strictClearMode
+            ? '严格模式：答对错题已自动清零为「已掌握」，答错已打回「未掌握」'
+            : '错题掌握度已按本次作答结果同步更新（答对已标为「已掌握」，答错标为「未掌握」）'
+        }
         backLabel="返回错题列表"
         onExit={onExit}
       />
@@ -478,7 +484,14 @@ export function ReviewMode({
                       isCorrect ? 'text-ok' : 'text-bad'
                     )}
                   >
-                    {selected} · {isCorrect ? '回答正确（已标为已掌握）' : '回答错误（已重置为未掌握）'}
+                    {selected} ·{' '}
+                    {isCorrect
+                      ? strictClearMode
+                        ? '回答正确（严格模式已自动清零为已掌握）'
+                        : '回答正确（已标为已掌握）'
+                      : strictClearMode
+                        ? '回答错误（严格模式已打回未掌握）'
+                        : '回答错误（已重置为未掌握）'}
                   </div>
                 </div>
               </div>

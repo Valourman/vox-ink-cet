@@ -121,6 +121,8 @@ export interface ReadingWrongBookUpdate {
   note?: string | null
   tags?: string[]
   incrementReview?: boolean
+  /** 更新来源：manual 为列表手动切换，review 为复习/重练答对自动流转 */
+  source?: 'manual' | 'review'
 }
 
 /** 写译复盘查询条件 */
