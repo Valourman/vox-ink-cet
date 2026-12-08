@@ -4,12 +4,14 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.4.0] - 2026-12-08
 
-按 [`docs/12-体验升级改进计划.md`](./docs/12-体验升级改进计划.md) 完成的 Phase 1–4 体验升级（查词足迹、精听/通读双模式、4 色文本高亮批注、三粒度回听与循环足迹、错题严格清零闭环及离线选项预读）。
+按 [`docs/12-体验升级改进计划.md`](./docs/12-体验升级改进计划.md) 完成的 Phase 1–4 体验升级（查词足迹、精听/通读双模式、4 色文本高亮批注、三粒度回听与循环足迹、错题严格清零闭环及离线选项预读），并新增阅读三档难度分级与词书例句/双语生词本/多源自然发音增强。
 
 ### Added
 
+- **阅读理解三档难度分级与分篇精练**：为 264 篇仔细阅读补齐三档难度分级标识，支持在阅读库与工作台按难度筛选并分篇精练。
+- **词书例句全量双语与多源自然发音**：实现真题与考纲词书例句 100% 双语译文覆盖、生词本语境双语与按需 AI 译文补全，以及单词/例句分流的多源自然 TTS 朗读与本地音频缓存（支持美/英双口音、语速连播与离线降级）。
 - **查词足迹沉淀与高频词识别（Phase 1）**：新增 `0015_word_lookup_log.sql`（`word_lookup_log` 表）、`vocab:lookup-history` / `vocab:clear-lookup-history` IPC 通道；`WordLookupPopover` 展示「已查 N 次」徽章并对 `>= 3` 次未收录词提示「高频卡壳词」；`VocabPage` 新增「查词足迹」Tab（`LookupHistoryPanel`），支持排序、筛选、遮住释义自测、单条/批量加入生词本与清理。
 - **听力/阅读「二刷解析」与「专注精听/纯通读」模式（Phase 1）**：`ReadingWorkspace` 与 `PlayerPage` 在非模考态新增 `analysis`（直接显示答案与定位解析，不写做题与错题记录）和 `readonly`（隐藏题目栏宽屏精听/通读）模式；阅读双栏支持 `40/60`、`50/50`、`60/40` 三档分屏比例记忆（`localStorage`）。
 - **4 色文本高亮批注与统一笔记中心（Phase 2）**：新增 `0016_text_annotations.sql`（`text_annotations` 表）与 `annotation:*` 全套 IPC 通道；`LookupableText` 集成 `SelectionToolbar` 与 `AnnotationEditPopover`，支持在听力原文与阅读段落/选项上划词标记 4 色高亮、编辑批注及 AI 划句译文（复用 `ai_analyses` 缓存）；`WrongBookPage` 新增「批注笔记」Tab（`AnnotationNotesPanel`），支持多维筛选、分组/时间流切换、遮罩自测与导出 Markdown 复习讲义；「设置 → 偏好设置」支持自定义 4 色标签名（默认：同义替换 / 干扰陷阱 / 长难句 / 熟词僻义）。
