@@ -6,9 +6,11 @@
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-08
+
 ### Added
 
-- **全科真题资产扩容与全量双语解析**：新增 Lazynote 数据集成管线（`scripts/ingest/lazynote-client.ts`、`integrate-lazynote-{listening,reading,words,wt}.ts` 及 `cheerio` 开发依赖）；阅读真题库由 132 套扩容至 147 套（CET-4 76 套 / CET-6 71 套，仔细阅读覆盖全部 294 篇 C1/C2 篇章）并全量回填逐段中文译文、题干/选项译文、定位段与结构化解析；写译真题由 140 套扩容至 152 套（补齐 2015 年四六级 12 套真题）并清洗存量页尾导航脏文本；考纲词书核心词条扩容至 8,170 条（`cet4_core` 3,229 → 3,639、`cet6_core` 2,817 → 3,031）并补强真实考频与双语例句。
+- **全科真题资产扩容与全量双语解析**：升级全科真题数据清洗与集成管线；86 套 CET-4/6 听力真题补齐 9,483 句逐句中文译文（双语覆盖率达 97.8%，解析 100% 覆盖）并重建纯净种子库 `resources/seed.db`；阅读真题库由 132 套扩容至 **147 套**（4,410 题：CET-4 76 套 / CET-6 71 套，覆盖 2015–2026.06，294 篇仔细阅读全量三档难度分级）并补全逐段中文译文（99.97%）、题干/选项双语（100%）与结构化解析；写作与翻译真题由 140 套扩容至 **152 套**（补齐 2015 年四六级 12 套真题）并清洗存量 62 套页尾脏文本；考纲词书核心词条扩容至 **8,170 条**（`cet4_core` 3,229 → 3,639、`cet6_core` 2,817 → 3,031）并补强真题考频与双语例句。
 - **官方图文使用说明书**：新增 [`docs/用户使用说明书.md`](./docs/用户使用说明书.md)（12 章完整操作指南、全科学习闭环图与 FAQ）及 18 张实机 WebP 界面截图（`docs/media/manual/`）。
 
 ### Changed
@@ -117,7 +119,8 @@
 
 M0–M6 全里程碑与全科扩展：听力精听、阅读双栏、写作翻译 AI 批改、考纲词书 SRS、全科错题本、ECharts 学习统计、710 分全真模考与自定义主题系统。
 
-[Unreleased]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Valourman/vox-ink-cet/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Valourman/vox-ink-cet/compare/v0.2.0...v0.3.0

@@ -5,7 +5,7 @@
   <p>纯本地离线 · 零弹窗零广告 · 录音棚暗场精听 × 出版级纸墨阅读</p>
 
   <p>
-    <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.1">
+    <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.2">
       <img src="https://img.shields.io/github/v/release/Valourman/vox-ink-cet?style=flat-square&amp;label=Release&amp;color=F59E0B" alt="Latest Release" />
     </a>
     <a href="./LICENSE">
@@ -43,7 +43,7 @@
   <p>
     <a href="https://github.com/Valourman/vox-ink-cet/releases/download/v0.1.0/vox-ink-promo.mp4"><strong>▶ 点击播放 / 下载 40s 1080p 完整有声宣传片（120 BPM 定制配乐 + 拟音）</strong></a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.1"><strong>📦 前往 Release v0.4.1 下载应用</strong></a>
+    <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.2"><strong>📦 前往 Release v0.4.2 下载应用</strong></a>
   </p>
 </div>
 
@@ -108,10 +108,10 @@
 
 ## 📦 下载与快速上手
 
-前往 [**GitHub Releases v0.4.1**](https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.1) 下载 Windows 64 位单文件安装程序，首次使用推荐阅读 [**《声墨四六级 · 图文使用说明书》**](./docs/用户使用说明书.md)：
+前往 [**GitHub Releases v0.4.2**](https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.2) 下载 Windows 64 位单文件安装程序，首次使用推荐阅读 [**《声墨四六级 · 图文使用说明书》**](./docs/用户使用说明书.md)：
 
-- **安装包**：[`vox-ink-0.4.1-x64-setup.exe`](https://github.com/Valourman/vox-ink-cet/releases/download/v0.4.1/vox-ink-0.4.1-x64-setup.exe)（`470.15 MB`，内置全部离线词典、题库与历年真题音频；Windows x64 为官方预构建主推渠道，产物统一采用 ASCII 命名 `vox-ink-<version>-<arch>-setup.exe` 以确保 `.blockmap` 差量更新兼容，macOS/Linux 可从源码自行打包）
-- **SHA256 校验**：`12e0a66c5e887bef64d13698b7cd8657491f4743698edc7a9611bf2c08975cec`
+- **安装包**：[`vox-ink-0.4.2-x64-setup.exe`](https://github.com/Valourman/vox-ink-cet/releases/download/v0.4.2/vox-ink-0.4.2-x64-setup.exe)（`471.40 MB`，内置全部离线词典、题库与历年真题音频；Windows x64 为官方预构建主推渠道，产物统一采用 ASCII 命名 `vox-ink-<version>-<arch>-setup.exe` 以确保 `.blockmap` 差量更新兼容，macOS/Linux 可从源码自行打包）
+- **SHA256 校验**：`851bfbd4e38a0bb7591c8912547348f9eeb05bea7f7a1fa345ca3b1a5946e96a`
 
 > [!NOTE]
 > **关于 Windows SmartScreen 安全拦截提示**：本安装包为个人开源构建，暂未购买商业代码签名证书。首次双击 `.exe` 若弹出 **「Windows 已保护你的电脑」**，请点击 **「更多信息」→「仍要运行」** 即可正常安装。
