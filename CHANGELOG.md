@@ -4,6 +4,17 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Added
+
+- **全科真题资产扩容与全量双语解析**：新增 Lazynote 数据集成管线（`scripts/ingest/lazynote-client.ts`、`integrate-lazynote-{listening,reading,words,wt}.ts` 及 `cheerio` 开发依赖）；阅读真题库由 132 套扩容至 147 套（CET-4 76 套 / CET-6 71 套，仔细阅读覆盖全部 294 篇 C1/C2 篇章）并全量回填逐段中文译文、题干/选项译文、定位段与结构化解析；写译真题由 140 套扩容至 152 套（补齐 2015 年四六级 12 套真题）并清洗存量页尾导航脏文本；考纲词书核心词条扩容至 8,170 条（`cet4_core` 3,229 → 3,639、`cet6_core` 2,817 → 3,031）并补强真实考频与双语例句。
+- **官方图文使用说明书**：新增 [`docs/用户使用说明书.md`](./docs/用户使用说明书.md)（12 章完整操作指南、全科学习闭环图与 FAQ）及 18 张实机 WebP 界面截图（`docs/media/manual/`）。
+
+### Changed
+
+- **全仓架构与工程文档对齐 `v0.4.1`**：同步更新 `README.md`、`CLAUDE.md`、`docs/00-README.md`、`docs/01`–`07`、`docs/12`、`docs/adr/0001`–`0002` 与 `docs/design/` 视觉规范；精炼历史版本更新日志表述并补齐 GitHub 版本对比链接。
+
 ## [0.4.1] - 2026-12-08
 
 ### Changed
@@ -17,19 +28,19 @@
 ### Added
 
 - **阅读理解三档难度分级与分篇精练**：为 264 篇仔细阅读补齐三档难度分级标识，支持在阅读库与工作台按难度筛选并分篇精练。
-- **词书例句全量双语与多源自然发音**：实现真题与考纲词书例句 100% 双语译文覆盖、生词本语境双语与按需 AI 译文补全，以及单词/例句分流的多源自然 TTS 朗读与本地音频缓存（支持美/英双口音、语速连播与离线降级）。
-- **查词足迹沉淀与高频词识别（Phase 1）**：新增 `0015_word_lookup_log.sql`（`word_lookup_log` 表）、`vocab:lookup-history` / `vocab:clear-lookup-history` IPC 通道；`WordLookupPopover` 展示「已查 N 次」徽章并对 `>= 3` 次未收录词提示「高频卡壳词」；`VocabPage` 新增「查词足迹」Tab（`LookupHistoryPanel`），支持排序、筛选、遮住释义自测、单条/批量加入生词本与清理。
-- **听力/阅读「二刷解析」与「专注精听/纯通读」模式（Phase 1）**：`ReadingWorkspace` 与 `PlayerPage` 在非模考态新增 `analysis`（直接显示答案与定位解析，不写做题与错题记录）和 `readonly`（隐藏题目栏宽屏精听/通读）模式；阅读双栏支持 `40/60`、`50/50`、`60/40` 三档分屏比例记忆（`localStorage`）。
-- **4 色文本高亮批注与统一笔记中心（Phase 2）**：新增 `0016_text_annotations.sql`（`text_annotations` 表）与 `annotation:*` 全套 IPC 通道；`LookupableText` 集成 `SelectionToolbar` 与 `AnnotationEditPopover`，支持在听力原文与阅读段落/选项上划词标记 4 色高亮、编辑批注及 AI 划句译文（复用 `ai_analyses` 缓存）；`WrongBookPage` 新增「批注笔记」Tab（`AnnotationNotesPanel`），支持多维筛选、分组/时间流切换、遮罩自测与导出 Markdown 复习讲义；「设置 → 偏好设置」支持自定义 4 色标签名（默认：同义替换 / 干扰陷阱 / 长难句 / 熟词僻义）。
-- **听力三粒度回听与循环足迹沉淀（Phase 3）**：新增 `0017_listening_loop_history.sql`（`listening_loop_history` 表）、`src/shared/replay-windows.ts`（推算「核心定位句 / 答案上下文 / 题目提问句」三粒度时间窗）与 `GranularReplayMenu`，接入成绩页、专项复盘页与错题卡片；`PlayerPage` 在单句/A-B 循环 `>= 2` 轮时静默上报循环足迹并支持从 `LoopHistoryDrawer`（`PaperLibraryPage`「最近卡壳句」）一键回练定位。
-- **听力相对难度分级与同套音频去重（Phase 3）**：新增 `src/shared/listening-difficulty.ts` 与 `paper.repository.ts` 进程内缓存，结合语速 WPM、超纲词占比与均句长按同级别分位数映射 `1..5` 档难度条，并在 `PaperLibraryPage` 支持按难度筛选/排序及同级别同考期重复音频去重徽章（「音频同第 X 套」）。
-- **错题本严格清零闭环（Phase 4）**：新增 `settings` 键 `wrongbook.strictClearMode`（由 `WrongBookPage` 顶部「严格清零」开关控制），开启后后端校验拒绝手动将错题标为已掌握，必须通过 `ReviewMode` / `ReadingReviewMode` / 错题重练答对（`source: 'review'`）自动流转 `mastered = 2`，再次答错自动打回 `0`。
-- **离线选项预读小灯泡（Phase 4）**：新增纯函数启发式分析器 `src/shared/option-preview-heuristics.ts` 与 `OptionPreviewBulb` 组件，在非模考态的 `QuestionCard` 与 `QuestionList` 右上角零延迟识别「绝对/极端词」「正负向态度词」「比较/转折限定词」与「跨题高频复现主题词」，并可选联动 AI 深度预读；全真模考/限时实战/禁用态彻底隐藏。
+- **词书例句全量双语与多源自然发音**：实现真题与考纲词书含例句词条 100% 双语译文覆盖、生词本语境双语与按需 AI 译文补全，以及单词/例句分流的多源自然 TTS 朗读与本地音频缓存（支持美/英双口音、语速连播与离线降级）。
+- **查词足迹沉淀与高频词识别（Phase 1）**：新增 `0015_word_lookup_log.sql`（`word_lookup_log` 表）、`vocab:lookup-history` / `vocab:clear-lookup-history` IPC 通道；支持「已查 N 次」与「高频卡壳词」识别，并在词汇中心新增「查词足迹」Tab（排序、筛选、遮住释义自测、单条/批量加入生词本）。
+- **听力/阅读「二刷解析」与「专注精听/纯通读」模式（Phase 1）**：在非模考态新增 `analysis`（直显答案与定位解析，不写做题/错题记录）和 `readonly`（隐藏题目栏宽屏精听/通读）；阅读双栏支持 `40/60`、`50/50`、`60/40` 分屏比例记忆。
+- **4 色文本高亮批注与统一笔记中心（Phase 2）**：新增 `0016_text_annotations.sql`（`text_annotations` 表）与 `annotation:*` 全套 IPC 通道；支持在听力原文与阅读段落/选项上划词标记 4 色高亮、编辑批注及 AI 划句译文，并在错题本新增「批注笔记」Tab（筛选、分组、遮罩自测、导出 Markdown 讲义与自定义 4 色标签名）。
+- **听力三粒度回听与循环足迹沉淀（Phase 3）**：新增 `0017_listening_loop_history.sql`（`listening_loop_history` 表）、`src/shared/replay-windows.ts` 与 `GranularReplayMenu`，支持「核心定位句 / 答案上下文 / 题目提问句」三粒度原音回听；单句/A-B 循环 `>= 2` 轮自动上报循环足迹并支持从「最近卡壳句」抽屉一键回练。
+- **听力相对难度分级与同套音频去重（Phase 3）**：新增 `src/shared/listening-difficulty.ts` 与进程内难度缓存，按同级别分位数映射 `1..5` 档难度条，并在真题库支持难度筛选/排序与同套重复音频去重徽章（「音频同第 X 套」）。
+- **错题本严格清零闭环（Phase 4）**：新增 `wrongbook.strictClearMode` 设置开关，开启后拒绝手动标为已掌握，必须通过复习/重练答对自动流转 `mastered = 2`，再次答错自动打回 `0`。
+- **离线选项预读小灯泡（Phase 4）**：新增 `src/shared/option-preview-heuristics.ts` 与 `OptionPreviewBulb`，在非模考态零延迟识别极端词、态度词、限定词与跨题复现主题词并支持联动 AI 深度预读；模考/限时锁定态彻底隐藏。
 
 ### Changed
 
 - **模考防作弊隔离强化**：`ReadingWorkspace`、`PlayerPage`、`LookupableText`、`QuestionCard` 与 `QuestionList` 在全真模考或禁用锁定态下严格屏蔽二刷解析/纯通读切换、文本高亮批注工具栏及离线选项预读小灯泡。
-- **接口与数据文档同步**：同步更新 `docs/02-数据模型.md`、`docs/03-接口契约.md`（补充 `0015`–`0017` 表结构、`annotation:*` / `vocab:lookup-history` / `paper:*loop*` 通道及 `wrongbook:update*` 的 `source` 字段），并归档 [`docs/12-体验升级改进计划.md`](./docs/12-体验升级改进计划.md)。
+- **接口与数据文档同步**：同步更新 `docs/02-数据模型.md`、`docs/03-接口契约.md`（补充 `0015`–`0017` 表结构、`annotation:*` / `vocab:lookup-history` / `paper:*loop*` 通道及 `wrongbook:update*` 的 `source` 字段），并归档 [`docs/12-体验升级改进计划.md`](./docs/12-体验升级改进计划.md)；全仓单元测试扩充至 30 个测试文件，工程质量门禁升级至 ESLint 10。
 
 ## [0.3.0] - 2026-12-05
 
@@ -105,3 +116,10 @@
 ## [0.1.0] - 2026-11-22
 
 M0–M6 全里程碑与全科扩展：听力精听、阅读双栏、写作翻译 AI 批改、考纲词书 SRS、全科错题本、ECharts 学习统计、710 分全真模考与自定义主题系统。
+
+[Unreleased]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/Valourman/vox-ink-cet/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/Valourman/vox-ink-cet/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/Valourman/vox-ink-cet/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/Valourman/vox-ink-cet/releases/tag/v0.1.0

@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-声墨四六级（Vox & Ink）—— CET-4/6 英语四六级全科真题精研桌面应用（包名保持 `cet6-listening-trainer` 以兼容本地 `userData` 数据库路径）。
-本文件写给在此仓库里改代码的 AI/人，只收录「动手前必须知道的事」。深度设计见 `docs/`。
+声墨四六级（Vox & Ink）—— CET-4/6 英语四六级全科真题精研桌面应用（`executableName: VoxInk`，包名保持 `cet6-listening-trainer` 以兼容本地 `%APPDATA%\cet6-listening-trainer` 用户数据路径）。
+本文件写给在此仓库里改代码的 AI/人，只收录「动手前必须知道的事」。深度设计见 [`docs/`](./docs/00-README.md)。
 
 ## 技术栈与环境基线
 
@@ -9,24 +9,24 @@
 |---|---|
 | 环境基线 | **Node.js >= 22.0.0**（见 `package.json` `engines.node`） |
 | 运行时 | Electron 45.2.3 + electron-vite 6（main / preload / renderer 三段构建） |
-| 前端 | React 19 + TypeScript 5.9 + Tailwind v4 + Zustand 5（无 react-router：页面由 Tab 状态驱动） |
-| 数据 | better-sqlite3 13（N-API 预编译）+ Drizzle ORM 0.45 |
+| 前端 | React 19 + TypeScript 5.9 + Tailwind CSS v4 + Zustand 5（无 react-router：页面由 Tab 状态驱动） |
+| 数据 | better-sqlite3 13（N-API 预编译）+ Drizzle ORM 0.45 + Zod 4.6 |
 | 媒体 | wavesurfer.js 8（波形）、ECharts 6（统计） |
-| 测试 | Vitest 5（node 环境，无 DOM） |
+| 质量与测试 | ESLint 10 Flat Config（`eslint ^10.16.0`）、Vitest 5（30 个测试文件，node 环境，无 DOM） |
 
 ## 常用命令
 
 ```bash
-npm run dev          # 开发（electron-vite，主/渲染热更新）
-npm run test         # vitest run，提交前必跑
-npm run typecheck    # tsc 检查 node + web 两份 tsconfig，提交前必跑
-npm run lint         # ESLint 9 Flat Config（含分层红线守卫），提交前必跑（要求 0 errors, 0 warnings）
-npm run build        # typecheck + electron-vite build（产物在 out/）
-npm run dist:win     # check-assets + build + electron-builder 打 Windows 包
-npm run dist:mac     # check-assets + build + electron-builder 打 macOS dmg 包
+npm run dev           # 开发（electron-vite，主/渲染热更新）
+npm run test          # vitest run（30 个测试文件），提交前必跑
+npm run typecheck     # tsc 检查 node + web 两份 tsconfig，提交前必跑
+npm run lint          # ESLint 10 Flat Config（含 4 条分层红线守卫），提交前必跑（要求 0 errors, 0 warnings）
+npm run build         # typecheck + electron-vite build（产物在 out/）
+npm run dist:win      # check-assets + build + electron-builder 打 Windows 包
+npm run dist:mac      # check-assets + build + electron-builder 打 macOS dmg 包
 npm run rebuild:local # 校验素材 → build → 打包 win-unpacked → 更新桌面快捷方式 → 滚动清理旧产物
-npm run db:generate  # 改完 schema.ts 后生成迁移 SQL
-npm run format       # prettier 格式化 src 与 scripts
+npm run db:generate   # 改完 schema.ts 后生成迁移 SQL
+npm run format        # prettier 格式化 src 与 scripts
 ```
 
 门禁是 **`npm run lint`（0 errors 且 0 warnings）+ `npm run typecheck` + `npm run test`**（CI 见 `.github/workflows/ci.yml`）。
@@ -38,11 +38,12 @@ npm run format       # prettier 格式化 src 与 scripts
 renderer ──► shared ◄── main ──► (better-sqlite3 / node:fs / electron)
 ```
 
-| 禁令 | 原因 |
+| 禁令（ESLint 10 守卫） | 原因 |
 |---|---|
-| `src/shared/**` 不得 `import electron` | shared 被渲染进程引用，引入即构建失败 |
-| `src/renderer/**` 不得 `import better-sqlite3` / `node:fs` | 渲染进程无 Node 能力，DB 必须单进程 |
-| `src/main/services/**` 不得直接写 SQL | 必须经 `db/repositories/*`，否则索引与迁移策略失控 |
+| `src/shared/**` 不得 `import electron` / `node:*` | shared 被渲染进程引用，引入即构建失败 |
+| `src/renderer/**` 不得 `import better-sqlite3` / `node:fs` / `@main` | 渲染进程无 Node 能力，DB 必须单进程 |
+| `src/main/services/**` 不得直接写 SQL / import `better-sqlite3` | 必须经 `db/repositories/*`，否则索引与迁移策略失控 |
+| `src/main/db/repositories/**` 不得 `import electron` / `utils/paths` / `shared/audio-url` | 仓储层保持纯数据职责，音频 URL 在 IPC/Service 边界统一装配（AD-002/003） |
 
 路径别名：`@main/*` `@renderer/*` `@shared/*`，禁止跨别名（渲染进程不许用 `@main`）。
 改别名需同步 4 处：`electron.vite.config.ts`、`tsconfig.node.json`、`tsconfig.web.json`、`vitest.config.mts`。
@@ -51,16 +52,16 @@ renderer ──► shared ◄── main ──► (better-sqlite3 / node:fs / e
 
 ```
 src/main/           主进程
-  ipc/              每领域一个 *.ipc.ts，由 ipc/index.ts 的 registerAllIpc() 统一注册；helpers.ts 提供强契约 + Zod 校验的 typedValidatedHandle(Async)
-  db/               schema.ts（唯一 schema 源）→ migrations/*.sql → repositories/*（14 个单例随 getDb() 自动感知连接重绑）
-  services/         scoring（纯函数）/ llm（provider）/ agent（prompt + 解析）/ media（音频 URL 装配）/ data（备份导出）/ updater（差量更新）/ srs / vocab
-  protocol/         audio.protocol.ts：音频走自定义协议（严格音频扩展名白名单），不用 file://
-  utils/            paths.ts（资源路径统一入口）、numbers.ts（clampFinite/clampInt 防 NaN/Infinity 穿透）、secure-storage.ts、window-guard.ts
-src/preload/        index.ts 暴露 window.api，index.d.ts 必须同步类型
-src/renderer/src/   pages / components / stores / lib/ipc.ts（IPC 调用与错误解包）/ assets/fonts/（本地 OFL .woff2 字体）
-src/shared/         ipc-channels.ts、ipc-contract.ts、types/、key-sanitizer.ts、date.ts（本地自然日工具）、grading-meta-strip.ts（写译元数据剥离与估分提取） —— 主/渲染共用
-scripts/            ingest（素材→DB）、audio（探测/归一化/切片/reencode-opus.ps1）、check-assets.mjs（音频 + seed.db 非 WAL 校验），不参与打包
-tests/              *.test.ts，node 环境
+  ipc/              19 个领域 *.ipc.ts + helpers.ts（typedValidatedHandle(Async)）+ index.ts（registerAllIpc）
+  db/               schema.ts（唯一 30 表源）→ migrations/*.sql（18 份）→ seed-sync.ts → repositories/*（18 个单例 + common.ts，随 getDb() 自动感知连接重绑）
+  services/         scoring / llm（openai.provider + ai.service）/ agent（prompts + OCR/各科分析）/ media（audio-resolver + ambient + pronounce + tts-providers）/ drill / reading / writing-translation / mock / handwriting（局域网上传）/ data（备份导出）/ updater（差量更新）/ srs / vocab
+  protocol/         audio.protocol.ts：cet6-audio:// 自定义协议（realpathSync + 扩展名白名单 + Range 206），不用 file://
+  utils/            paths.ts（资源路径统一入口）、numbers.ts（clampFinite/clampInt）、errors.ts（10 个错误码）、secure-storage.ts、titlebar-overlay.ts、window-guard.ts
+src/preload/        index.ts（基于 IpcInvokeMap 的 typedInvoke 暴露 18 个命名空间），index.d.ts 自动派生 PreloadApi，无需手改
+src/renderer/src/   navigation/tabs.tsx / pages（14 个页面）/ components（16 个子目录）/ stores（6 个 Zustand store）/ hooks / lib / styles / assets/fonts（本地 OFL .woff2）
+src/shared/         ipc-channels.ts（123 通道）、ipc-contract.ts（IpcInvokeMap）、types/（domain / section-drill / wrongbook）、date.ts、key-sanitizer.ts、grading-meta-strip.ts、listening-difficulty.ts、reading-difficulty.ts、replay-windows.ts、option-preview-heuristics.ts、explanation-parser.ts、topics.ts、audio-url.ts
+scripts/            顶层构建/导出脚本（build-dict / build-wordbooks / check-assets / export-seed-db / fetch-syllabus / fix-wordbook-examples / rebuild-local.ps1）、audio/*、ingest/*（含 lazynote-client 与 4 个 integrate-lazynote-*）、dev/*，不参与打包
+tests/              30 个 *.test.ts，node 环境
 docs/design/        前端视觉规范（tokens.md / components.md / motion.md）
 ```
 
@@ -71,35 +72,41 @@ docs/design/        前端视觉规范（tokens.md / components.md / motion.md�
 - **数值边界**：凡写入 SQLite `NOT NULL` 列的外部/计算数值，经 `src/main/utils/numbers.ts`（`clampFinite` / `clampInt`）拦截 `NaN` / `±Infinity`。
 - **布尔**：SQLite 存 `integer` 0/1，TS 层转 `boolean`。
 - **DB 列映射**：Drizzle schema 里显式写 camelCase 属性名映射 snake_case 列名，业务层不出现 snake_case。
-- **IPC 通道**：`domain:action`（如 `attempt:submit`）。主进程抛错编码成 `[CODE] message`，渲染侧用 `lib/ipc.ts` 的 `toIpcError` 解包，不要在调用点自己 parse 字符串。
+- **IPC 通道与错误**：`domain:action`（如 `attempt:submit`）。主进程抛错经 `ipcFail` 编码成 `[CODE] message`，渲染侧用 `lib/ipc.ts` 的 `toIpcError` 解包。
+- **设置键白名单**：新增可由渲染层直接写入的设置键时，必须同步加入 `src/main/ipc/settings.ipc.ts` 的 `DIRECT_WRITABLE_KEYS`；AI 密钥禁止直写 `settings:set`，必须走 `settings:set-ai-config`。
+- **模考防作弊红线**：全真模考/限时锁定态下，UI 与快捷键必须严格屏蔽 `Ctrl+K` 快查词、切页切卷、二刷解析/纯通读切换、文本高亮批注工具栏、离线选项预读小灯泡及设置页备份恢复/重启/更新。
 
 ## 新增一条 IPC 的固定链路
 
-1. `src/shared/ipc-channels.ts` 加通道常量
-2. `src/shared/types/` 加请求/响应类型
-3. `src/main/ipc/xxx.ipc.ts` 实现 handler，并在 `ipc/index.ts` 的 `registerAllIpc()` 注册
-4. `src/preload/index.ts` 暴露方法（`index.d.ts` 已从它自动派生 `PreloadApi`，无需手改）
+1. `src/shared/ipc-channels.ts` 加 `IPC`（或 `IPC_EVENTS`）通道常量
+2. `src/shared/types/`（如需要）定义请求/响应领域类型，并在 `src/shared/ipc-contract.ts` 的 `IpcInvokeMap` 登记通道入参与返回类型
+3. `src/main/ipc/xxx.ipc.ts` 使用 `helpers.ts` 的 `typedValidatedHandle` / `typedValidatedHandleAsync` + Zod schema 实现 handler，并在 `ipc/index.ts` 的 `registerAllIpc()` 注册
+4. `src/preload/index.ts` 通过 `typedInvoke` 暴露方法（`index.d.ts` 已从它自动派生 `PreloadApi`，无需手改）
 5. 渲染进程用 `lib/ipc.ts` 的 `call()` 调用
 
 ## 数据库改动
 
 1. 改 `src/main/db/schema.ts`
-2. `npm run db:generate` → 生成 `src/main/db/migrations/000N_*.sql` 与 meta 快照，**一起提交**
-3. 运行时由 `db/migrator.ts` 按文件名顺序执行（不读 drizzle journal），每个文件一个事务，执行前自动备份 db 到 `backups/`（保留 5 份）
-4. 已发布迁移不得手改，只能新增
+2. `npm run db:generate` → 生成 `src/main/db/migrations/000N_*.sql`（与可用快照一起提交；若手写迁移如 `0015`–`0017` 则遵循确定性命名排序）
+3. 运行时由 `db/migrator.ts` 按 ASCII 字典序扫描 `migrations/*.sql` 执行（不读 drizzle journal，记录至 `__migrations` 元表），每个文件一个事务，执行前做 `wal_checkpoint(TRUNCATE)` 并自动备份 db 到 `backups/`（保留 5 份）
+4. 已发布迁移不得手改，只能追加新迁移
 
 ## 打包
 
-- `files` 收 `out/`、`package.json` 与**听力音频**（`assets/raw/{cet4,cet6}/**/*.{m4a,mp3,opus}`，直接进 app.asar，安装后看不到散落音频）；`extraResources` 只留 `migrations/` 与 `resources/`（词库 json）。新增静态资源要同时改 `electron-builder.yml` 与 `utils/paths.ts`。
-- `npm run dist:win` / `npm run dist:mac` 会先跑 `scripts/check-assets.mjs`：除了校验 `assets/raw/{cet4,cet6}` 递归存在 `.m4a/.mp3/.opus` 音频外，还会**强制校验 `resources/seed.db` 存在、合法、无非空 `-wal` 残留且文件头 journal version 非 WAL（`!== 2`）**。因为打包态 `seed.db` 位于只读安装目录，WAL 模式会导致 `better-sqlite3` 以只读打开直接崩溃；更新 `seed.db` 后必须执行 `PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE; VACUUM;` 并删除 `-wal`/`-shm`。
-- **跨平台原生依赖与 ASCII 产物命名**：`electron-builder.yml` 按 `win` / `mac` / `linux` 分别保留对应平台的 `better-sqlite3/prebuilds/*.node`（`asarUnpack` 通配 `*.node`）；三端产物名统一为 ASCII（Windows：`vox-ink-${version}-${arch}-setup.${ext}`；macOS / Linux：`vox-ink-${version}-${arch}.${ext}`），避免中文文件名影响 `.blockmap` 差量更新。
-- **素材按级别分目录**：`assets/raw/cet4`、`assets/raw/cet6`，DB 的 `audio_assets.file_path` 只存级别内相对路径（`2026-06/set1.m4a`）。**取音频路径必须走 `resolveAssetFile(file_path, level)`**，否则 CET-4/CET-6 同月同套会串音。
-- **音频已统一降码率**：全量转码为 Opus 24kbps 单声道（`scripts/audio/reencode-opus.ps1`，时长误差 >100ms 自动回滚）。DB 里的 `file_path` 仍保留原始扩展名，`resolveAssetFile()` 有 `.opus` 扩展名兜底，因此老库/种子库不需要数据迁移。
-- **打包态只允许四类素材根**：`<userData>/assets`、`process.resourcesPath/assets`、`<exeDir>/{resources/,}assets`、`<appPath>/assets/raw/<level>`（即 app.asar 内）。开发目录（cwd 及其上溯三级）**只在非打包态**参与，且外部目录必须通过 `CET6_DEV_ASSETS` 显式开启——否则安装包会命中开发机素材，冒烟测试假绿灯。
-- asar 内的音频靠 `resolveAssetFile()` 多根目录探测命中（Electron 的 asar 补丁支持 `statSync` 与 `createReadStream({start,end})`，Range 播放正常）；`<userData>/assets` 优先级最高，可覆盖内置素材。
-- **验证打包前必须确认 `<userData>/assets` 不是软链**：根目录探测会跟随软链，它若指向开发机目录，打包态会读到外部素材、把「素材没打进去」测成通过。Windows 用 `fsutil reparsepoint query "<userData>\assets"`（或 PowerShell `(Get-Item "<userData>\assets").LinkType`）确认无 reparse point，有就先删掉再测。
+### 1. 打包清单与产物命名
+- `files` 收 `out/**/*`、`package.json`、**听力音频**（`assets/raw/{cet4,cet6}/**/*.{m4a,mp3,opus}`）与**内置白噪音**（`assets/ambient/**/*.{opus,mp3,m4a}`），直接打进 `app.asar`；`extraResources` 保留 `src/main/db/migrations` → `migrations` 与 `resources/{**/*.json, seed.db, icon.ico, icon.png}` → `resources`。新增静态资源要同时改 `electron-builder.yml` 与 `utils/paths.ts`。
+- **跨平台原生依赖与 ASCII 产物命名**：`electron-builder.yml` 顶层 `files` 使用 `!node_modules/better-sqlite3/prebuilds/!(${platform}*-${arch}.node)` 统一过滤非当前平台/架构的 prebuild（`asarUnpack` 仅 `**/node_modules/better-sqlite3/prebuilds/*.node`）；`executableName: VoxInk`（Windows 安装默认目录为 `VoxInk`，同时保留 `%APPDATA%\cet6-listening-trainer` 数据路径兼容）；三端产物名统一为 ASCII（Windows：`vox-ink-${version}-${arch}-setup.${ext}`；macOS / Linux：`vox-ink-${version}-${arch}.${ext}`），确保 GitHub Releases `.blockmap` 差量更新兼容。
 - `npmRebuild: false` 是有意为之：better-sqlite3 13 是 N-API 包，自带各平台 `prebuilds/*.node`，打开会要求本机装 Visual Studio。
-- 打 portable 包前先 `npm run build` 生成 `out/`，否则打进去的是旧代码。
+
+### 2. 音频与种子库规则
+- `npm run dist:win` / `npm run dist:mac` 会先跑 `scripts/check-assets.mjs`：校验 `assets/raw/{cet4,cet6}` 音频完整、`assets/ambient` 含 `.opus`，并**强制校验 `resources/seed.db` 存在、合法、无非空 `-wal` 残留且文件头 journal version 非 WAL（`!== 2`）**。打包态 `seed.db` 位于只读安装目录，WAL 模式会导致 `better-sqlite3` 启动崩溃；更新 `seed.db` 后请用 `node scripts/export-seed-db.mjs` 或执行 `PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE; VACUUM;` 并删除 `-wal`/`-shm`。
+- **素材按级别分目录**：`assets/raw/cet4`、`assets/raw/cet6`，DB 的 `audio_assets.file_path` 只存级别内相对路径（`2026-06/set1.m4a`）。**取音频路径必须走 `resolveAssetFile(file_path, level)`**，否则 CET-4/CET-6 同月同套会串音。
+- **音频已统一降码率**：主力音频已转码为 Opus 24kbps 单声道（`scripts/audio/reencode-opus.ps1`，时长误差 >100ms 自动回滚）。DB 里的 `file_path` 保留原始扩展名，`resolveAssetFile()` 内置 `.opus` 扩展名兜底，老库/种子库无需数据迁移。
+- **打包态只允许四类素材根**：`<userData>/assets`、`process.resourcesPath/assets`、`<exeDir>/{resources/,}assets`、`<appPath>/assets/raw/<level>`（即 app.asar 内）。开发目录（cwd 及其上溯三级）**只在非打包态**参与，且外部目录必须通过 `CET6_DEV_ASSETS` 显式开启。
+
+### 3. 本地构建与防坑
+- **验证打包前必须确认 `<userData>/assets` 不是软链**：根目录探测会跟随软链，它若指向开发机目录，打包态会读到外部素材、把「素材没打进去」测成通过。Windows 用 `fsutil reparsepoint query "<userData>\assets"`（或 PowerShell `(Get-Item "<userData>\assets").LinkType`）确认无 reparse point，有就先删掉再测。
+- 打 portable/unpacked 包前需先 `npm run build` 生成 `out/`（`dist:win` / `rebuild:local` 已内置）。
 - 若环境拦截 electron-builder 清空输出目录，用 `npx electron-builder --win --config.directories.output=release/<新目录>` 换目录输出。
 - **每次修改后必须重建程序并更新桌面快捷方式**：直接跑 `npm run rebuild:local`（内部串 check-assets → build → `electron-builder --win --dir` → 更新桌面 `声墨四六级.lnk` → 滚动保留最近 2 份 `latest` / 时间戳目录，不误删正式发版目录）。
 
@@ -140,6 +147,6 @@ docs/design/        前端视觉规范（tokens.md / components.md / motion.md�
 
 Conventional Commits：`<type>(<scope>): <subject>`
 - type：`feat | fix | refactor | docs | test | chore | perf`
-- scope：`main | renderer | db | player | scoring | ai | ingest`
+- scope：`main | renderer | db | player | scoring | ai | ingest | reading | wt | mock | vocab | wrongbook | ui`
 
 禁止提交 `node_modules/`、`out/`、`release/`、`data/`、`assets/raw/`（已在 `.gitignore` 拦截）。

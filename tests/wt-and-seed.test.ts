@@ -214,7 +214,7 @@ describe('写作翻译级别隔离与种子库增量同步测试', () => {
     }
   })
 
-  it('真实 resources 数据集覆盖 2016-2026 全部 CET4/CET6 听力、作文与翻译', () => {
+  it('真实 resources 数据集覆盖 2015-2026 全部 CET4/CET6 听力、作文与翻译', () => {
     const wtPath = resolve('resources/cet6-writing-translation.json')
     expect(existsSync(wtPath)).toBe(true)
     const wt = JSON.parse(readFileSync(wtPath, 'utf8')) as {
@@ -233,8 +233,8 @@ describe('写作翻译级别隔离与种子库增量同步测试', () => {
         translationThemes: unknown[]
       }
     }
-    expect(wt.totalSets).toBe(140)
-    expect(wt.sets).toHaveLength(140)
+    expect(wt.totalSets).toBe(152)
+    expect(wt.sets).toHaveLength(152)
     expect(wt.strategyGuide.writingRules.length).toBeGreaterThanOrEqual(5)
     expect(wt.strategyGuide.cet4WritingRules?.length).toBeGreaterThanOrEqual(5)
     expect(wt.strategyGuide.cet4TranslationSteps?.length).toBeGreaterThanOrEqual(5)
@@ -246,12 +246,12 @@ describe('写作翻译级别隔离与种子库增量同步测试', () => {
     expect(wt.vocabGuide.translationThemes.length).toBeGreaterThanOrEqual(8)
     const cet4Wt = wt.sets.filter((s) => s.level === 'CET4' || s.id.startsWith('cet4-'))
     const cet6Wt = wt.sets.filter((s) => s.level === 'CET6' || !s.id.startsWith('cet4-'))
-    expect(cet4Wt).toHaveLength(70)
-    expect(cet6Wt).toHaveLength(70)
+    expect(cet4Wt).toHaveLength(76)
+    expect(cet6Wt).toHaveLength(76)
 
     const years4 = new Set(cet4Wt.map((s) => s.year))
     const years6 = new Set(cet6Wt.map((s) => s.year))
-    for (let y = 2016; y <= 2026; y++) {
+    for (let y = 2015; y <= 2026; y++) {
       expect(years4.has(y)).toBe(true)
       expect(years6.has(y)).toBe(true)
     }

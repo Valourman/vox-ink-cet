@@ -1,6 +1,6 @@
-# 动效语言与全应用动画审计清单（Phase 8）
+# 动效语言与全应用动画审计清单
 
-> 对应源码：`src/renderer/src/styles/index.css`、`src/renderer/src/App.tsx`、`src/renderer/src/components/ui/` 及各业务页面。  
+> 最后更新：2026-12-08（对应 `v0.4.1`）｜对应源码：`src/renderer/src/styles/index.css`、`src/renderer/src/App.tsx`、`src/renderer/src/hooks/useThemeTransition.ts`、`src/renderer/src/components/ui/` 及各业务页面。  
 > 核心原则：**动效服务于空间理解、即时状态反馈与专注仪式感；作答、计时与连续输入期间周边界面保持绝对静止。**
 
 ---
@@ -27,12 +27,12 @@
 
 | 动效名称 / 位置 | 触发条件 | 动效属性 | 时长 / 缓动 | 用途说明（服务于学习） | `prefers-reduced-motion: reduce` 降级 |
 |---|---|---|---|---|---|
-| 常规方向性 Tab 切换<br>(`App.tsx:navigateTab`, `view-transition.ts`, `index.css`) | 点击侧栏导航或 `Ctrl+1..7` | `opacity` + 沿侧栏顺序的上下方向位移 `±10px`（`data-vt-dir="forward" \| "backward"`，锁定顶栏与侧栏） | `100ms` 出 / `190ms` 入 (`--ease-snappy`) | 建立清晰的空间上下层级感知，同时保持导航锚点 0 闪烁 | 取消位移，保留 `80ms` / `150ms` 纯淡切 |
-| 子模式深入/返回转场<br>(`TopicDrillPage` / `WrongBookPage` / `VocabPage` / `WritingTranslationPage` / `DrillPage`) | 进入或退出刷题、错题复习、记忆卡复习、写作工作台 | `push`：旧视图微缩退场 + 新视图轻升入场；`pop`：反向平滑返回 | `130ms` 出 / `220–230ms` 入 (`--ease-emphasized` / `--ease-snappy`) | 消除列表页 ↔ 沉浸练习工作区之间的硬切跳变 | 跳过缩放与位移，仅极短淡切 |
+| 常规方向性 Tab 切换<br>(`App.tsx:navigateTab`, `view-transition.ts`, `index.css`) | 点击侧栏导航或 `Ctrl+1..9` | `opacity` + 沿侧栏顺序的上下方向位移 `±10px`（`data-vt-dir="forward" \| "backward"`，锁定顶栏与侧栏） | `100ms` 出 / `190ms` 入 (`--ease-snappy`) | 建立清晰的空间上下层级感知，同时保持导航锚点 0 闪烁 | 取消位移，保留 `80ms` / `150ms` 纯淡切 |
+| 子模式深入/返回转场<br>(`TopicDrillPage` / `ReadingLibraryPage` / `WrongBookPage` / `VocabPage` / `WritingTranslationPage` / `DrillPage` / `SectionDrillSessionPage`) | 进入或退出刷题、阅读工作台、专项精听、错题复习、记忆卡复习、写作工作台 | `push`：旧视图微缩退场 + 新视图轻升入场；`pop`：反向平滑返回 | `130ms` 出 / `220–230ms` 入 (`--ease-emphasized` / `--ease-snappy`) | 消除列表页 ↔ 沉浸练习工作区之间的硬切跳变 | 跳过缩放与位移，仅极短淡切 |
 | **#1 进卷关灯 / 出卷开灯**<br>(`App.tsx` / `PlayerPage.tsx`, `index.css`) | 从真题库进入播放器、交卷揭晓成绩单、回原卷精听复盘或退出返回 | 共享 `vt-paper-title` morph + `root` 透明度切换 + `.studio-lightoff-rule` `scaleX(0->1)` | `520ms` (`--dur-cinematic` / `--ease-emphasized`) | 用视觉「关灯 / 开灯」区隔「翻阅检索 / 成绩单」与「沉浸精听」心智状态 | 跳过 morph 与 `scaleX`，改为 `150ms` 纯淡入淡出 |
 | 筛选网格重排<br>(`PaperLibraryPage.tsx`, `index.css`) | 切换级别/年份/状态筛选 | `paper-catalog` 视图淡切 | `150ms` (`--dur-fast`) | 让筛选后套卷数量变化平滑可感知，不刺眼 | 缩短为纯淡入切换 |
 | **#3 成绩单总分 Count-up**<br>(`ResultPage.tsx`) | 交卷进入成绩单页 | `rAF` 直接写 `scoreRef.current.textContent`（0 React 重渲染） | `520ms` (`easeOutExpo`) | 仪式感呈现估算成绩，强调最终得分焦点 | 跳过数字滚动，直接显示最终分 |
-| 明暗主题 & Studio 暗场扩散<br>(`App.tsx:cycleTheme`, `PlayerPage.tsx`, `view-transition.ts`) | 点击顶栏主题切换、命令面板或播放器「Studio 暗场/跟随主题」 | `clip-path: circle(0 -> maxRadius)` 于 `::view-transition-new(root)` | `340–380ms` (`--dur-slow` / `--ease-emphasized`) | 以点击位置为圆心平顺切换纸张/暗墨/暗场氛围，避免整屏突兀闪烁 | 跳过圆形扩散，直接瞬切 |
+| 明暗主题 & Studio 暗场扩散<br>(`useThemeTransition.ts`, `PlayerPage.tsx`, `view-transition.ts`) | 点击顶栏主题切换、命令面板或播放器「Studio 暗场/跟随主题」 | `clip-path: circle(0 -> maxRadius)` 于 `::view-transition-new(root)` | `340–380ms` (`--dur-slow` / `--ease-emphasized`) | 以点击位置为圆心平顺切换纸张/暗墨/暗场氛围，避免整屏突兀闪烁 | 跳过圆形扩散，直接瞬切 |
 
 ### 2.2 弹层、通知与顶层原语
 
@@ -71,9 +71,9 @@
 
 ---
 
-## 4. Phase 8 审计修正记录
+## 4. 审计与后续修正记录
 
-- 清理全仓最后一处 `transition-all`（`PlayerControls.tsx:113`），收敛为显式 `transition-[transform,background-color,border-color,box-shadow]`。
+- Phase 8 已清理 `PlayerControls.tsx` 的 `transition-all`，收敛为显式 `transition-[transform,background-color,border-color,box-shadow]`。（注：后续 `VocabSessionPlayer.tsx:1258` 新增有 1 处 `transition-all`，待后续 UI 迭代中一并收敛。）
 - 为 `Skeleton` 补充 `motion-safe:animate-pulse`，为 `ProgressRing` 补充 `.ui-ring-progress` 的 `reduced-motion` 降级。
 - 补齐 `Button` / `IconButton` 按压缩放微交互、`QuestionCard` / `DrillPage` / `ReviewMode` 选项按压反馈、`ToastCard` 退场动画。
 - 补齐 `WtVocabGuidePanel` 加入生词本 toast 反馈、全站 AI/范文/词库复制成功 toast 提示、交卷成功 toast 提示。

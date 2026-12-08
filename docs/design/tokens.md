@@ -1,13 +1,14 @@
-# 设计 Token 规范（Phase 2）
+# 设计 Token 与主题排版规范
 
-> 对应源码：`src/renderer/src/styles/index.css`、`src/renderer/src/lib/css-color.ts`、`src/renderer/src/lib/theme.ts`  
-> 设计语言：**A「声学编辑部 Editorial Listening」+ B「录音棚控制台 Studio Console」** 混合方向（依据 `docs/design/01-directions.md`）。
+> 最后更新：2026-12-08（对应 `v0.4.1`）
+> 对应源码：`src/renderer/src/styles/index.css`、`src/renderer/src/lib/css-color.ts`、`src/renderer/src/lib/theme.ts`、`src/renderer/src/lib/theme-engine.ts`、`src/renderer/src/lib/theme-presets.ts`、`src/renderer/src/lib/typography.ts`
+> 设计语言：**A「声学编辑部 Editorial Listening」+ B「录音棚控制台 Studio Console」** 混合方向。
 
 ---
 
 ## 1. 本地离线字体资产（SIL OFL-1.1，零 CDN）
 
-全部 `.woff2` 字体存放于 `src/renderer/src/assets/fonts/`，附带合并授权文本 `LICENSE.txt`（`18,705 B`），通过 `styles/index.css` 顶部 `@font-face`（`font-display: swap`，`latin` `unicode-range`）本地加载；中文字符回退至系统原生栈。
+全部 `.woff2` 字体存放于 `src/renderer/src/assets/fonts/`，附带合并授权文本 `LICENSE.txt`（`18,687 B`），通过 `styles/index.css` 顶部 `@font-face`（`font-display: swap`，`latin` `unicode-range`）本地加载；中文字符回退至系统原生栈。
 
 | 字体包与版本 | 文件名 | 授权 | 实测字节数 | `@theme` 角色 |
 |---|---|---|---|---|
@@ -30,7 +31,7 @@
 
 ---
 
-## 2. OKLCH 三重作用域色彩 Token
+## 2. OKLCH 三重基线色彩 Token
 
 > 工程约束：禁止以 `@property` 注册 `<color>` 设计 Token，禁止对低色度中性色使用 `color-mix(in oklch, ...)`（混色统一使用 `in oklab`）。Canvas 第三方库（ECharts 6 / WaveSurfer 8）通过 `src/renderer/src/lib/css-color.ts` 在作用域内实时求值并转为标准 `rgb()`/`rgba()`。
 
@@ -57,37 +58,54 @@
 | `--color-wave-played` | `oklch(0.430 0.105 248)` | `oklch(0.710 0.130 245)` | `oklch(0.770 0.155 72)` | 波形已播区段 |
 | `--color-wave-active` | `oklch(0.370 0.092 248)` | `oklch(0.760 0.125 245)` | `oklch(0.835 0.140 78)` | 波形播放头与当前句高亮 |
 | `--color-backdrop` | `oklch(0.160 0.010 75 / 0.44)` | `oklch(0.060 0.006 75 / 0.64)` | `oklch(0.040 0.006 250 / 0.72)` | `<dialog>::backdrop` 遮罩色 |
+| `--scroll-shadow-color` | 渐隐滚动阴影色 | 暗场滚动阴影色 | Studio 滚动阴影色 | 滚动容器边缘提示 |
 
 ---
 
-## 3. 字号阶梯、间距、圆角、阴影、层级与动效 Token
+## 3. 多主题与 OKLCH 自定义主题派生体系
 
-### 字号阶梯
-| Token | 值 | 等效像素 | 用途 |
+在 Light / Dark / Studio 三重 CSS 作用域之上，运行时由 `theme-presets.ts` 与 `theme-engine.ts` 提供完整的多主题支持：
+
+1. **8 套内置主题**：
+   - **浅色系（4）**：`editorial-paper`（纸墨编辑部）、`sage-eye-care`（护眼豆沙）、`warm-parchment`（暖杏羊皮）、`exam-crisp`（考场高对比）
+   - **深色系（4）**：`editorial-ink`（夜墨编辑部）、`midnight-indigo`（午夜靛蓝）、`espresso-amber`（焦糖咖啡）、`forest-slate`（松烟护眼）
+2. **自定义主题引擎（最多保存 12 套）**：
+   - 支持明暗基调 + 5 种画布色调倾向（`ThemeTint`）× 3 档对比度（`ThemeContrast`）× 8 枚 `ACCENT_SWATCHES` 或 `0°–360°` 无级色相。
+   - 实时计算 WCAG AA/AAA 对比度守卫，并将 **32 个 `THEME_TOKEN_KEYS`** 动态内联注入根节点，同时更新 `data-theme-id` 与 `data-theme-rev` 触发第三方 Canvas 图表/波形重绘。
+
+---
+
+## 4. 四路字体缩放、字号阶梯与动效 Token
+
+### 4.1 四路独立字体缩放（`typography.ts` & `index.css`）
+- `--ui-font-scale`：全局界面缩放（`85%–125%`）
+- `--reading-font-scale`：文章与听力正文缩放（`85%–140%`）
+- `--reading-stem-font-scale`：阅读理解题干缩放（`85%–150%`）
+- `--reading-option-font-scale`：阅读理解选项缩放（`85%–150%`）
+
+### 4.2 字号阶梯
+| Token | 值 / 公式 | 等效基准 | 用途 |
 |---|---|---|---|
 | `--text-micro` | `0.6875rem` | `11px` | 极紧凑角标 / 键帽 `Kbd` |
 | `--text-caption` | `0.75rem` | `12px` | 次要元数据 / 时间戳 / 刻度 |
 | `--text-fine` | `0.8125rem` | `13px` | 紧凑工具条标签 / 小号按钮 |
 | `--text-body` | `0.875rem` | `14px` | 桌面标准 UI 正文 |
-| `--text-reading` | `clamp(1rem, 0.95rem + 0.22vw, 1.0625rem)` | `16px–17px` | 英文听力原文 / 题干 / 阅读区 |
+| `--text-reading` | `calc(clamp(1rem, 0.95rem + 0.22vw, 1.0625rem) * var(--reading-font-scale, 1))` | `16px–17px` | 英文听力原文 / 阅读文章正文 |
+| `--text-reading-stem` | 乘以 `--reading-stem-font-scale` | 动态缩放 | 阅读理解题干 |
+| `--text-reading-option` | 乘以 `--reading-option-font-scale` | 动态缩放 | 阅读理解选项 |
 | `--text-title` | `1rem` | `16px` | 区块小标题 |
 | `--text-heading` | `1.25rem` | `20px` | 卡片主标题 / 区域标题 |
 | `--text-display` | `1.75rem` | `28px` | `PageHeader` 主标题 |
 | `--text-display-xl` | `clamp(2.5rem, 2rem + 1.8vw, 3.75rem)` | `40px–60px` | 成绩单总分证书主数字 |
 
-### 间距、圆角、阴影与 z-index
+### 4.3 间距、圆角、阴影、层级与动效
 - **4pt 间距**：Tailwind 默认 `--spacing: 0.25rem` (`4px`) + `--space-{1,2,3,4,5,6,8,12,16}`（`4px–64px`）。
 - **圆角**：`--radius-xs: 4px`、`--radius-sm: 6px`、`--radius-md: 10px`、`--radius-lg: 14px`、`--radius-pill: 9999px`（兼容别名：`--radius-ctl: 8px`、`--radius-card: 12px`）。
-- **阴影**：`--shadow-sm`、`--shadow-md`、`--shadow-lg`（Dark / Studio 自动叠加 1px 微弱边框高光）；兼容别名 `--shadow-card`、`--shadow-float`。
-- **层级**：`--z-base: 0`、`--z-sticky: 20`、`--z-overlay: 40`、`--z-modal: 60`、`--z-toast: 80`、`--z-tooltip: 90`。
-
-### 动效时长、缓动与 `prefers-reduced-motion`
-- 时长：`--dur-instant: 80ms`、`--dur-fast: 150ms`、`--dur-base: 240ms`、`--dur-slow: 380ms`、`--dur-cinematic: 520ms`
-- 缓动：`--ease-standard: cubic-bezier(0.22, 0.61, 0.36, 1)`、`--ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1)`、`--ease-exit: cubic-bezier(0.4, 0, 1, 1)`
-- 降级原则：不使用全局 `animation-duration: 0.01ms` 一刀切；逐类通过 `@media (prefers-reduced-motion: no-preference)` 启用位移动画、通过 `@media (prefers-reduced-motion: reduce)` 保留纯淡入或慢速提示（如 `.ui-spinner`）。
+- **阴影与层级**：`--shadow-sm`、`--shadow-md`、`--shadow-lg`；`--z-base: 0`、`--z-sticky: 20`、`--z-overlay: 40`、`--z-modal: 60`、`--z-toast: 80`、`--z-tooltip: 90`。
+- **动效时长与缓动**：`--dur-instant: 80ms`、`--dur-fast: 150ms`、`--dur-base: 240ms`、`--dur-slow: 380ms`、`--dur-cinematic: 520ms`；`--ease-standard: cubic-bezier(0.22, 0.61, 0.36, 1)`、`--ease-snappy: cubic-bezier(0.23, 1, 0.32, 1)`、`--ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1)`、`--ease-exit: cubic-bezier(0.4, 0, 1, 1)`。
 
 ---
 
-## 4. 过渡别名清理记录（Phase 7 末已完成）
-- `--color-brand-{50,100,200,300,400,500,600,700,800}` 与 `--color-sec-{a,b,c}{,-soft,-border}` 已于 Phase 7 末从 `src/renderer/src/styles/index.css` 中完全移除，全仓渲染层 100% 消费语义 Token。
-- 保留工具类与圆角/阴影语义别名：`--radius-ctl`、`--radius-card`、`--shadow-card`、`--shadow-float`、`--animate-fade-in` / `--animate-rise`、`.rise`、`.tnum`、`.selectable`、`.visually-hidden`。
+## 5. 历史过渡别名清理记录
+- `--color-brand-{50..800}` 与 `--color-sec-{a,b,c}{,-soft,-border}` 已彻底移除，全仓渲染层 100% 消费语义 Token。
+- 保留工具类与兼容性别名：`--radius-ctl`、`--radius-card`、`--shadow-card`、`--shadow-float`、`--animate-fade-in` / `--animate-rise`、`.rise`、`.tnum`、`.selectable`、`.visually-hidden`。
