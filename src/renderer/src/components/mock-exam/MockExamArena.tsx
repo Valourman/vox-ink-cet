@@ -22,17 +22,19 @@ import { prefersReducedMotion } from '../../lib/view-transition'
 import { useAnnotationContext } from '../../hooks/useAnnotationContext'
 import { AmbientMixerPopover } from '../layout'
 import { AnnotationPenButton } from '../annotation'
-import ReadingExamPane from '../reading/ReadingExamPane'
+import ReadingExamPane, { type ReadingCollapsedPane } from '../reading/ReadingExamPane'
 import HandwritingUploadModal from '../writing-translation/HandwritingUploadModal'
 import {
   AlertTriangleIcon,
   Badge,
   Button,
+  ChevronRightIcon,
   ClockIcon,
   Dialog,
   FlagIcon,
   InlineAlert,
   LockIcon,
+  Segmented,
   Surface,
   Textarea,
   toast
@@ -351,6 +353,9 @@ export default function MockExamArena({
   const [flagged, setFlagged] = useState<Record<string, boolean>>(
     payload.draft.flaggedQuestions ?? {}
   )
+  const [writingPromptCollapsed, setWritingPromptCollapsed] = useState(false)
+  const [translationPromptCollapsed, setTranslationPromptCollapsed] = useState(false)
+  const [readingCollapsedPane, setReadingCollapsedPane] = useState<ReadingCollapsedPane>('none')
 
   // Stage 2 音频播放与收卡过渡状态
   const [audioEnded, setAudioEnded] = useState(initialAudioEnded)
@@ -775,56 +780,97 @@ export default function MockExamArena({
           {/* Stage 1: Part I 写作 */}
           {stage === 'writing' && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <Surface elevation="raised" padding="md" className="space-y-3 lg:col-span-5">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge tone="sectionB">Part I Writing（30 分钟）</Badge>
-                  <Badge tone="neutral">
-                    {payload.level === 'CET4' ? '120–180 词' : '150–200 词'}
-                  </Badge>
-                </div>
-                <p className="selectable text-body leading-relaxed text-ink">
-                  {payload.writing.directions}
-                </p>
-                {payload.writing.openingSentence && (
-                  <div className="rounded-ctl border border-accent/30 bg-accent-soft/45 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-caption font-semibold text-accent">
-                        指定给定首句（须原样照抄）：
-                      </span>
-                      <Button
-                        size="xs"
-                        variant="subtle"
-                        onClick={() => {
-                          const opening = payload.writing.openingSentence?.trim()
-                          if (!opening) return
-                          const cur = writingText.trimStart()
-                          if (cur.startsWith(opening)) {
-                            toast.info('作文开头已包含指定首句')
-                            return
-                          }
-                          setWritingText((prev) => {
-                            const trimmed = prev.trimStart()
-                            return trimmed ? `${opening} ${trimmed}` : `${opening} `
-                          })
-                          toast.success('已将指定首句填入作文开头')
-                        }}
-                      >
-                        填入首句
-                      </Button>
-                    </div>
-                    <p className="selectable mt-1 font-mono text-fine text-ink">
-                      {payload.writing.openingSentence}
-                    </p>
+              {writingPromptCollapsed ? (
+                <Surface
+                  elevation="raised"
+                  padding="sm"
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 lg:col-span-12"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <Badge tone="sectionB">Part I Writing（30 分钟）</Badge>
+                    <span className="truncate text-caption text-ink-3">
+                      {payload.writing.directions}
+                    </span>
                   </div>
-                )}
-                {isStrict && (
-                  <InlineAlert tone="info">
-                    严格考场模式已锁定查词、提纲与 AI 辅助，并禁止提前偷看听力题面。
-                  </InlineAlert>
-                )}
-              </Surface>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-expanded={false}
+                    onClick={() => setWritingPromptCollapsed(false)}
+                  >
+                    <ChevronRightIcon size="xs" />
+                    <span>展开题面</span>
+                  </Button>
+                </Surface>
+              ) : (
+                <Surface elevation="raised" padding="md" className="space-y-3 lg:col-span-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Badge tone="sectionB">Part I Writing（30 分钟）</Badge>
+                      <Badge tone="neutral">
+                        {payload.level === 'CET4' ? '120–180 词' : '150–200 词'}
+                      </Badge>
+                    </div>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-expanded={true}
+                      onClick={() => setWritingPromptCollapsed(true)}
+                    >
+                      收起题面
+                    </Button>
+                  </div>
+                  <p className="selectable text-body leading-relaxed text-ink">
+                    {payload.writing.directions}
+                  </p>
+                  {payload.writing.openingSentence && (
+                    <div className="rounded-ctl border border-accent/30 bg-accent-soft/45 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-caption font-semibold text-accent">
+                          指定给定首句（须原样照抄）：
+                        </span>
+                        <Button
+                          size="xs"
+                          variant="subtle"
+                          onClick={() => {
+                            const opening = payload.writing.openingSentence?.trim()
+                            if (!opening) return
+                            const cur = writingText.trimStart()
+                            if (cur.startsWith(opening)) {
+                              toast.info('作文开头已包含指定首句')
+                              return
+                            }
+                            setWritingText((prev) => {
+                              const trimmed = prev.trimStart()
+                              return trimmed ? `${opening} ${trimmed}` : `${opening} `
+                            })
+                            toast.success('已将指定首句填入作文开头')
+                          }}
+                        >
+                          填入首句
+                        </Button>
+                      </div>
+                      <p className="selectable mt-1 font-mono text-fine text-ink">
+                        {payload.writing.openingSentence}
+                      </p>
+                    </div>
+                  )}
+                  {isStrict && (
+                    <InlineAlert tone="info">
+                      严格考场模式已锁定查词、提纲与 AI 辅助，并禁止提前偷看听力题面。
+                    </InlineAlert>
+                  )}
+                </Surface>
+              )}
 
-              <Surface elevation="raised" padding="md" className="space-y-3 lg:col-span-7">
+              <Surface
+                elevation="raised"
+                padding="md"
+                className={cn(
+                  'space-y-3',
+                  writingPromptCollapsed ? 'mx-auto w-full max-w-4xl lg:col-span-12' : 'lg:col-span-7'
+                )}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-body font-semibold text-ink">答题卡 1 正面 · 作文区</span>
                   <div className="flex items-center gap-2">
@@ -1189,25 +1235,84 @@ export default function MockExamArena({
                   ))}
                 </div>
 
-                <Badge tone={card2TimedOut ? 'bad' : 'neutral'} className="gap-1">
-                  <LockIcon size="xs" />{' '}
-                  {card2TimedOut ? '答题卡 2 已超时锁定，请提交答卷' : '答题卡 1（写作+听力）已锁定收缴'}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  {card2Tab !== 'translation' && (
+                    <Segmented<ReadingCollapsedPane>
+                      size="sm"
+                      aria-label="阅读面板折叠"
+                      value={readingCollapsedPane}
+                      onChange={setReadingCollapsedPane}
+                      options={[
+                        { value: 'none', label: '双栏' },
+                        { value: 'right', label: '收起题目' },
+                        { value: 'left', label: '收起文章' }
+                      ]}
+                    />
+                  )}
+                  <Badge tone={card2TimedOut ? 'bad' : 'neutral'} className="gap-1">
+                    <LockIcon size="xs" />{' '}
+                    {card2TimedOut ? '答题卡 2 已超时锁定，请提交答卷' : '答题卡 1（写作+听力）已锁定收缴'}
+                  </Badge>
+                </div>
               </div>
 
               {card2Tab === 'translation' ? (
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                  <Surface elevation="raised" padding="md" className="space-y-3 lg:col-span-5">
-                    <div className="flex items-center justify-between">
-                      <Badge tone="sectionA">Part IV Translation</Badge>
-                      <Badge tone="neutral">{payload.translation.category}</Badge>
-                    </div>
-                    <p className="selectable text-body leading-relaxed text-ink">
-                      {payload.translation.sourceCn}
-                    </p>
-                  </Surface>
+                  {translationPromptCollapsed ? (
+                    <Surface
+                      elevation="raised"
+                      padding="sm"
+                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 lg:col-span-12"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <Badge tone="sectionA">Part IV Translation</Badge>
+                        <Badge tone="neutral">{payload.translation.category}</Badge>
+                        <span className="truncate text-caption text-ink-3">
+                          {payload.translation.sourceCn}
+                        </span>
+                      </div>
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        aria-expanded={false}
+                        onClick={() => setTranslationPromptCollapsed(false)}
+                      >
+                        <ChevronRightIcon size="xs" />
+                        <span>展开原文</span>
+                      </Button>
+                    </Surface>
+                  ) : (
+                    <Surface elevation="raised" padding="md" className="space-y-3 lg:col-span-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Badge tone="sectionA">Part IV Translation</Badge>
+                          <Badge tone="neutral">{payload.translation.category}</Badge>
+                        </div>
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          aria-expanded={true}
+                          onClick={() => setTranslationPromptCollapsed(true)}
+                        >
+                          收起原文
+                        </Button>
+                      </div>
+                      <p className="selectable text-body leading-relaxed text-ink">
+                        {payload.translation.sourceCn}
+                      </p>
+                    </Surface>
+                  )}
 
-                  <Surface elevation="raised" padding="md" className="space-y-3 lg:col-span-7">
+                  <Surface
+                    elevation="raised"
+                    padding="md"
+                    className={cn(
+                      'space-y-3',
+                      translationPromptCollapsed
+                        ? 'mx-auto w-full max-w-4xl lg:col-span-12'
+                        : 'lg:col-span-7'
+                    )}
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-body font-semibold text-ink">答题卡 2 · 英语译文区</span>
                       <div className="flex items-center gap-2">
@@ -1243,6 +1348,7 @@ export default function MockExamArena({
                 <ReadingExamPane
                   passages={payload.reading.passages}
                   activeSection={card2Tab}
+                  collapsedPane={readingCollapsedPane}
                   answers={readingAnswers}
                   readonly={card2Locked}
                   onSelectAnswer={(qId, lbl) => {

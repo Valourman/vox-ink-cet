@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { ExamLevel, SectionCode } from '@shared/types/domain'
 import type {
   MicroSkillStat,
@@ -6,7 +6,16 @@ import type {
   SectionRecommendation
 } from '@shared/types/section-drill'
 import { cn } from '../../lib/cn'
-import { Badge, Button, PlayIcon, SectionLabel, SparklesIcon, Surface } from '../ui'
+import {
+  Badge,
+  Button,
+  ChevronRightIcon,
+  Collapsible,
+  PlayIcon,
+  SectionLabel,
+  SparklesIcon,
+  Surface
+} from '../ui'
 
 const SECTION_INDEX: Record<SectionCode, string> = {
   A: '01',
@@ -327,6 +336,9 @@ export function MicroSkillsAndRecommendation({
   onStartRecommendation,
   onSelectMicroSkill
 }: MicroSkillsAndRecommendationProps): React.JSX.Element {
+  const hasSkillSamples = microSkills.some((s) => s.total > 0)
+  const [skillsOpen, setSkillsOpen] = useState(hasSkillSamples)
+
   return (
     <Surface elevation="raised" padding="none" className="overflow-hidden">
       {/* 顶部：今日补强推荐与加权失分诊断 */}
@@ -364,8 +376,22 @@ export function MicroSkillsAndRecommendation({
 
       {/* 下半部：5 项微技能胜率矩阵 + 听力总估分 */}
       <div className="px-5 py-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <SectionLabel index="SKILL">五项听力微技能胜率</SectionLabel>
+        <button
+          type="button"
+          aria-expanded={skillsOpen}
+          onClick={() => setSkillsOpen((v) => !v)}
+          className="group flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <div className="flex items-center gap-2">
+            <ChevronRightIcon
+              size="sm"
+              className={cn(
+                'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                skillsOpen && 'rotate-90'
+              )}
+            />
+            <SectionLabel index="SKILL">五项听力微技能胜率</SectionLabel>
+          </div>
           <div className="flex items-baseline gap-1.5 font-mono text-caption text-ink-3 tnum">
             <span>听力估算总分</span>
             <span className="text-body font-semibold text-ink">
@@ -373,9 +399,10 @@ export function MicroSkillsAndRecommendation({
             </span>
             <span>/ {maxTotalScore.toFixed(1)}</span>
           </div>
-        </div>
+        </button>
 
-        <div className="grid grid-cols-2 gap-3 @[740px]:grid-cols-5">
+        <Collapsible open={skillsOpen}>
+          <div className="mt-3 grid grid-cols-2 gap-3 @[740px]:grid-cols-5">
           {microSkills.map((skill) => {
             const pct = skill.accuracy !== null ? Math.round(skill.accuracy * 100) : null
             const toneClass =
@@ -426,7 +453,8 @@ export function MicroSkillsAndRecommendation({
               </button>
             )
           })}
-        </div>
+          </div>
+        </Collapsible>
       </div>
     </Surface>
   )

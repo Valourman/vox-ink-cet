@@ -647,7 +647,10 @@ export default function WrongBookPage({
                     variant={showAll ? 'outline' : 'ghost'}
                     size="sm"
                     aria-pressed={showAll}
-                    onClick={() => setShowAll((v) => !v)}
+                    onClick={() => {
+                      setShowAll((v) => !v)
+                      setExpandedIds(new Set())
+                    }}
                   >
                     {showAll ? '收起已掌握' : '展开全部'}
                   </Button>
@@ -925,12 +928,17 @@ export default function WrongBookPage({
               </div>
 
               <div className="space-y-3">
-                {filteredItems.map((item) => (
+                {filteredItems.map((item) => {
+                  const defaultExpanded = showAll || item.mastered !== 2
+                  const expanded = expandedIds.has(item.questionId)
+                    ? !defaultExpanded
+                    : defaultExpanded
+                  return (
                   <WrongItemCard
                     key={item.questionId}
                     item={item}
-                    expanded={showAll || item.mastered !== 2 || expandedIds.has(item.questionId)}
-                    collapsible={!showAll && item.mastered === 2}
+                    expanded={expanded}
+                    collapsible
                     selected={selectedIds.has(item.questionId)}
                     strictClearMode={strictClearMode}
                     onToggleSelect={() => toggleSelect(item.questionId)}
@@ -938,7 +946,8 @@ export default function WrongBookPage({
                     onUpdate={updateItem}
                     onOpenSettings={onOpenSettings}
                   />
-                ))}
+                  )
+                })}
               </div>
             </>
           )}

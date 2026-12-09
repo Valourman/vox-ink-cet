@@ -33,6 +33,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   Collapsible,
+  CollapsibleSection,
   Divider,
   EmptyState,
   FlagIcon,
@@ -101,6 +102,8 @@ export default function SectionDrillReviewView({
   const [filter, setFilter] = useState<ReviewFilter>('all')
   const [expandedAiIds, setExpandedAiIds] = useState<Set<number>>(() => new Set())
   const [expandedMetaIds, setExpandedMetaIds] = useState<Set<number>>(() => new Set())
+  const [toggledItemIds, setToggledItemIds] = useState<Set<number>>(() => new Set())
+  const [diagOpen, setDiagOpen] = useState(true)
   const [savingQuestionIds, setSavingQuestionIds] = useState<Set<number>>(() => new Set())
   const [startingNext, setStartingNext] = useState<'retry' | 'next' | null>(null)
 
@@ -460,12 +463,37 @@ export default function SectionDrillReviewView({
           >
             <div className="rounded-ctl border border-line px-5 py-6 sm:px-7">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 font-mono text-caption tracking-wider text-ink-3 uppercase">
-                <span>SPECIAL DRILL DIAGNOSTIC · {result.level}</span>
-                <span className="tnum">
-                  {sectionTitle} · {MODE_LABELS[result.mode]} · 用时 {formatClock(result.durationMs)}
-                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>SPECIAL DRILL DIAGNOSTIC · {result.level}</span>
+                  {!diagOpen && (
+                    <span className="tnum font-semibold text-ink normal-case">
+                      {accuracyPct}%（{result.correctCount}/{result.totalCount}）
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3 normal-case">
+                  <span className="tnum">
+                    {sectionTitle} · {MODE_LABELS[result.mode]} · 用时 {formatClock(result.durationMs)}
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-expanded={diagOpen}
+                    onClick={() => setDiagOpen((v) => !v)}
+                  >
+                    <ChevronRightIcon
+                      size="xs"
+                      className={cn(
+                        'transition-transform duration-150 motion-reduce:transition-none',
+                        diagOpen && 'rotate-90'
+                      )}
+                    />
+                    <span>{diagOpen ? '收起诊断' : '展开诊断'}</span>
+                  </Button>
+                </div>
               </div>
 
+              <Collapsible open={diagOpen}>
               <div className="mt-5 grid grid-cols-1 items-center gap-5 sm:grid-cols-[auto_1fr]">
                 <div className="flex flex-col items-center sm:items-start">
                   <div className="flex items-baseline gap-2">
@@ -527,21 +555,59 @@ export default function SectionDrillReviewView({
                   )}
                 </div>
               </div>
+              </Collapsible>
             </div>
           </Surface>
 
           {/* 01 · 逐题精析与错因归类 */}
           <section className="mt-6 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <SectionLabel index="01">逐题精析与错因归类</SectionLabel>
-              <Segmented
-                size="sm"
-                aria-label="复盘题目筛选"
-                options={filterOptions}
-                value={filter}
-                onChange={setFilter}
-              />
-            </div>
+            {(() => {
+              const isItemDefaultOpen = (it: SectionDrillReviewItem): boolean =>
+                !it.isCorrect || it.flagged || it.selectedLabel === null
+              const isItemOpen = (it: SectionDrillReviewItem): boolean => {
+                const def = isItemDefaultOpen(it)
+                return toggledItemIds.has(it.questionId) ? !def : def
+              }
+              const allItemsOpen =
+                visibleItems.length > 0 && visibleItems.every((it) => isItemOpen(it))
+              const hasDefaultCollapsed = visibleItems.some((it) => !isItemDefaultOpen(it))
+
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <SectionLabel index="01">逐题精析与错因归类</SectionLabel>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {hasDefaultCollapsed && (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          aria-expanded={allItemsOpen}
+                          onClick={() => {
+                            if (allItemsOpen) {
+                              setToggledItemIds(new Set())
+                            } else {
+                              setToggledItemIds(
+                                new Set(
+                                  visibleItems
+                                    .filter((it) => !isItemDefaultOpen(it))
+                                    .map((it) => it.questionId)
+                                )
+                              )
+                            }
+                          }}
+                        >
+                          {allItemsOpen ? '仅展错题/标旗' : '展开全部'}
+                        </Button>
+                      )}
+                      <Segmented
+                        size="sm"
+                        aria-label="复盘题目筛选"
+                        options={filterOptions}
+                        value={filter}
+                        onChange={setFilter}
+                      />
+                    </div>
+                  </div>
 
             {visibleItems.length === 0 ? (
               <Surface elevation="raised" padding="md">
@@ -554,6 +620,7 @@ export default function SectionDrillReviewView({
             ) : (
               <Surface elevation="raised" padding="none" className="divide-y divide-line overflow-hidden">
                 {visibleItems.map((item) => {
+                  const itemOpen = isItemOpen(item)
                   const unit = unitMap.get(item.unitKey)
                   const isUnanswered = item.selectedLabel === null
                   const parsed = item.parsedExplanation
@@ -601,10 +668,29 @@ export default function SectionDrillReviewView({
                   const isSaving = savingQuestionIds.has(item.questionId)
 
                   return (
-                    <article key={item.questionId} className="p-5">
-                      {/* 题头状态栏 */}
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="tnum font-mono text-heading font-semibold text-ink">
+                    <article key={item.questionId} className="p-4 sm:p-5">
+                      {/* 题头状态栏（点击可展开/收起详细精析） */}
+                      <button
+                        type="button"
+                        aria-expanded={itemOpen}
+                        onClick={() =>
+                          setToggledItemIds((prev) => {
+                            const next = new Set(prev)
+                            if (next.has(item.questionId)) next.delete(item.questionId)
+                            else next.add(item.questionId)
+                            return next
+                          })
+                        }
+                        className="group flex w-full cursor-pointer flex-wrap items-center gap-2.5 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                      >
+                        <ChevronRightIcon
+                          size="sm"
+                          className={cn(
+                            'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                            itemOpen && 'rotate-90'
+                          )}
+                        />
+                        <span className="tnum font-mono text-heading font-semibold text-ink group-hover:text-accent">
                           Q{String(item.qNo).padStart(2, '0')}
                         </span>
 
@@ -656,8 +742,21 @@ export default function SectionDrillReviewView({
                               答错 · 已入错题本
                             </span>
                           )}
+                          <span
+                            className={cn(
+                              'rounded-pill border px-2 py-0.5 text-micro transition-colors',
+                              itemOpen
+                                ? 'border-line bg-surface-sunken/60 text-ink-3'
+                                : 'border-accent/35 bg-accent-soft/75 font-medium text-accent'
+                            )}
+                          >
+                            {itemOpen ? '收起' : '展开'}
+                          </span>
                         </div>
-                      </div>
+                      </button>
+
+                      <Collapsible open={itemOpen}>
+                        <div className="pt-1">
 
                       {/* 单题原音复听条 */}
                       <div className="mt-3 flex flex-wrap items-center gap-2 rounded-ctl border border-line bg-surface-sunken/70 px-3 py-2">
@@ -1075,19 +1174,27 @@ export default function SectionDrillReviewView({
                           </div>
                         </Collapsible>
                       </div>
+                        </div>
+                      </Collapsible>
                     </article>
                   )
                 })}
               </Surface>
             )}
+                </>
+              )
+            })()}
           </section>
 
           {/* 02 · 训练中标记的难点句汇总 */}
           {allBookmarkedLines.length > 0 && (
-            <section className="mt-6 space-y-3">
-              <SectionLabel index="02">
-                训练中标记的难点句（{allBookmarkedLines.length} 句）
-              </SectionLabel>
+            <CollapsibleSection
+              variant="header"
+              index="02"
+              title={`训练中标记的难点句（${allBookmarkedLines.length} 句）`}
+              defaultOpen
+              className="mt-6"
+            >
               <Surface elevation="raised" padding="none" className="divide-y divide-line">
                 {allBookmarkedLines.map(({ unit, line, relTimeLabel }) => {
                   const key = `bm-${line.id}`
@@ -1150,15 +1257,18 @@ export default function SectionDrillReviewView({
                   )
                 })}
               </Surface>
-            </section>
+            </CollapsibleSection>
           )}
 
           {/* 03 · Section C 时间轴速记回看 */}
           {allLectureNotes.length > 0 && (
-            <section className="mt-6 space-y-3">
-              <SectionLabel index={allBookmarkedLines.length > 0 ? '03' : '02'}>
-                讲座时间轴速记回看（{allLectureNotes.length} 条）
-              </SectionLabel>
+            <CollapsibleSection
+              variant="header"
+              index={allBookmarkedLines.length > 0 ? '03' : '02'}
+              title={`讲座时间轴速记回看（${allLectureNotes.length} 条）`}
+              defaultOpen
+              className="mt-6"
+            >
               <Surface elevation="raised" padding="none" className="divide-y divide-line">
                 {allLectureNotes.map(({ unit, note, relTimeLabel }) => {
                   const key = `note-${note.id}`
@@ -1209,7 +1319,7 @@ export default function SectionDrillReviewView({
                   )
                 })}
               </Surface>
-            </section>
+            </CollapsibleSection>
           )}
 
           {/* 底部三向闭环动作栏 */}

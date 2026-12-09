@@ -16,7 +16,9 @@ import {
   ArrowLeftIcon,
   Badge,
   Button,
+  ChevronRightIcon,
   ClockIcon,
+  Collapsible,
   Dialog,
   InlineAlert,
   Segmented,
@@ -25,7 +27,7 @@ import {
   type SegmentedOption
 } from '../ui'
 import ReadingAiPanel, { type ReadingAiTrigger } from './ReadingAiPanel'
-import ReadingExamPane, { type ReadingSplitRatio } from './ReadingExamPane'
+import ReadingExamPane, { type ReadingCollapsedPane, type ReadingSplitRatio } from './ReadingExamPane'
 
 export type ReadingWorkspaceMode = 'mock' | 'practice' | 'analysis' | 'readonly'
 
@@ -168,6 +170,7 @@ export default function ReadingWorkspace({
 }: ReadingWorkspaceProps): React.JSX.Element {
   const [currentMode, setCurrentMode] = useState<ReadingWorkspaceMode>(mode)
   const [splitRatio, setSplitRatio] = useState<ReadingSplitRatio>(readSavedSplitRatio)
+  const [collapsedPane, setCollapsedPane] = useState<ReadingCollapsedPane>('none')
   const [detail, setDetail] = useState<ReadingPaperDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<ReadingSectionCode>(
@@ -180,6 +183,7 @@ export default function ReadingWorkspace({
   const [highlightFocus, setHighlightFocus] = useState(mode === 'practice' || mode === 'analysis')
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<ReadingAttemptResult | null>(null)
+  const [scoreSummaryCollapsed, setScoreSummaryCollapsed] = useState(false)
   const [analysisResult, setAnalysisResult] = useState<ReadingAttemptResult | null>(null)
   const [addingUnanswered, setAddingUnanswered] = useState(false)
   const [unansweredAdded, setUnansweredAdded] = useState(false)
@@ -189,6 +193,10 @@ export default function ReadingWorkspace({
   useEffect(() => {
     setCurrentMode(mode)
   }, [mode])
+
+  useEffect(() => {
+    setScoreSummaryCollapsed(false)
+  }, [result])
 
   const handleSplitRatioChange = (next: ReadingSplitRatio): void => {
     setSplitRatio(next)
@@ -450,13 +458,28 @@ export default function ReadingWorkspace({
             )}
 
             {!isReadonlyMode && (
-              <Segmented
-                size="sm"
-                aria-label="双栏分屏比例"
-                value={splitRatio}
-                onChange={handleSplitRatioChange}
-                options={SPLIT_RATIO_OPTIONS}
-              />
+              <>
+                <Segmented<ReadingCollapsedPane>
+                  size="sm"
+                  aria-label="面板折叠"
+                  value={collapsedPane}
+                  onChange={setCollapsedPane}
+                  options={[
+                    { value: 'none', label: '双栏' },
+                    { value: 'right', label: '收起题目' },
+                    { value: 'left', label: '收起文章' }
+                  ]}
+                />
+                {collapsedPane === 'none' && (
+                  <Segmented
+                    size="sm"
+                    aria-label="双栏分屏比例"
+                    value={splitRatio}
+                    onChange={handleSplitRatioChange}
+                    options={SPLIT_RATIO_OPTIONS}
+                  />
+                )}
+              </>
             )}
 
             {!isMockRunning && !isReadonlyMode && (
@@ -522,83 +545,122 @@ export default function ReadingWorkspace({
 
       {/* 交卷成绩汇总条 */}
       {result && (
-        <Surface elevation="raised" padding="md" className="rise-subtle shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-baseline gap-4">
-              <div>
-                <span className="block text-caption text-ink-3">阅读估算得分</span>
-                <span className="tnum font-display text-display font-semibold text-accent">
+        <Surface elevation="raised" padding="none" className="rise-subtle shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <button
+              type="button"
+              aria-expanded={!scoreSummaryCollapsed}
+              onClick={() => setScoreSummaryCollapsed((v) => !v)}
+              className="group flex min-h-8 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-4 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              <ChevronRightIcon
+                size="sm"
+                className={cn(
+                  'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                  !scoreSummaryCollapsed && 'rotate-90'
+                )}
+              />
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-caption text-ink-3">阅读估算得分</span>
+                <span className="tnum font-display text-heading font-semibold text-accent">
                   {result.scaledScore.toFixed(1)}
                 </span>
-                <span className="ml-1 font-mono text-fine text-ink-3">
+                <span className="font-mono text-caption text-ink-3">
                   / {result.maxScaledScore.toFixed(1)}
                 </span>
               </div>
-              <div className="border-l border-line pl-4">
-                <span className="block text-caption text-ink-3">答对题数</span>
-                <span className="tnum font-mono text-heading font-semibold text-ink">
+              <div className="flex items-baseline gap-1.5 border-l border-line pl-4">
+                <span className="text-caption text-ink-3">答对</span>
+                <span className="tnum font-mono text-body font-semibold text-ink">
                   {result.correctCount} / {result.totalCount}
                 </span>
               </div>
-            </div>
+            </button>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {result.sectionStats.map((sec) => (
-                <div
-                  key={sec.code}
-                  className="rounded-ctl border border-line bg-surface-sunken/70 px-3 py-1.5 text-caption"
+            <div className="flex shrink-0 items-center gap-2">
+              {scoreSummaryCollapsed && onGoWrongBook && (
+                <Button
+                  size="xs"
+                  variant={result.items.some((it) => !it.isCorrect) ? 'primary' : 'subtle'}
+                  onClick={onGoWrongBook}
                 >
-                  <span className="font-semibold text-ink">Section {sec.code}：</span>
-                  <span className="tnum font-mono text-ink-2">
-                    {sec.correct}/{sec.total} 题 ({sec.earnedScore.toFixed(1)}/{sec.maxScore.toFixed(1)}分)
-                  </span>
-                </div>
-              ))}
+                  去阅读错题本
+                </Button>
+              )}
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={!scoreSummaryCollapsed}
+                onClick={() => setScoreSummaryCollapsed((v) => !v)}
+              >
+                {scoreSummaryCollapsed ? '展开成绩详情' : '收起成绩详情'}
+              </Button>
             </div>
           </div>
 
-          {(() => {
-            const unansweredIds = result.items
-              .filter((it) => it.selectedLabel === null)
-              .map((it) => it.questionId)
-            const hasWrong = result.items.some((it) => !it.isCorrect)
-            if (unansweredIds.length === 0 && !onGoWrongBook) return null
-            return (
-              <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
-                {unansweredIds.length > 0 && (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    loading={addingUnanswered}
-                    disabled={unansweredAdded}
-                    onClick={async () => {
-                      setAddingUnanswered(true)
-                      try {
-                        const res = await call(() =>
-                          window.api.wrongbook.addReadingBatch(unansweredIds, '未作答')
-                        )
-                        setUnansweredAdded(true)
-                        toast.success(`已将 ${res.added} 道未作答题加入阅读错题本`)
-                      } catch (e) {
-                        toast.error(`加入错题本失败：${e instanceof Error ? e.message : String(e)}`)
-                      } finally {
-                        setAddingUnanswered(false)
-                      }
-                    }}
+          <Collapsible open={!scoreSummaryCollapsed}>
+            <div className="border-t border-line px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {result.sectionStats.map((sec) => (
+                  <div
+                    key={sec.code}
+                    className="rounded-ctl border border-line bg-surface-sunken/70 px-3 py-1.5 text-caption"
                   >
-                    {unansweredAdded
-                      ? '未作答题已加入错题本'
-                      : `将 ${unansweredIds.length} 道未作答题加入错题本`}
-                  </Button>
-                )}
-                {onGoWrongBook && (
-                  <Button size="xs" variant={hasWrong ? 'primary' : 'subtle'} onClick={onGoWrongBook}>
-                    去阅读错题本
-                  </Button>
-                )}
+                    <span className="font-semibold text-ink">Section {sec.code}：</span>
+                    <span className="tnum font-mono text-ink-2">
+                      {sec.correct}/{sec.total} 题 ({sec.earnedScore.toFixed(1)}/
+                      {sec.maxScore.toFixed(1)}分)
+                    </span>
+                  </div>
+                ))}
               </div>
-            )
-          })()}
+
+              {(() => {
+                const unansweredIds = result.items
+                  .filter((it) => it.selectedLabel === null)
+                  .map((it) => it.questionId)
+                const hasWrong = result.items.some((it) => !it.isCorrect)
+                if (unansweredIds.length === 0 && !onGoWrongBook) return null
+                return (
+                  <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-3">
+                    {unansweredIds.length > 0 && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        loading={addingUnanswered}
+                        disabled={unansweredAdded}
+                        onClick={async () => {
+                          setAddingUnanswered(true)
+                          try {
+                            const res = await call(() =>
+                              window.api.wrongbook.addReadingBatch(unansweredIds, '未作答')
+                            )
+                            setUnansweredAdded(true)
+                            toast.success(`已将 ${res.added} 道未作答题加入阅读错题本`)
+                          } catch (e) {
+                            toast.error(
+                              `加入错题本失败：${e instanceof Error ? e.message : String(e)}`
+                            )
+                          } finally {
+                            setAddingUnanswered(false)
+                          }
+                        }}
+                      >
+                        {unansweredAdded
+                          ? '未作答题已加入错题本'
+                          : `将 ${unansweredIds.length} 道未作答题加入错题本`}
+                      </Button>
+                    )}
+                    {onGoWrongBook && (
+                      <Button size="xs" variant={hasWrong ? 'primary' : 'subtle'} onClick={onGoWrongBook}>
+                        去阅读错题本
+                      </Button>
+                    )}
+                  </div>
+                )
+              })()}
+            </div>
+          </Collapsible>
         </Surface>
       )}
 
@@ -613,6 +675,7 @@ export default function ReadingWorkspace({
         analysisMode={isAnalysisMode}
         readingOnly={isReadonlyMode}
         splitRatio={splitRatio}
+        collapsedPane={isReadonlyMode ? 'none' : collapsedPane}
         examStrictMode={isMockRunning}
         showPosHints={showPosHints}
         highlightOptionFocus={highlightFocus}

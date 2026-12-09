@@ -13,6 +13,7 @@ import {
   Button,
   CheckIcon,
   CloseIcon,
+  CollapsibleSection,
   CopyIcon,
   EditIcon,
   EmptyState,
@@ -196,6 +197,9 @@ function buildMarkdownHandout(
 export function AnnotationNotesPanel({
   onOpenSettings
 }: AnnotationNotesPanelProps): React.JSX.Element {
+  const [paperGroupOverrides, setPaperGroupOverrides] = useState<Map<string, boolean>>(
+    () => new Map()
+  )
   const [items, setItems] = useState<TextAnnotationItem[]>([])
   const [colorLabels, setColorLabels] = useState<AnnotationColorLabels>(
     DEFAULT_ANNOTATION_COLOR_LABELS
@@ -837,24 +841,66 @@ export function AnnotationNotesPanel({
           }
         />
       ) : viewMode === 'paper' ? (
-        <div className="space-y-6">
-          {groupedByPaper.map((group) => (
-            <section key={group.paperRef} className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-                <div className="flex items-center gap-2">
-                  <Badge tone="brand">{group.subject === 'reading' ? '阅读' : '听力'}</Badge>
-                  <h3 className="font-serif text-sub font-semibold text-ink">
-                    {group.paperTitle}
-                  </h3>
+        (() => {
+          const hasSearch = search.trim().length > 0
+          const isPaperOpen = (paperRef: string, idx: number): boolean => {
+            if (hasSearch) return true
+            if (paperGroupOverrides.has(paperRef)) return paperGroupOverrides.get(paperRef)!
+            return groupedByPaper.length <= 3 || idx < 2
+          }
+          const allPapersExpanded =
+            groupedByPaper.length > 0 &&
+            groupedByPaper.every((g, idx) => isPaperOpen(g.paperRef, idx))
+          return (
+            <div className="space-y-6">
+              {groupedByPaper.length > 1 && !hasSearch && (
+                <div className="flex items-center justify-end">
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-expanded={allPapersExpanded}
+                    onClick={() => {
+                      const target = !allPapersExpanded
+                      setPaperGroupOverrides(
+                        new Map(groupedByPaper.map((g) => [g.paperRef, target]))
+                      )
+                    }}
+                  >
+                    {allPapersExpanded ? '折叠全部套卷' : '展开全部套卷'}
+                  </Button>
                 </div>
-                <span className="tnum font-mono text-caption text-ink-3">
-                  {group.items.length} 条批注
-                </span>
-              </div>
-              <div className="space-y-3">{group.items.map(renderCard)}</div>
-            </section>
-          ))}
-        </div>
+              )}
+              {groupedByPaper.map((group, idx) => {
+                const isOpen = isPaperOpen(group.paperRef, idx)
+                return (
+                  <CollapsibleSection
+                    key={group.paperRef}
+                    variant="header"
+                    title={group.paperTitle}
+                    badge={
+                      <Badge tone="brand">{group.subject === 'reading' ? '阅读' : '听力'}</Badge>
+                    }
+                    aside={
+                      <span className="tnum font-mono text-caption text-ink-3">
+                        {group.items.length} 条批注
+                      </span>
+                    }
+                    open={isOpen}
+                    onOpenChange={(nextOpen) =>
+                      setPaperGroupOverrides((prev) => {
+                        const next = new Map(prev)
+                        next.set(group.paperRef, nextOpen)
+                        return next
+                      })
+                    }
+                  >
+                    <div className="space-y-3">{group.items.map(renderCard)}</div>
+                  </CollapsibleSection>
+                )
+              })}
+            </div>
+          )
+        })()
       ) : (
         <div className="space-y-3">{filteredItems.map(renderCard)}</div>
       )}

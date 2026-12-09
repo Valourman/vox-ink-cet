@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   CheckIcon,
+  CollapsibleSection,
   CopyIcon,
   ExternalLinkIcon,
   Input,
@@ -17,7 +18,6 @@ import {
   PlatformYoutubeIcon,
   SearchIcon,
   Segmented,
-  Surface,
   toast,
   type IconProps,
   type SegmentedOption
@@ -243,6 +243,7 @@ const RESOURCES: LearningResource[] = [
 export default function ResourcesPage(): React.JSX.Element {
   const [keyword, setKeyword] = useState<string>('四六级听力技巧')
   const [category, setCategory] = useState<ResourceCategory>('all')
+  const [groupOverrides, setGroupOverrides] = useState<Map<string, boolean>>(() => new Map())
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -314,13 +315,19 @@ export default function ResourcesPage(): React.JSX.Element {
 
       <div className="space-y-6">
         {/* 跨平台一键搜课 */}
-        <Surface elevation="raised" padding="md" className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-body font-semibold text-ink">跨平台一键搜课</span>
-            <span className="text-caption text-ink-3">
-              输入考点或关键词，按 Enter 默认在 Bilibili 检索或点击对应平台直达
+        <CollapsibleSection
+          variant="card"
+          title="跨平台一键搜课"
+          summary="Bilibili / YouTube / 小红书 / 知乎"
+          summaryWhenCollapsedOnly
+          aside={
+            <span className="hidden text-caption text-ink-3 sm:inline">
+              按 Enter 默认在 Bilibili 检索
             </span>
-          </div>
+          }
+          defaultOpen
+          bodyClassName="space-y-3 px-4 py-3.5"
+        >
 
           <div className="flex flex-wrap items-center gap-2.5">
             <Input
@@ -384,7 +391,7 @@ export default function ResourcesPage(): React.JSX.Element {
               )
             })}
           </div>
-        </Surface>
+        </CollapsibleSection>
 
         {/* 分类筛选 */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
@@ -394,14 +401,36 @@ export default function ResourcesPage(): React.JSX.Element {
             value={category}
             onChange={setCategory}
           />
-          <span className="tnum font-mono text-fine text-ink-3">
-            共 {filteredResources.length} 项
-          </span>
+          <div className="flex items-center gap-2.5">
+            {category === 'all' && (
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={(['social', 'listening', 'official'] as const).every(
+                  (c) => groupOverrides.get(c) ?? true
+                )}
+                onClick={() => {
+                  const cats = ['social', 'listening', 'official'] as const
+                  const allOpen = cats.every((c) => groupOverrides.get(c) ?? true)
+                  setGroupOverrides(new Map(cats.map((c) => [c, !allOpen])))
+                }}
+              >
+                {(['social', 'listening', 'official'] as const).every(
+                  (c) => groupOverrides.get(c) ?? true
+                )
+                  ? '折叠全部'
+                  : '展开全部'}
+              </Button>
+            )}
+            <span className="tnum font-mono text-fine text-ink-3">
+              共 {filteredResources.length} 项
+            </span>
+          </div>
         </div>
 
         {/* 资源卡片网格 */}
-        <div key={category} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {filteredResources.map((item, idx) => {
+        {(() => {
+          const renderResourceCard = (item: LearningResource, idx: number): React.JSX.Element => {
             const isCopied = copiedId === item.id
             const PlatformIcon = PLATFORM_ICON[item.platform]
             return (
@@ -467,8 +496,53 @@ export default function ResourcesPage(): React.JSX.Element {
                 </div>
               </article>
             )
-          })}
-        </div>
+          }
+
+          if (category === 'all') {
+            const groups = (
+              [
+                { key: 'social', index: '01', title: '视频与社区（B站/抖音/小红书）' },
+                { key: 'listening', index: '02', title: '权威泛听' },
+                { key: 'official', index: '03', title: '官方与工具' }
+              ] as const
+            ).map((g) => ({
+              ...g,
+              items: RESOURCES.filter((r) => r.category === g.key)
+            }))
+
+            return (
+              <div className="space-y-6">
+                {groups.map((g) => (
+                  <CollapsibleSection
+                    key={g.key}
+                    variant="header"
+                    index={g.index}
+                    title={g.title}
+                    badge={<Badge tone="neutral">{g.items.length} 项</Badge>}
+                    open={groupOverrides.get(g.key) ?? true}
+                    onOpenChange={(nextOpen) =>
+                      setGroupOverrides((prev) => {
+                        const next = new Map(prev)
+                        next.set(g.key, nextOpen)
+                        return next
+                      })
+                    }
+                  >
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                      {g.items.map(renderResourceCard)}
+                    </div>
+                  </CollapsibleSection>
+                ))}
+              </div>
+            )
+          }
+
+          return (
+            <div key={category} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {filteredResources.map(renderResourceCard)}
+            </div>
+          )
+        })()}
       </div>
     </div>
   )

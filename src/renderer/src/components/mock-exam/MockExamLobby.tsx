@@ -5,11 +5,14 @@ import type {
   MockLobbyOverview,
   MockOfficialPaperCard
 } from '@shared/types/domain'
+import { cn } from '../../lib/cn'
 import { PageHeader } from '../layout'
 import {
   AlertTriangleIcon,
   Badge,
   Button,
+  ChevronRightIcon,
+  Collapsible,
   Dialog,
   EmptyState,
   Input,
@@ -58,6 +61,8 @@ export default function MockExamLobby({
   const [level, setLevel] = useState<'CET4' | 'CET6'>('CET6')
   const [mode, setMode] = useState<MockExamMode>('strict')
   const [query, setQuery] = useState('')
+  const [rulesOpen, setRulesOpen] = useState(overview.recentSessions.length === 0)
+  const [showAllSessions, setShowAllSessions] = useState(false)
   const [pendingAbandonSession, setPendingAbandonSession] =
     useState<MockIncompleteSessionInfo | null>(null)
   const isBusy = busyAction !== null
@@ -147,39 +152,57 @@ export default function MockExamLobby({
               value={mode}
               onChange={setMode}
             />
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-expanded={rulesOpen}
+              onClick={() => setRulesOpen((v) => !v)}
+              className="ml-auto"
+            >
+              <ChevronRightIcon
+                size="xs"
+                className={cn(
+                  'transition-transform duration-150 motion-reduce:transition-none',
+                  rulesOpen && 'rotate-90'
+                )}
+              />
+              <span>{rulesOpen ? '收起考场流程' : '三阶段考场流程说明'}</span>
+            </Button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 border-t border-line pt-3 text-caption md:grid-cols-3">
-            <div className="rounded-ctl border border-line bg-surface-sunken/50 px-3 py-2.5">
-              <span className="font-mono font-semibold text-accent">Stage 1 · 答题卡 1 正面</span>
-              <p className="mt-1 text-fine font-medium text-ink">Part I 写作（30 分钟）</p>
-              <p className="mt-0.5 text-ink-3">
-                {mode === 'strict'
-                  ? '禁用查词与 AI 提纲，不可提前偷看听力；归零自动切入听力'
-                  : '支持自由切换与暂停，可按个人节奏控制写作用时'}
-              </p>
+          <Collapsible open={rulesOpen}>
+            <div className="grid grid-cols-1 gap-3 border-t border-line pt-3 text-caption md:grid-cols-3">
+              <div className="rounded-ctl border border-line bg-surface-sunken/50 px-3 py-2.5">
+                <span className="font-mono font-semibold text-accent">Stage 1 · 答题卡 1 正面</span>
+                <p className="mt-1 text-fine font-medium text-ink">Part I 写作（30 分钟）</p>
+                <p className="mt-0.5 text-ink-3">
+                  {mode === 'strict'
+                    ? '禁用查词与 AI 提纲，不可提前偷看听力；归零自动切入听力'
+                    : '支持自由切换与暂停，可按个人节奏控制写作用时'}
+                </p>
+              </div>
+              <div className="rounded-ctl border border-line bg-surface-sunken/50 px-3 py-2.5">
+                <span className="font-mono font-semibold text-accent">Stage 2 · 答题卡 1 背面</span>
+                <p className="mt-1 text-fine font-medium text-ink">
+                  Part II 听力（{level === 'CET4' ? '25 分钟' : '30 分钟'}，播完即收卡）
+                </p>
+                <p className="mt-0.5 text-ink-3">
+                  {mode === 'strict'
+                    ? '1.0x 自动播放且禁暂停拖拽，须边听边选；播完立即停笔收缴答题卡 1（无额外涂卡时间）'
+                    : '可自由控制播放进度，音频播完后手动确认收缴答题卡 1 并进入答题卡 2'}
+                </p>
+              </div>
+              <div className="rounded-ctl border border-line bg-surface-sunken/50 px-3 py-2.5">
+                <span className="font-mono font-semibold text-accent">Stage 3 · 答题卡 2</span>
+                <p className="mt-1 text-fine font-medium text-ink">
+                  Part III 阅读 + Part IV 翻译（70 分钟）
+                </p>
+                <p className="mt-0.5 text-ink-3">
+                  阅读建议 40 分钟、翻译建议 30 分钟；70 分钟内可自由切换与打标，归零整卷自动收卷
+                </p>
+              </div>
             </div>
-            <div className="rounded-ctl border border-line bg-surface-sunken/50 px-3 py-2.5">
-              <span className="font-mono font-semibold text-accent">Stage 2 · 答题卡 1 背面</span>
-              <p className="mt-1 text-fine font-medium text-ink">
-                Part II 听力（{level === 'CET4' ? '25 分钟' : '30 分钟'}，播完即收卡）
-              </p>
-              <p className="mt-0.5 text-ink-3">
-                {mode === 'strict'
-                  ? '1.0x 自动播放且禁暂停拖拽，须边听边选；播完立即停笔收缴答题卡 1（无额外涂卡时间）'
-                  : '可自由控制播放进度，音频播完后手动确认收缴答题卡 1 并进入答题卡 2'}
-              </p>
-            </div>
-            <div className="rounded-ctl border border-line bg-surface-sunken/50 px-3 py-2.5">
-              <span className="font-mono font-semibold text-accent">Stage 3 · 答题卡 2</span>
-              <p className="mt-1 text-fine font-medium text-ink">
-                Part III 阅读 + Part IV 翻译（70 分钟）
-              </p>
-              <p className="mt-0.5 text-ink-3">
-                阅读建议 40 分钟、翻译建议 30 分钟；70 分钟内可自由切换与打标，归零整卷自动收卷
-              </p>
-            </div>
-          </div>
+          </Collapsible>
         </Surface>
 
         {/* 智能拼卷兜底卡 */}
@@ -293,9 +316,25 @@ export default function MockExamLobby({
         {/* 历史模考成绩列表 */}
         {overview.recentSessions.length > 0 && (
           <Surface elevation="raised" padding="md" className="space-y-3">
-            <h2 className="text-title font-semibold text-ink">近期 710 分模考记录</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-title font-semibold text-ink">
+                近期 710 分模考记录（{overview.recentSessions.length} 场）
+              </h2>
+              {overview.recentSessions.length > 5 && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-expanded={showAllSessions}
+                  onClick={() => setShowAllSessions((v) => !v)}
+                >
+                  {showAllSessions
+                    ? '收起早期记录'
+                    : `展开全部 ${overview.recentSessions.length} 场`}
+                </Button>
+              )}
+            </div>
             <div className="divide-y divide-line">
-              {overview.recentSessions.map((s) => (
+              {overview.recentSessions.slice(0, 5).map((s) => (
                 <div
                   key={s.id}
                   className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-1"
@@ -332,6 +371,50 @@ export default function MockExamLobby({
                 </div>
               ))}
             </div>
+            {overview.recentSessions.length > 5 && (
+              <Collapsible open={showAllSessions}>
+                <div className="divide-y divide-line border-t border-line">
+                  {overview.recentSessions.slice(5).map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-2.5 last:pb-1"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-fine font-semibold text-ink">{s.title}</span>
+                          <Badge tone={s.mode === 'strict' ? 'brand' : 'neutral'}>
+                            {s.mode === 'strict' ? '严格模式' : '自由模式'}
+                          </Badge>
+                          {s.totalScore !== null ? (
+                            <Badge tone={s.totalScore >= 425 ? 'ok' : 'warn'} className="tnum">
+                              估算总分 {s.totalScore.toFixed(1)} / 710
+                            </Badge>
+                          ) : (
+                            <Badge tone="neutral">客观分已出 · 待评写译</Badge>
+                          )}
+                        </div>
+                        <p className="tnum font-mono text-caption text-ink-3">
+                          听 {s.listeningScore?.toFixed(1) ?? '—'} · 读{' '}
+                          {s.readingScore?.toFixed(1) ?? '—'} · 写{' '}
+                          {s.writingScore?.toFixed(1) ?? '待评'} · 译{' '}
+                          {s.translationScore?.toFixed(1) ?? '待评'}
+                        </p>
+                      </div>
+
+                      <Button
+                        size="sm"
+                        variant="subtle"
+                        disabled={isBusy}
+                        loading={busyAction === `report:${s.id}`}
+                        onClick={() => onViewReport(s.id)}
+                      >
+                        查看成绩单与复盘
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </Collapsible>
+            )}
           </Surface>
         )}
       </div>

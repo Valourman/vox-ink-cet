@@ -14,9 +14,12 @@ import {
   ArrowLeftIcon,
   Badge,
   Button,
+  ChevronRightIcon,
   ClockIcon,
+  CloseIcon,
   Collapsible,
   Dialog,
+  IconButton,
   MarkdownView,
   Segmented,
   Surface,
@@ -438,6 +441,20 @@ export default function WtWorkspace({
     setAiTrigger(null)
   }, [])
 
+  const [promptOpen, setPromptOpen] = useState(true)
+  const [diagnosisOpen, setDiagnosisOpen] = useState(true)
+  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false)
+
+  useEffect(() => {
+    setPromptOpen(true)
+  }, [setKey, taskType])
+
+  useEffect(() => {
+    if (handwritingDiagnosis) {
+      setDiagnosisOpen(true)
+    }
+  }, [handwritingDiagnosis])
+
   const handleInsertOpening = (): void => {
     if (!setDetail?.writing.openingSentence) return
     const opening = setDetail.writing.openingSentence.trim()
@@ -594,6 +611,15 @@ export default function WtWorkspace({
             {/* 30 分钟独立倒计时子组件 */}
             <WtCountdownTimer ref={timerRef} resetKey={`${setKey}-${taskType}`} />
 
+            <Button
+              size="sm"
+              variant={rightPanelCollapsed ? 'primary' : 'outline'}
+              aria-expanded={!rightPanelCollapsed}
+              onClick={() => setRightPanelCollapsed((v) => !v)}
+            >
+              {rightPanelCollapsed ? '展开参考与 AI 栏' : '收起右侧参考栏'}
+            </Button>
+
             {onOpenSettings && (
               <Button size="sm" variant="ghost" onClick={onOpenSettings}>
                 AI 模型设置
@@ -606,43 +632,99 @@ export default function WtWorkspace({
       {/* 双栏主工作区 */}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         {/* 左栏：题面 + 专注编辑器 + 历史记录 */}
-        <div className="space-y-4 lg:col-span-6">
-          <Surface elevation="raised" padding="sm" className="space-y-3 p-4">
+        <div
+          className={cn(
+            'space-y-4',
+            rightPanelCollapsed ? 'mx-auto w-full max-w-4xl lg:col-span-12' : 'lg:col-span-6'
+          )}
+        >
+          <Surface elevation="raised" padding="none">
             {taskType === 'writing' ? (
               <>
-                <div className="flex items-center justify-between gap-2">
-                  <Badge tone="sectionB">
-                    Part I Writing（30 分钟 · {minWords}–{maxWords} 词）
-                  </Badge>
-                </div>
-                <p className="selectable text-body leading-relaxed text-ink">
-                  {setDetail.writing.directions}
-                </p>
-                {setDetail.writing.openingSentence && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-ctl border border-accent/30 bg-accent-soft/45 px-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <span className="text-caption font-semibold text-accent">
-                        指定给定首句（须原样照抄）：
+                <div className="flex items-center justify-between gap-2 px-4 py-3">
+                  <button
+                    type="button"
+                    aria-expanded={promptOpen}
+                    onClick={() => setPromptOpen((v) => !v)}
+                    className="group flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <ChevronRightIcon
+                      size="sm"
+                      className={cn(
+                        'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                        promptOpen && 'rotate-90'
+                      )}
+                    />
+                    <Badge tone="sectionB">
+                      Part I Writing（30 分钟 · {minWords}–{maxWords} 词）
+                    </Badge>
+                    {!promptOpen && (
+                      <span className="min-w-0 flex-1 truncate text-caption text-ink-3">
+                        {setDetail.writing.directions}
                       </span>
-                      <p className="selectable mt-0.5 font-mono text-fine text-ink">
-                        {setDetail.writing.openingSentence}
-                      </p>
-                    </div>
-                    <Button size="sm" variant="subtle" onClick={handleInsertOpening}>
+                    )}
+                  </button>
+                  {!promptOpen && setDetail.writing.openingSentence && (
+                    <Button size="xs" variant="subtle" onClick={handleInsertOpening} className="shrink-0">
                       填入首句
                     </Button>
+                  )}
+                </div>
+                <Collapsible open={promptOpen}>
+                  <div className="space-y-3 border-t border-line px-4 py-3.5">
+                    <p className="selectable text-body leading-relaxed text-ink">
+                      {setDetail.writing.directions}
+                    </p>
+                    {setDetail.writing.openingSentence && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-ctl border border-accent/30 bg-accent-soft/45 px-3 py-2">
+                        <div className="min-w-0 flex-1">
+                          <span className="text-caption font-semibold text-accent">
+                            指定给定首句（须原样照抄）：
+                          </span>
+                          <p className="selectable mt-0.5 font-mono text-fine text-ink">
+                            {setDetail.writing.openingSentence}
+                          </p>
+                        </div>
+                        <Button size="sm" variant="subtle" onClick={handleInsertOpening}>
+                          填入首句
+                        </Button>
+                      </div>
+                    )}
                   </div>
-                )}
+                </Collapsible>
               </>
             ) : (
               <>
-                <div className="flex items-center justify-between gap-2">
-                  <Badge tone="sectionA">Part IV Translation（30 分钟 · 汉译英）</Badge>
-                  <Badge tone="neutral">{setDetail.translation.category}</Badge>
+                <div className="flex items-center justify-between gap-2 px-4 py-3">
+                  <button
+                    type="button"
+                    aria-expanded={promptOpen}
+                    onClick={() => setPromptOpen((v) => !v)}
+                    className="group flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <ChevronRightIcon
+                      size="sm"
+                      className={cn(
+                        'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                        promptOpen && 'rotate-90'
+                      )}
+                    />
+                    <Badge tone="sectionA">Part IV Translation（30 分钟 · 汉译英）</Badge>
+                    <Badge tone="neutral">{setDetail.translation.category}</Badge>
+                    {!promptOpen && (
+                      <span className="min-w-0 flex-1 truncate text-caption text-ink-3">
+                        {setDetail.translation.sourceCn}
+                      </span>
+                    )}
+                  </button>
                 </div>
-                <p className="selectable text-body leading-relaxed text-ink">
-                  {setDetail.translation.sourceCn}
-                </p>
+                <Collapsible open={promptOpen}>
+                  <div className="border-t border-line px-4 py-3.5">
+                    <p className="selectable text-body leading-relaxed text-ink">
+                      {setDetail.translation.sourceCn}
+                    </p>
+                  </div>
+                </Collapsible>
               </>
             )}
           </Surface>
@@ -838,23 +920,47 @@ export default function WtWorkspace({
           </Surface>
 
           {handwritingDiagnosis && (
-            <Surface elevation="raised" padding="sm" className="space-y-2 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Badge tone="brand">手写卷面诊断</Badge>
-                  <span className="text-caption text-ink-3">基于拍照导入时的原始笔迹评估</span>
-                </div>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setHandwritingDiagnosis(null)}
+            <Surface elevation="raised" padding="none">
+              <div className="flex items-center justify-between gap-2 px-4 py-3">
+                <button
+                  type="button"
+                  aria-expanded={diagnosisOpen}
+                  onClick={() => setDiagnosisOpen((v) => !v)}
+                  className="group flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
-                  收起
-                </Button>
+                  <ChevronRightIcon
+                    size="sm"
+                    className={cn(
+                      'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                      diagnosisOpen && 'rotate-90'
+                    )}
+                  />
+                  <Badge tone="brand">手写卷面诊断</Badge>
+                  <span className="truncate text-caption text-ink-3">基于拍照导入时的原始笔迹评估</span>
+                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-expanded={diagnosisOpen}
+                    onClick={() => setDiagnosisOpen((v) => !v)}
+                  >
+                    {diagnosisOpen ? '收起' : '展开'}
+                  </Button>
+                  <IconButton
+                    size="sm"
+                    label="清除手写卷面诊断"
+                    onClick={() => setHandwritingDiagnosis(null)}
+                  >
+                    <CloseIcon size="xs" />
+                  </IconButton>
+                </div>
               </div>
-              <div className="text-fine">
-                <MarkdownView text={handwritingDiagnosis} />
-              </div>
+              <Collapsible open={diagnosisOpen}>
+                <div className="border-t border-line px-4 py-3.5 text-fine">
+                  <MarkdownView text={handwritingDiagnosis} />
+                </div>
+              </Collapsible>
             </Surface>
           )}
 
@@ -910,7 +1016,7 @@ export default function WtWorkspace({
         </div>
 
         {/* 右栏：AI 名师指导 / 范文精析 / 提分词库 */}
-        <div className="space-y-3 lg:col-span-6">
+        <div className={cn('space-y-3 lg:col-span-6', rightPanelCollapsed && 'hidden')}>
           <Segmented
             aria-label="右栏辅助面板切换"
             fullWidth

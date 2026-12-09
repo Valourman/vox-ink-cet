@@ -6,11 +6,11 @@ import {
   ArrowRightIcon,
   Badge,
   Button,
+  CollapsibleSection,
   EmptyState,
   Input,
   SearchIcon,
   Segmented,
-  Surface,
   toast,
   type SegmentedOption
 } from '../ui'
@@ -52,6 +52,7 @@ export default function WtVocabGuidePanel({
   const [query, setQuery] = useState('')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [addedWords, setAddedWords] = useState<Record<string, boolean>>({})
+  const [groupOverrides, setGroupOverrides] = useState<Map<string, boolean>>(() => new Map())
   const copyTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -172,6 +173,48 @@ export default function WtVocabGuidePanel({
     { label: '名词高分替换', items: filteredReplacements.nouns, keyPrefix: 'n' }
   ].filter((s) => s.items.length > 0)
 
+  const defaultOpenLimit = compact ? 1 : 2
+  const activeGroupIds = useMemo(() => {
+    if (section === 'replacements') {
+      return replacementSections.map((g) => `rep:${g.label}`)
+    }
+    if (section === 'connectors') {
+      const ids = filteredConnectors.connectors.map((g) => `conn:${g.group}`)
+      if (filteredConnectors.templates.length > 0) ids.push('conn:__templates__')
+      return ids
+    }
+    return filteredThemes.map((g) => `theme:${g.theme}`)
+  }, [section, replacementSections, filteredConnectors, filteredThemes])
+
+  const isGroupOpen = (groupId: string, idx: number): boolean => {
+    if (normalizedQuery.length > 0) return true
+    if (groupOverrides.has(groupId)) return groupOverrides.get(groupId)!
+    return idx < defaultOpenLimit
+  }
+
+  const allGroupsExpanded =
+    activeGroupIds.length > 0 && activeGroupIds.every((id, idx) => isGroupOpen(id, idx))
+
+  const toggleGroupOpen = (groupId: string, idx: number): void => {
+    const nextOpen = !isGroupOpen(groupId, idx)
+    setGroupOverrides((prev) => {
+      const next = new Map(prev)
+      next.set(groupId, nextOpen)
+      return next
+    })
+  }
+
+  const toggleAllGroups = (): void => {
+    const targetOpen = !allGroupsExpanded
+    setGroupOverrides((prev) => {
+      const next = new Map(prev)
+      for (const id of activeGroupIds) {
+        next.set(id, targetOpen)
+      }
+      return next
+    })
+  }
+
   return (
     <div className="space-y-4">
       <div className={cn('flex flex-wrap items-center justify-between gap-2', compact && 'gap-2')}>
@@ -190,16 +233,29 @@ export default function WtVocabGuidePanel({
           />
         </div>
 
-        <Input
-          type="search"
-          size="sm"
-          aria-label="搜索中文释义或英文表达"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索中文释义 / 英文表达…"
-          leftIcon={<SearchIcon size="sm" />}
-          containerClassName={compact ? 'w-full sm:w-52' : 'w-full sm:w-64'}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {activeGroupIds.length > 1 && normalizedQuery.length === 0 && (
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-expanded={allGroupsExpanded}
+              onClick={toggleAllGroups}
+              className="whitespace-nowrap"
+            >
+              {allGroupsExpanded ? '折叠全部' : '展开全部'}
+            </Button>
+          )}
+          <Input
+            type="search"
+            size="sm"
+            aria-label="搜索中文释义或英文表达"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索中文释义 / 英文表达…"
+            leftIcon={<SearchIcon size="sm" />}
+            containerClassName={compact ? 'w-full sm:w-52' : 'w-full sm:w-64'}
+          />
+        </div>
       </div>
 
       {section === 'replacements' && (
@@ -207,17 +263,18 @@ export default function WtVocabGuidePanel({
           {replacementSections.length === 0 ? (
             <EmptyState title="未找到匹配的替换词" hint="尝试清空搜索词或切换其他分类" />
           ) : (
-            replacementSections.map((group) => (
-              <Surface
+            replacementSections.map((group, idx) => {
+              const groupId = `rep:${group.label}`
+              return (
+              <CollapsibleSection
                 key={group.label}
-                elevation="raised"
-                padding="sm"
-                className={compact ? 'p-3.5' : 'p-4'}
+                variant="card"
+                title={group.label}
+                badge={<Badge tone="brand">{group.items.length} 组</Badge>}
+                open={isGroupOpen(groupId, idx)}
+                onOpenChange={() => toggleGroupOpen(groupId, idx)}
+                bodyClassName={compact ? 'px-3.5 py-2.5' : 'px-4 py-3'}
               >
-                <div className="mb-2.5 flex items-center justify-between">
-                  <h3 className="text-body font-semibold text-ink">{group.label}</h3>
-                  <Badge tone="brand">{group.items.length} 组</Badge>
-                </div>
                 <div className="divide-y divide-line">
                   {group.items.map((item) => {
                     const rowKey = `${group.keyPrefix}:${item.basic}:${item.advanced}`
@@ -281,8 +338,9 @@ export default function WtVocabGuidePanel({
                     )
                   })}
                 </div>
-              </Surface>
-            ))
+              </CollapsibleSection>
+              )
+            })
           )}
         </div>
       )}
@@ -293,14 +351,18 @@ export default function WtVocabGuidePanel({
             <EmptyState title="未找到匹配的句架表达" hint="尝试更换关键词搜索" />
           ) : (
             <>
-              {filteredConnectors.connectors.map((group) => (
-                <Surface
+              {filteredConnectors.connectors.map((group, idx) => {
+                const groupId = `conn:${group.group}`
+                return (
+                <CollapsibleSection
                   key={group.group}
-                  elevation="raised"
-                  padding="sm"
-                  className={compact ? 'p-3.5' : 'p-4'}
+                  variant="card"
+                  title={group.group}
+                  badge={<Badge tone="neutral">{group.items.length} 条</Badge>}
+                  open={isGroupOpen(groupId, idx)}
+                  onOpenChange={() => toggleGroupOpen(groupId, idx)}
+                  bodyClassName={compact ? 'px-3.5 py-2.5' : 'px-4 py-3'}
                 >
-                  <h3 className="mb-2.5 text-body font-semibold text-ink">{group.group}</h3>
                   <div className="space-y-2">
                     {group.items.map((item) => {
                       const key = `conn:${group.group}:${item.en}`
@@ -337,16 +399,21 @@ export default function WtVocabGuidePanel({
                       )
                     })}
                   </div>
-                </Surface>
-              ))}
+                </CollapsibleSection>
+                )
+              })}
 
               {filteredConnectors.templates.length > 0 && (
-                <Surface
-                  elevation="raised"
-                  padding="sm"
-                  className={compact ? 'p-3.5' : 'p-4'}
+                <CollapsibleSection
+                  variant="card"
+                  title="黄金结构框架模板"
+                  badge={<Badge tone="brand">{filteredConnectors.templates.length} 套</Badge>}
+                  open={isGroupOpen('conn:__templates__', filteredConnectors.connectors.length)}
+                  onOpenChange={() =>
+                    toggleGroupOpen('conn:__templates__', filteredConnectors.connectors.length)
+                  }
+                  bodyClassName={compact ? 'px-3.5 py-2.5' : 'px-4 py-3'}
                 >
-                  <h3 className="mb-2.5 text-body font-semibold text-ink">黄金结构框架模板</h3>
                   <div className="space-y-2.5">
                     {filteredConnectors.templates.map((tpl) => {
                       const key = `tpl:${tpl.title}:${tpl.en}`
@@ -392,7 +459,7 @@ export default function WtVocabGuidePanel({
                       )
                     })}
                   </div>
-                </Surface>
+                </CollapsibleSection>
               )}
             </>
           )}
@@ -404,17 +471,18 @@ export default function WtVocabGuidePanel({
           {filteredThemes.length === 0 ? (
             <EmptyState title="未找到匹配的翻译主题词" hint="尝试更换关键词搜索" />
           ) : (
-            filteredThemes.map((group) => (
-              <Surface
+            filteredThemes.map((group, idx) => {
+              const groupId = `theme:${group.theme}`
+              return (
+              <CollapsibleSection
                 key={group.theme}
-                elevation="raised"
-                padding="sm"
-                className={compact ? 'p-3.5' : 'p-4'}
+                variant="card"
+                title={group.theme}
+                badge={<Badge tone="neutral">{group.items.length} 词</Badge>}
+                open={isGroupOpen(groupId, idx)}
+                onOpenChange={() => toggleGroupOpen(groupId, idx)}
+                bodyClassName={compact ? 'px-3.5 py-2.5' : 'px-4 py-3'}
               >
-                <div className="mb-2.5 flex items-center justify-between">
-                  <h3 className="text-body font-semibold text-ink">{group.theme}</h3>
-                  <Badge tone="neutral">{group.items.length} 词</Badge>
-                </div>
                 <div className="divide-y divide-line">
                   {group.items.map((item) => {
                     const key = `theme:${group.theme}:${item.zh}:${item.en}`
@@ -471,8 +539,9 @@ export default function WtVocabGuidePanel({
                     )
                   })}
                 </div>
-              </Surface>
-            ))
+              </CollapsibleSection>
+              )
+            })
           )}
         </div>
       )}

@@ -57,10 +57,12 @@ import {
   BookOpenIcon,
   Button,
   ChevronLeftIcon,
+  ChevronRightIcon,
   Dialog,
   Kbd,
   LockIcon,
   MoonIcon,
+  PenLineIcon,
   Segmented,
   SunIcon,
   Surface,
@@ -122,6 +124,9 @@ export default function SectionDrillSessionPage({
   const [forceConfirmSubmit, setForceConfirmSubmit] = useState(false)
   const [vocabModalOpen, setVocabModalOpen] = useState(false)
   const [aiPreviewOpen, setAiPreviewOpen] = useState(false)
+  const [notesCollapsed, setNotesCollapsed] = useState(false)
+  const [footerHintsOpen, setFooterHintsOpen] = useState(true)
+  const [paneFocus, setPaneFocus] = useState<'both' | 'transcript-only' | 'questions-only'>('both')
   const [locateRequest, setLocateRequest] = useState<{
     transcriptId: number
     nonce: number
@@ -582,9 +587,12 @@ export default function SectionDrillSessionPage({
       }
       if (isLecture && matchesShortcut(event, 'sectionDrill.focusNotes', custom)) {
         event.preventDefault()
+        setNotesCollapsed(false)
         setRightTab('notes')
         setNarrowTab('notes')
-        requestAnimationFrame(() => notesInputRef.current?.focus())
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => notesInputRef.current?.focus())
+        })
         return
       }
 
@@ -930,7 +938,7 @@ export default function SectionDrillSessionPage({
     </div>
   )
 
-  const notesPanel =
+  const renderNotesPanel = (onCollapse?: () => void): React.JSX.Element | null =>
     currentUnit && isLecture ? (
       <LectureNotesPanel
         unit={currentUnit}
@@ -938,6 +946,7 @@ export default function SectionDrillSessionPage({
         canSeek={canSeek}
         inputRef={notesInputRef}
         focusShortcutLabel={focusNotesLabel}
+        onCollapse={onCollapse}
         onAddNote={(timeMs, text) =>
           useSectionDrillStore.getState().addLectureNote(currentUnit.unitKey, timeMs, text)
         }
@@ -1025,6 +1034,33 @@ export default function SectionDrillSessionPage({
           {!isPostReviewStudio && <ElapsedTimer startedAt={startedAtMs} />}
 
           <div className="app-no-drag ml-auto flex shrink-0 items-center gap-2">
+            {!isTimedLocked && (
+              <div className="hidden @[1060px]/studio:block min-[1180px]:block">
+                <Segmented<'both' | 'transcript-only' | 'questions-only'>
+                  size="sm"
+                  aria-label="面板折叠布局"
+                  value={paneFocus}
+                  onChange={setPaneFocus}
+                  options={[
+                    { value: 'both', label: '双栏' },
+                    { value: 'transcript-only', label: '收起题栏' },
+                    { value: 'questions-only', label: '收起原文' }
+                  ]}
+                />
+              </div>
+            )}
+            {isLecture && (
+              <Button
+                variant={notesCollapsed ? 'primary' : 'outline'}
+                size="sm"
+                aria-expanded={!notesCollapsed}
+                leftIcon={<PenLineIcon size="xs" />}
+                onClick={() => setNotesCollapsed((v) => !v)}
+                className="hidden min-[1560px]:inline-flex"
+              >
+                {notesCollapsed ? '展开速记栏' : '收起速记栏'}
+              </Button>
+            )}
             {!isTimedLocked && currentUnit && currentUnit.vocabScan.length > 0 && (
               <Button
                 variant="outline"
@@ -1139,16 +1175,42 @@ export default function SectionDrillSessionPage({
         </div>
 
         {/* 响应式多栏网格 */}
+        {(() => {
+          const effectivePaneFocus = isTimedLocked ? 'both' : paneFocus
+          const gridColsClass =
+            effectivePaneFocus === 'questions-only'
+              ? isLecture
+                ? notesCollapsed
+                  ? '@[1060px]/studio:grid-cols-1 @[1520px]/studio:grid-cols-[minmax(0,1fr)_44px]'
+                  : '@[1060px]/studio:grid-cols-1 @[1520px]/studio:grid-cols-[minmax(0,1fr)_320px]'
+                : '@[1060px]/studio:grid-cols-1'
+              : effectivePaneFocus === 'transcript-only'
+                ? isLecture
+                  ? notesCollapsed
+                    ? '@[1060px]/studio:grid-cols-[minmax(0,1fr)] @[1520px]/studio:grid-cols-[minmax(0,1fr)_44px]'
+                    : '@[1060px]/studio:grid-cols-[minmax(0,1fr)] @[1520px]/studio:grid-cols-[minmax(0,1fr)_320px]'
+                  : '@[1060px]/studio:grid-cols-1'
+                : isLecture
+                  ? notesCollapsed
+                    ? '@[1060px]/studio:grid-cols-[minmax(0,1.34fr)_minmax(380px,1fr)] @[1520px]/studio:grid-cols-[minmax(0,1.28fr)_minmax(380px,1fr)_44px]'
+                    : '@[1060px]/studio:grid-cols-[minmax(0,1.34fr)_minmax(380px,1fr)] @[1520px]/studio:grid-cols-[minmax(0,1.18fr)_minmax(360px,1fr)_320px]'
+                  : '@[1060px]/studio:grid-cols-[minmax(0,1.38fr)_minmax(380px,1fr)]'
+
+          return (
         <div
           className={cn(
             'grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden',
-            isLecture
-              ? '@[1060px]/studio:grid-cols-[minmax(0,1.34fr)_minmax(380px,1fr)] @[1520px]/studio:grid-cols-[minmax(0,1.18fr)_minmax(360px,1fr)_320px]'
-              : '@[1060px]/studio:grid-cols-[minmax(0,1.38fr)_minmax(380px,1fr)]'
+            gridColsClass
           )}
         >
           {/* 左栏：统一精听音频控制台 + 差异化原文视图 */}
-          <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
+          <div
+            className={cn(
+              'flex min-h-0 flex-col gap-3 overflow-hidden',
+              effectivePaneFocus === 'questions-only' &&
+                '@[1060px]/studio:col-span-1 @[1060px]/studio:row-span-1 @[1060px]/studio:shrink-0'
+            )}
+          >
             {currentUnit?.audioUrl ? (
               <UnitAudioConsole
                 audioUrl={currentUnit.audioUrl}
@@ -1191,11 +1253,15 @@ export default function SectionDrillSessionPage({
               </Surface>
             )}
 
-            {/* 原文区：桌面常驻，窄屏仅 narrowTab === 'transcript' 时展示 */}
+            {/* 原文区：桌面常驻，窄屏仅 narrowTab === 'transcript' 时展示；收起原文态隐藏 */}
             <div
               className={cn(
                 'min-h-0 flex-1 flex-col overflow-hidden',
-                narrowTab === 'transcript' ? 'flex' : 'hidden @[1060px]/studio:flex'
+                effectivePaneFocus === 'questions-only'
+                  ? 'hidden'
+                  : narrowTab === 'transcript'
+                    ? 'flex'
+                    : 'hidden @[1060px]/studio:flex'
               )}
             >
               {transcriptView}
@@ -1209,13 +1275,22 @@ export default function SectionDrillSessionPage({
             )}
             {narrowTab === 'notes' && isLecture && (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden @[1060px]/studio:hidden">
-                {notesPanel}
+                {renderNotesPanel()}
               </div>
             )}
           </div>
 
           {/* 中/右栏：标准桌面与超宽屏题目作答区（标准桌面 Section C 支持作答/速记 Tab） */}
-          <div className="hidden min-h-0 flex-col gap-3 overflow-hidden @[1060px]/studio:flex">
+          <div
+            className={cn(
+              'hidden min-h-0 flex-col gap-3 overflow-hidden',
+              effectivePaneFocus === 'transcript-only'
+                ? '@[1060px]/studio:hidden'
+                : '@[1060px]/studio:flex',
+              effectivePaneFocus === 'questions-only' &&
+                '@[1060px]/studio:col-start-1'
+            )}
+          >
             {isLecture && (
               <div className="flex shrink-0 items-center justify-between @[1520px]/studio:hidden">
                 <Segmented
@@ -1230,7 +1305,7 @@ export default function SectionDrillSessionPage({
 
             {isLecture && rightTab === 'notes' ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden @[1520px]/studio:hidden">
-                {notesPanel}
+                {renderNotesPanel()}
               </div>
             ) : null}
 
@@ -1244,58 +1319,114 @@ export default function SectionDrillSessionPage({
             </div>
           </div>
 
-          {/* 超宽屏第三栏（>=1520px 内容区，对应 >=1600px 桌面）：Section C 常驻讲座速记板 */}
+          {/* 超宽屏第三栏（>=1520px 内容区，对应 >=1600px 桌面）：Section C 常驻/可折叠讲座速记板 */}
           {isLecture && (
-            <div className="hidden min-h-0 flex-col overflow-hidden @[1520px]/studio:flex">
-              {notesPanel}
+            <div
+              className={cn(
+                'hidden min-h-0 flex-col overflow-hidden @[1520px]/studio:flex',
+                effectivePaneFocus === 'questions-only' && '@[1520px]/studio:col-start-2 @[1520px]/studio:row-start-1 @[1520px]/studio:row-span-2'
+              )}
+            >
+              {notesCollapsed ? (
+                <Surface elevation="raised" padding="none" className="flex h-full flex-col overflow-hidden">
+                  <button
+                    type="button"
+                    aria-expanded={false}
+                    aria-label="展开讲座速记与大纲"
+                    title="展开讲座速记与大纲"
+                    onClick={() => setNotesCollapsed(false)}
+                    className="group flex h-full w-full cursor-pointer flex-col items-center justify-between py-3 text-ink-2 transition-colors hover:bg-surface-sunken/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <ChevronLeftIcon size="sm" className="shrink-0 text-ink-3 group-hover:text-accent" />
+                    <div className="flex flex-col items-center gap-2">
+                      <PenLineIcon size="sm" className="shrink-0 text-accent" />
+                      <span className="text-caption font-medium tracking-widest [writing-mode:vertical-rl]">
+                        讲座速记与大纲
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-center gap-1">
+                      <Badge tone={currentNotes.length > 0 ? 'brand' : 'neutral'} className="tnum px-1.5 py-0 text-micro">
+                        {currentNotes.length}
+                      </Badge>
+                      {focusNotesLabel && <Kbd>{focusNotesLabel}</Kbd>}
+                    </div>
+                  </button>
+                </Surface>
+              ) : (
+                renderNotesPanel(() => setNotesCollapsed(true))
+              )}
             </div>
           )}
         </div>
+          )
+        })()}
 
-        {/* 底部极简快捷键提示条 */}
-        <footer className="mt-2 hidden shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-1.5 text-caption text-ink-3 @[1060px]/studio:flex">
-          <span className="flex items-center gap-1">
-            <Kbd>Space</Kbd> 播放/暂停
-          </span>
-          {canSeek && (
-            <>
+        {/* 底部极简快捷键提示条（支持收起） */}
+        <footer className="mt-2 hidden shrink-0 items-center justify-between gap-2 border-t border-line pt-1.5 text-caption text-ink-3 @[1060px]/studio:flex">
+          {footerHintsOpen ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span className="flex items-center gap-1">
-                <Kbd>,</Kbd>
-                <Kbd>.</Kbd> ±3s
+                <Kbd>Space</Kbd> 播放/暂停
+              </span>
+              {canSeek && (
+                <>
+                  <span className="flex items-center gap-1">
+                    <Kbd>,</Kbd>
+                    <Kbd>.</Kbd> ±3s
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Kbd>←</Kbd>
+                    <Kbd>→</Kbd> 跳句
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Kbd>R</Kbd> 单句复读
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Kbd>-</Kbd>
+                    <Kbd>=</Kbd> 倍速
+                  </span>
+                </>
+              )}
+              {!isTimedLocked && (
+                <span className="flex items-center gap-1">
+                  <Kbd>T</Kbd> 字幕遮罩
+                </span>
+              )}
+              <span className="flex items-center gap-1">
+                <Kbd>M</Kbd> 难点书签
               </span>
               <span className="flex items-center gap-1">
-                <Kbd>←</Kbd>
-                <Kbd>→</Kbd> 跳句
+                <Kbd>J</Kbd>
+                <Kbd>K</Kbd> 切题
               </span>
               <span className="flex items-center gap-1">
-                <Kbd>R</Kbd> 单句复读
+                <Kbd>A–D</Kbd> 选答 / <Kbd>Shift+A–D</Kbd> 排除 / <Kbd>F</Kbd> 标旗
               </span>
-              <span className="flex items-center gap-1">
-                <Kbd>-</Kbd>
-                <Kbd>=</Kbd> 倍速
-              </span>
-            </>
+              {isLecture && (
+                <span className="flex items-center gap-1">
+                  <Kbd>{focusNotesLabel}</Kbd> 速记
+                </span>
+              )}
+            </div>
+          ) : (
+            <span className="text-micro text-ink-4">快捷键提示已收起</span>
           )}
-          {!isTimedLocked && (
-            <span className="flex items-center gap-1">
-              <Kbd>T</Kbd> 字幕遮罩
-            </span>
-          )}
-          <span className="flex items-center gap-1">
-            <Kbd>M</Kbd> 难点书签
-          </span>
-          <span className="flex items-center gap-1">
-            <Kbd>J</Kbd>
-            <Kbd>K</Kbd> 切题
-          </span>
-          <span className="flex items-center gap-1">
-            <Kbd>A–D</Kbd> 选答 / <Kbd>Shift+A–D</Kbd> 排除 / <Kbd>F</Kbd> 标旗
-          </span>
-          {isLecture && (
-            <span className="flex items-center gap-1">
-              <Kbd>{focusNotesLabel}</Kbd> 速记
-            </span>
-          )}
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-expanded={footerHintsOpen}
+            onClick={() => setFooterHintsOpen((v) => !v)}
+            className="ml-auto shrink-0"
+          >
+            <ChevronRightIcon
+              size="xs"
+              className={cn(
+                'transition-transform duration-150 motion-reduce:transition-none',
+                footerHintsOpen && 'rotate-90'
+              )}
+            />
+            <span>{footerHintsOpen ? '收起快捷键' : '快捷键'}</span>
+          </Button>
         </footer>
       </main>
 

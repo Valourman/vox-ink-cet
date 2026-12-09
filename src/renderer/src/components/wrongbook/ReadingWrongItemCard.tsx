@@ -125,8 +125,12 @@ export function ReadingWrongItemCard({
     setShowAnswer(false)
   }
 
-  // 已掌握且未就地作答时默认折叠
+  // 折叠态且未就地作答时显示一行摘要
   if (!expanded && tryPick === null) {
+    const masteredLabel =
+      item.mastered === 2 ? '已掌握' : item.mastered === 1 ? '模糊' : '未掌握'
+    const masteredTone =
+      item.mastered === 2 ? 'ok' : item.mastered === 1 ? 'warn' : 'bad'
     return (
       <Surface elevation="flat" padding="none" className="px-4 py-2.5">
         <div className="flex items-center gap-2">
@@ -145,7 +149,7 @@ export function ReadingWrongItemCard({
             type="button"
             onClick={onToggle}
             aria-expanded={false}
-            className="flex min-h-7 flex-1 items-center gap-2.5 text-left"
+            className="flex min-h-7 flex-1 cursor-pointer items-center gap-2.5 text-left"
           >
             <span className="tnum shrink-0 font-mono text-fine font-medium text-ink-3">
               #{String(item.qNo).padStart(2, '0')}
@@ -153,7 +157,7 @@ export function ReadingWrongItemCard({
             <span className="min-w-0 flex-1 truncate text-fine text-ink-2">
               {item.paperTitle} · {SECTION_LABELS[item.sectionCode]}
             </span>
-            <Badge tone="ok">已掌握</Badge>
+            <Badge tone={masteredTone}>{masteredLabel}</Badge>
             <ChevronRightIcon size="sm" className="shrink-0 text-ink-3" />
           </button>
         </div>

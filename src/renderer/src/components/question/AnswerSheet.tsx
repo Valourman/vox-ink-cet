@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { SectionCode } from '@shared/types/domain'
 import type { AnswerRecord } from '../../stores/attempt.store'
-import { Button, Dialog, InlineAlert, Surface } from '../ui'
+import { Button, ChevronRightIcon, Collapsible, Dialog, InlineAlert, Surface } from '../ui'
 import { cn } from '../../lib/cn'
 
 export interface AnswerSheetItem {
@@ -51,6 +51,7 @@ export default function AnswerSheet({
   onSubmit
 }: AnswerSheetProps): React.JSX.Element {
   const [internalConfirming, setInternalConfirming] = useState(false)
+  const [gridOpen, setGridOpen] = useState(true)
   const isConfirming = forceOpenConfirm || internalConfirming
 
   const handleCloseConfirm = (): void => {
@@ -84,17 +85,42 @@ export default function AnswerSheet({
 
   return (
     <Surface elevation="raised" padding="none">
-      <div className="flex items-baseline justify-between gap-2 border-b border-line px-5 py-3">
-        <h2 className="text-body font-semibold text-ink">答题卡</h2>
-        <div className="flex items-baseline gap-3 font-mono text-caption tnum">
+      <button
+        type="button"
+        aria-expanded={gridOpen}
+        onClick={() => setGridOpen((v) => !v)}
+        className="group flex w-full cursor-pointer items-center justify-between gap-2 border-b border-line px-5 py-3 text-left transition-colors hover:bg-surface-sunken/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        <div className="flex items-center gap-2">
+          <ChevronRightIcon
+            size="sm"
+            className={cn(
+              'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+              gridOpen && 'rotate-90'
+            )}
+          />
+          <h2 className="text-body font-semibold text-ink group-hover:text-accent">答题卡</h2>
+        </div>
+        <div className="flex items-center gap-3 font-mono text-caption tnum">
           <span className="text-ink">
             已答 {answered} <span className="text-ink-3">/ {total}</span>
           </span>
           <span className="text-warn">标记 {flagged}</span>
+          <span
+            className={cn(
+              'rounded-pill border px-2 py-0.5 font-sans text-micro transition-colors',
+              gridOpen
+                ? 'border-line bg-surface-sunken/60 text-ink-3'
+                : 'border-accent/35 bg-accent-soft/75 font-medium text-accent'
+            )}
+          >
+            {gridOpen ? '收起' : '展开'}
+          </span>
         </div>
-      </div>
+      </button>
 
-      <div className="px-5 py-4">
+      <Collapsible open={gridOpen}>
+        <div className="px-5 py-4">
         <div className="grid grid-cols-5 gap-2">
           {items.map((item) => {
             const record = answers[item.questionId]
@@ -151,7 +177,8 @@ export default function AnswerSheet({
             标记
           </span>
         </div>
-      </div>
+        </div>
+      </Collapsible>
 
       <div className="border-t border-line px-5 py-3">
         {submitError && (

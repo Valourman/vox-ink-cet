@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   CheckIcon,
+  CollapsibleSection,
   Divider,
   EyeIcon,
   EyeOffIcon,
@@ -268,31 +269,40 @@ export function AiSettingsSection(props: AiSettingsSectionProps): React.JSX.Elem
       <Divider />
 
       {/* 手写识图视觉模型（可选） */}
-      <div className="space-y-3">
+      <CollapsibleSection
+        variant="card"
+        title="手写识图视觉模型（可选）"
+        summary={
+          visionModel.trim() ||
+          (config?.hasVisionKey || visionBaseUrl.trim() ? '已配置独立视觉通道' : '当前：复用主模型')
+        }
+        summaryWhenCollapsedOnly
+        defaultOpen={Boolean(
+          visionModel.trim() || visionBaseUrl.trim() || config?.hasVisionKey
+        )}
+        aside={
+          <Button
+            size="xs"
+            variant="outline"
+            loading={testingVision}
+            onClick={() => void handleTestVision()}
+          >
+            {testingVision ? '视觉测试中…' : '测试视觉模型连通性'}
+          </Button>
+        }
+        bodyClassName="space-y-3 px-4 py-3.5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-fine font-semibold text-ink">手写识图视觉模型（可选）</p>
-            <p className="text-caption text-ink-3">
-              如 <code className="font-mono">deepseek-chat</code> 不支持识图，可在此单独指定免费/低价多模态模型；留空默认复用主模型。
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              size="xs"
-              variant="outline"
-              loading={testingVision}
-              onClick={() => void handleTestVision()}
-            >
-              {testingVision ? '视觉测试中…' : '测试视觉模型连通性'}
-            </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() => setShowVisionAdvanced((v) => !v)}
-            >
-              {showVisionAdvanced ? '收起独立接口/密钥' : '配置独立视觉接口/密钥'}
-            </Button>
-          </div>
+          <p className="text-caption text-ink-3">
+            如 <code className="font-mono">deepseek-chat</code> 不支持识图，可在此单独指定免费/低价多模态模型；留空默认复用主模型。
+          </p>
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => setShowVisionAdvanced((v) => !v)}
+          >
+            {showVisionAdvanced ? '收起独立接口/密钥' : '配置独立视觉接口/密钥'}
+          </Button>
         </div>
 
         <Input
@@ -407,7 +417,7 @@ export function AiSettingsSection(props: AiSettingsSectionProps): React.JSX.Elem
             <span className="whitespace-pre-line">{visionTestResult.message}</span>
           </InlineAlert>
         )}
-      </div>
+      </CollapsibleSection>
 
       <Divider />
 

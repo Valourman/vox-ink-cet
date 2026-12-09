@@ -123,6 +123,7 @@ export default function ResultPage({
   backLabel = '返回听力真题'
 }: ResultPageProps): React.JSX.Element {
   const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [certOpen, setCertOpen] = useState(true)
   const [detailFilter, setDetailFilter] = useState<DetailFilter>('all')
   const [addingUnanswered, setAddingUnanswered] = useState(false)
   const [unansweredAdded, setUnansweredAdded] = useState(false)
@@ -396,13 +397,39 @@ export default function ResultPage({
             <div className="rounded-ctl border border-line px-5 py-6 sm:px-8 sm:py-7">
               {/* 证书发行眉栏 */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3 font-mono text-caption tracking-wider text-ink-3 uppercase">
-                <span>Acoustic Assessment Certificate</span>
-                <span className="tnum">
-                  {paperLabel} · 用时 {formatClock(result.durationMs)}
-                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>Acoustic Assessment Certificate</span>
+                  {!certOpen && (
+                    <span className="tnum font-semibold text-ink normal-case">
+                      {result.scaledScore.toFixed(1)} / 248.5 · 正确率 {accuracyPct}%
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3 normal-case">
+                  <span className="tnum">
+                    {paperLabel} · 用时 {formatClock(result.durationMs)}
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-expanded={certOpen}
+                    onClick={() => setCertOpen((v) => !v)}
+                  >
+                    <ChevronRightIcon
+                      size="xs"
+                      className={cn(
+                        'transition-transform duration-150 motion-reduce:transition-none',
+                        certOpen && 'rotate-90'
+                      )}
+                    />
+                    <span>{certOpen ? '收起详情' : '展开详情'}</span>
+                  </Button>
+                </div>
               </div>
 
-              {/* 总分 count-up 与估算分标注 */}
+              <Collapsible open={certOpen}>
+                <div>
+                  {/* 总分 count-up 与估算分标注 */}
               <div className="mt-6 flex flex-col items-center text-center">
                 <div className="flex items-baseline gap-2.5">
                   <span
@@ -557,6 +584,8 @@ export default function ResultPage({
                   })}
                 </div>
               </div>
+                </div>
+              </Collapsible>
             </div>
           </Surface>
 

@@ -13,7 +13,7 @@ import type { WrongBookSummary } from '@shared/types/wrongbook'
 import { cn } from '../../lib/cn'
 import { call } from '../../lib/ipc'
 import { useSettingsStore } from '../../stores/settings.store'
-import { Badge, Button, Surface, toast } from '../ui'
+import { Badge, Button, ChevronRightIcon, Collapsible, Surface, toast } from '../ui'
 
 interface TodayDashboardBarProps {
   statsOverview: StatsOverview | null
@@ -52,6 +52,7 @@ export function TodayDashboardBar({
   )
   const [wbSummary, setWbSummary] = useState<WrongBookSummary | null>(null)
   const [drilling, setDrilling] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -171,133 +172,180 @@ export function TodayDashboardBar({
   return (
     <Surface
       elevation="flat"
-      padding="sm"
-      className="mt-4 flex flex-wrap items-center justify-between gap-3 border-line bg-surface-sunken/45"
+      padding="none"
+      className="mt-4 border-line bg-surface-sunken/45 px-3.5 py-2.5"
     >
-      <div className="flex flex-wrap items-center gap-4">
-        {/* 考期倒计时 */}
-        <div className="flex items-center gap-2">
-          {countdownDays !== null ? (
-            <button
-              type="button"
-              onClick={onOpenGoalSettings}
-              title="点击修改目标考期与每日学习目标"
-              className="rounded-pill transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              <Badge
-                tone={countdownDays <= 14 ? 'warn' : 'brand'}
-                className="tnum cursor-pointer font-mono"
-              >
+      {collapsed ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3 text-caption text-ink-2">
+            <span className="font-medium text-ink">今日学习看板</span>
+            {countdownDays !== null && (
+              <Badge tone={countdownDays <= 14 ? 'warn' : 'brand'} className="tnum font-mono">
                 {countdownDays > 0
                   ? `距考期 ${countdownDays} 天`
                   : countdownDays === 0
                     ? '今日开考'
-                    : '考期已过 · 点击更新'}
+                    : '考期已过'}
               </Badge>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenGoalSettings}
-              className="inline-flex min-h-6 items-center rounded-pill border border-dashed border-line-strong px-2.5 py-0.5 text-caption text-ink-3 transition-colors hover:border-accent/50 hover:text-accent"
-            >
-              + 设定考期倒计时
-            </button>
-          )}
-        </div>
-
-        {/* 今日专注目标 */}
-        <div className="flex items-center gap-2 text-caption text-ink-2">
-          <span className="text-ink-3">今日专注</span>
-          <div
-            role="progressbar"
-            aria-label="今日专注进度"
-            aria-valuemin={0}
-            aria-valuenow={todayMinutes}
-            aria-valuemax={Math.max(1, dailyGoalMinutes)}
-            aria-valuetext={`${todayMinutes} / ${dailyGoalMinutes} 分钟`}
-            className="h-1.5 w-20 overflow-hidden rounded-pill bg-surface-sunken ring-1 ring-line"
-          >
-            <div
-              className="h-full rounded-pill bg-accent transition-[width] duration-200"
-              style={{ width: `${goalPct}%` }}
-            />
-          </div>
-          <span className="tnum font-mono text-ink">
-            {todayMinutes}/{dailyGoalMinutes}m
-          </span>
-        </div>
-
-        {/* 待办提醒：到期词与待清错题 */}
-        {wbSummary && (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onNavigateTab('vocab')}
-              className="inline-flex items-center gap-1.5 rounded-ctl border border-line bg-surface px-2.5 py-1 text-caption text-ink-2 transition-colors hover:border-accent/45 hover:text-accent"
-            >
-              <span>到期词汇</span>
-              <span
-                className={cn(
-                  'tnum font-mono font-semibold',
-                  wbSummary.vocabDueCount > 0 ? 'text-accent' : 'text-ink'
-                )}
-              >
-                {wbSummary.vocabDueCount}
+            )}
+            <span className="tnum font-mono text-ink-3">
+              专注 {todayMinutes}/{dailyGoalMinutes}m
+            </span>
+            {wbSummary && (
+              <span className="tnum font-mono text-ink-3">
+                到期词 {wbSummary.vocabDueCount} · 待清错题 {totalPendingWrong}
               </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('wrongbook')}
-              className="inline-flex items-center gap-1.5 rounded-ctl border border-line bg-surface px-2.5 py-1 text-caption text-ink-2 transition-colors hover:border-accent/45 hover:text-accent"
-            >
-              <span>待清错题</span>
-              <span
-                className={cn(
-                  'tnum font-mono font-semibold',
-                  totalPendingWrong > 0 ? 'text-warn' : 'text-ink'
-                )}
-              >
-                {totalPendingWrong}
-              </span>
-            </button>
+            )}
           </div>
-        )}
-      </div>
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-expanded={false}
+            onClick={() => setCollapsed(false)}
+          >
+            <ChevronRightIcon size="xs" />
+            <span>展开看板</span>
+          </Button>
+        </div>
+      ) : (
+        <Collapsible open={!collapsed}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4">
+              {/* 考期倒计时 */}
+              <div className="flex items-center gap-2">
+                {countdownDays !== null ? (
+                  <button
+                    type="button"
+                    onClick={onOpenGoalSettings}
+                    title="点击修改目标考期与每日学习目标"
+                    className="rounded-pill transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <Badge
+                      tone={countdownDays <= 14 ? 'warn' : 'brand'}
+                      className="tnum cursor-pointer font-mono"
+                    >
+                      {countdownDays > 0
+                        ? `距考期 ${countdownDays} 天`
+                        : countdownDays === 0
+                          ? '今日开考'
+                          : '考期已过 · 点击更新'}
+                    </Badge>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onOpenGoalSettings}
+                    className="inline-flex min-h-6 items-center rounded-pill border border-dashed border-line-strong px-2.5 py-0.5 text-caption text-ink-3 transition-colors hover:border-accent/50 hover:text-accent"
+                  >
+                    + 设定考期倒计时
+                  </button>
+                )}
+              </div>
 
-      {/* 薄弱专项深链与智能推题 */}
-      <div className="flex flex-wrap items-center gap-2">
-        {weakSpot ? (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!hasPapers}
-            title={!hasPapers ? '题库为空，请先导入真题素材' : '前往听力专项中心针对性强化薄弱项'}
-            onClick={() => {
-              const target = { section: weakSpot.code, mode: 'intensive' as const }
-              if (onOpenSectionDrill) {
-                onOpenSectionDrill(target)
-              } else {
-                window.dispatchEvent(new CustomEvent('cet6:open-section-drill', { detail: target }))
-              }
-            }}
-          >
-            薄弱突破：{SECTION_NAME[weakSpot.code] ?? weakSpot.code} (
-            {Math.round(weakSpot.accuracy * 100)}%) · 专项精听
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            variant="outline"
-            loading={drilling}
-            disabled={!hasPapers || drilling}
-            title={!hasPapers ? '题库为空，请先导入真题素材' : undefined}
-            onClick={() => void handleSmartDrill()}
-          >
-            智能推题 · 10 题速练
-          </Button>
-        )}
-      </div>
+              {/* 今日专注目标 */}
+              <div className="flex items-center gap-2 text-caption text-ink-2">
+                <span className="text-ink-3">今日专注</span>
+                <div
+                  role="progressbar"
+                  aria-label="今日专注进度"
+                  aria-valuemin={0}
+                  aria-valuenow={todayMinutes}
+                  aria-valuemax={Math.max(1, dailyGoalMinutes)}
+                  aria-valuetext={`${todayMinutes} / ${dailyGoalMinutes} 分钟`}
+                  className="h-1.5 w-20 overflow-hidden rounded-pill bg-surface-sunken ring-1 ring-line"
+                >
+                  <div
+                    className="h-full rounded-pill bg-accent transition-[width] duration-200"
+                    style={{ width: `${goalPct}%` }}
+                  />
+                </div>
+                <span className="tnum font-mono text-ink">
+                  {todayMinutes}/{dailyGoalMinutes}m
+                </span>
+              </div>
+
+              {/* 待办提醒：到期词与待清错题 */}
+              {wbSummary && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('vocab')}
+                    className="inline-flex items-center gap-1.5 rounded-ctl border border-line bg-surface px-2.5 py-1 text-caption text-ink-2 transition-colors hover:border-accent/45 hover:text-accent"
+                  >
+                    <span>到期词汇</span>
+                    <span
+                      className={cn(
+                        'tnum font-mono font-semibold',
+                        wbSummary.vocabDueCount > 0 ? 'text-accent' : 'text-ink'
+                      )}
+                    >
+                      {wbSummary.vocabDueCount}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('wrongbook')}
+                    className="inline-flex items-center gap-1.5 rounded-ctl border border-line bg-surface px-2.5 py-1 text-caption text-ink-2 transition-colors hover:border-accent/45 hover:text-accent"
+                  >
+                    <span>待清错题</span>
+                    <span
+                      className={cn(
+                        'tnum font-mono font-semibold',
+                        totalPendingWrong > 0 ? 'text-warn' : 'text-ink'
+                      )}
+                    >
+                      {totalPendingWrong}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 薄弱专项深链与智能推题 + 收起按钮 */}
+            <div className="flex flex-wrap items-center gap-2">
+              {weakSpot ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!hasPapers}
+                  title={!hasPapers ? '题库为空，请先导入真题素材' : '前往听力专项中心针对性强化薄弱项'}
+                  onClick={() => {
+                    const target = { section: weakSpot.code, mode: 'intensive' as const }
+                    if (onOpenSectionDrill) {
+                      onOpenSectionDrill(target)
+                    } else {
+                      window.dispatchEvent(new CustomEvent('cet6:open-section-drill', { detail: target }))
+                    }
+                  }}
+                >
+                  薄弱突破：{SECTION_NAME[weakSpot.code] ?? weakSpot.code} (
+                  {Math.round(weakSpot.accuracy * 100)}%) · 专项精听
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={drilling}
+                  disabled={!hasPapers || drilling}
+                  title={!hasPapers ? '题库为空，请先导入真题素材' : undefined}
+                  onClick={() => void handleSmartDrill()}
+                >
+                  智能推题 · 10 题速练
+                </Button>
+              )}
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={true}
+                onClick={() => setCollapsed(true)}
+              >
+                <ChevronRightIcon size="xs" className="rotate-90" />
+                <span>收起</span>
+              </Button>
+            </div>
+          </div>
+        </Collapsible>
+      )}
     </Surface>
   )
 }

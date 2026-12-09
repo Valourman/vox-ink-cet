@@ -11,6 +11,7 @@ import {
   Badge,
   Button,
   CheckCircleIcon,
+  CollapsibleSection,
   Dialog,
   EmptyState,
   EyeIcon,
@@ -384,124 +385,158 @@ export default function LookupHistoryPanel({
           />
         )
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {(items ?? []).map((item, idx) => {
-            const isHighFreq = item.lookupCount >= HIGH_FREQ_THRESHOLD && !item.inPersonalVocab
-            const isRevealed = !maskDef || revealedWords.has(item.wordLower)
-            const isAdding = addingWords.has(item.wordLower)
-            const isDeleting = deletingWords.has(item.wordLower)
+        (() => {
+          const list = items ?? []
+          const notSaved = list.filter((it) => !it.inPersonalVocab)
+          const saved = list.filter((it) => it.inPersonalVocab)
+          const renderCardGrid = (cardItems: WordLookupHistoryItem[]): React.JSX.Element => (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {cardItems.map((item, idx) => {
+                const isHighFreq = item.lookupCount >= HIGH_FREQ_THRESHOLD && !item.inPersonalVocab
+                const isRevealed = !maskDef || revealedWords.has(item.wordLower)
+                const isAdding = addingWords.has(item.wordLower)
+                const isDeleting = deletingWords.has(item.wordLower)
 
-            return (
-              <div
-                key={item.id}
-                className="rise-stagger flex"
-                style={{ '--stagger-i': idx } as CSSProperties}
-              >
-                <Surface
-                  elevation="raised"
-                  padding="md"
-                  className={cn(
-                    'flex min-h-36 w-full flex-col justify-between transition-[border-color,box-shadow] duration-150 hover:border-line-strong',
-                    isHighFreq && 'border-warn/40'
-                  )}
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 flex-wrap items-baseline gap-2">
-                        <span
-                          lang="en"
-                          className="selectable font-serif text-title font-semibold tracking-tight text-ink"
-                        >
-                          {item.word}
-                        </span>
-                        {item.phonetic && (
-                          <span className="selectable font-mono text-fine text-ink-3">
-                            {item.phonetic}
-                          </span>
-                        )}
-                        <USPronounceButton word={item.word} compact />
-                      </div>
-
-                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-                        <Badge tone={isHighFreq ? 'warn' : 'neutral'} className="tnum text-micro">
-                          已查 {item.lookupCount} 次
-                        </Badge>
-                        {item.inPersonalVocab && (
-                          <Badge tone="ok" className="text-micro">
-                            <CheckCircleIcon size="xs" className="mr-0.5 inline" />
-                            已在生词本
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-
-                    {isRevealed ? (
-                      <div
-                        className={cn('mt-2', maskDef && 'cursor-pointer')}
-                        onClick={maskDef ? () => toggleRevealWord(item.wordLower) : undefined}
-                        title={maskDef ? '点击收起释义' : undefined}
-                      >
-                        <p className="selectable whitespace-pre-wrap text-body leading-relaxed text-ink-2">
-                          {item.definition || '暂无释义'}
-                        </p>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => toggleRevealWord(item.wordLower)}
-                        className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-ctl border border-dashed border-line-strong bg-surface-sunken/70 px-3 py-2.5 text-fine text-ink-3 transition-colors hover:border-accent/50 hover:bg-accent-soft/40 hover:text-accent"
-                      >
-                        <EyeIcon size="sm" />
-                        <span>点击展开释义自测</span>
-                      </button>
-                    )}
-
-                    {item.lastContextEn && (
-                      <div className="mt-2.5 rounded-ctl border border-line bg-surface-sunken/55 px-2.5 py-2 text-caption leading-relaxed">
-                        <p lang="en" className="selectable font-serif text-fine text-ink">
-                          {item.lastContextEn}
-                        </p>
-                        {item.lastContextZh && isRevealed && (
-                          <p className="selectable mt-0.5 text-ink-3">{item.lastContextZh}</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-line pt-2.5">
-                    <span className="tnum text-micro text-ink-4">
-                      最近查词：{formatLookedAt(item.lastLookedAt)}
-                    </span>
-
-                    <div className="flex items-center gap-1.5">
-                      {!item.inPersonalVocab && (
-                        <Button
-                          size="xs"
-                          variant={isHighFreq ? 'primary' : 'subtle'}
-                          loading={isAdding}
-                          disabled={isAdding || isDeleting}
-                          leftIcon={<PlusIcon size="xs" />}
-                          onClick={() => void handleAddSingle(item)}
-                        >
-                          加入生词本
-                        </Button>
+                return (
+                  <div
+                    key={item.id}
+                    className="rise-stagger flex"
+                    style={{ '--stagger-i': idx } as CSSProperties}
+                  >
+                    <Surface
+                      elevation="raised"
+                      padding="md"
+                      className={cn(
+                        'flex min-h-36 w-full flex-col justify-between transition-[border-color,box-shadow] duration-150 hover:border-line-strong',
+                        isHighFreq && 'border-warn/40'
                       )}
-                      <IconButton
-                        label={`删除 ${item.word} 的查词记录`}
-                        size="sm"
-                        disabled={isDeleting}
-                        onClick={() => void handleDeleteSingle(item)}
-                        className="text-ink-3 hover:text-bad"
-                      >
-                        <TrashIcon size="sm" />
-                      </IconButton>
-                    </div>
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+                            <span
+                              lang="en"
+                              className="selectable font-serif text-title font-semibold tracking-tight text-ink"
+                            >
+                              {item.word}
+                            </span>
+                            {item.phonetic && (
+                              <span className="selectable font-mono text-fine text-ink-3">
+                                {item.phonetic}
+                              </span>
+                            )}
+                            <USPronounceButton word={item.word} compact />
+                          </div>
+
+                          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                            <Badge tone={isHighFreq ? 'warn' : 'neutral'} className="tnum text-micro">
+                              已查 {item.lookupCount} 次
+                            </Badge>
+                            {item.inPersonalVocab && (
+                              <Badge tone="ok" className="text-micro">
+                                <CheckCircleIcon size="xs" className="mr-0.5 inline" />
+                                已在生词本
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+
+                        {isRevealed ? (
+                          <div
+                            className={cn('mt-2', maskDef && 'cursor-pointer')}
+                            onClick={maskDef ? () => toggleRevealWord(item.wordLower) : undefined}
+                            title={maskDef ? '点击收起释义' : undefined}
+                          >
+                            <p className="selectable whitespace-pre-wrap text-body leading-relaxed text-ink-2">
+                              {item.definition || '暂无释义'}
+                            </p>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => toggleRevealWord(item.wordLower)}
+                            className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-ctl border border-dashed border-line-strong bg-surface-sunken/70 px-3 py-2.5 text-fine text-ink-3 transition-colors hover:border-accent/50 hover:bg-accent-soft/40 hover:text-accent"
+                          >
+                            <EyeIcon size="sm" />
+                            <span>点击展开释义自测</span>
+                          </button>
+                        )}
+
+                        {item.lastContextEn && (
+                          <div className="mt-2.5 rounded-ctl border border-line bg-surface-sunken/55 px-2.5 py-2 text-caption leading-relaxed">
+                            <p lang="en" className="selectable font-serif text-fine text-ink">
+                              {item.lastContextEn}
+                            </p>
+                            {item.lastContextZh && isRevealed && (
+                              <p className="selectable mt-0.5 text-ink-3">{item.lastContextZh}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-line pt-2.5">
+                        <span className="tnum text-micro text-ink-4">
+                          最近查词：{formatLookedAt(item.lastLookedAt)}
+                        </span>
+
+                        <div className="flex items-center gap-1.5">
+                          {!item.inPersonalVocab && (
+                            <Button
+                              size="xs"
+                              variant={isHighFreq ? 'primary' : 'subtle'}
+                              loading={isAdding}
+                              disabled={isAdding || isDeleting}
+                              leftIcon={<PlusIcon size="xs" />}
+                              onClick={() => void handleAddSingle(item)}
+                            >
+                              加入生词本
+                            </Button>
+                          )}
+                          <IconButton
+                            label={`删除 ${item.word} 的查词记录`}
+                            size="sm"
+                            disabled={isDeleting}
+                            onClick={() => void handleDeleteSingle(item)}
+                            className="text-ink-3 hover:text-bad"
+                          >
+                            <TrashIcon size="sm" />
+                          </IconButton>
+                        </div>
+                      </div>
+                    </Surface>
                   </div>
-                </Surface>
+                )
+              })}
+            </div>
+          )
+
+          if (!onlyNotSaved && notSaved.length > 0 && saved.length > 0) {
+            return (
+              <div className="space-y-6">
+                <CollapsibleSection
+                  variant="header"
+                  index="01"
+                  title="未收录卡壳词"
+                  badge={<Badge tone="warn">{notSaved.length} 词</Badge>}
+                  defaultOpen
+                >
+                  {renderCardGrid(notSaved)}
+                </CollapsibleSection>
+                <CollapsibleSection
+                  variant="header"
+                  index="02"
+                  title="已在生词本"
+                  badge={<Badge tone="ok">{saved.length} 词</Badge>}
+                  defaultOpen={search.trim().length > 0}
+                >
+                  {renderCardGrid(saved)}
+                </CollapsibleSection>
               </div>
             )
-          })}
-        </div>
+          }
+
+          return renderCardGrid(list)
+        })()
       )}
 
       {/* 清空全部确认弹窗 */}

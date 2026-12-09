@@ -32,6 +32,7 @@ import {
   Badge,
   Button,
   CheckIcon,
+  CollapsibleSection,
   CopyIcon,
   IconButton,
   InlineAlert,
@@ -854,12 +855,14 @@ export function ThemeSettingsSection({
       )}
 
       {/* 内置 8 套主题库 */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-fine font-semibold text-ink">内置精选主题</h3>
-          <span className="font-mono text-micro text-ink-3">8 套（4 浅 + 4 深）</span>
-        </div>
-
+      <CollapsibleSection
+        variant="card"
+        title="内置精选主题"
+        summary={`当前：${activeTheme.shortName}`}
+        summaryWhenCollapsedOnly
+        aside={<span className="font-mono text-micro text-ink-3">8 套（4 浅 + 4 深）</span>}
+        defaultOpen
+      >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {builtinEntries.map((entry) => (
             <ThemeMiniCard
@@ -875,17 +878,20 @@ export function ThemeSettingsSection({
             />
           ))}
         </div>
-      </div>
+      </CollapsibleSection>
 
       {/* 我的自定义主题网格 */}
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-fine font-semibold text-ink">我的自定义主题</h3>
+      <CollapsibleSection
+        variant="card"
+        title="我的自定义主题"
+        aside={
           <span className="tnum font-mono text-micro text-ink-3">
             {customEntries.length} / {MAX_CUSTOM_THEMES}
           </span>
-        </div>
-
+        }
+        defaultOpen={customEntries.length > 0}
+        bodyClassName="space-y-2.5 px-4 py-3.5"
+      >
         {!canCreateCustom && (
           <InlineAlert tone="info">
             已达 {MAX_CUSTOM_THEMES} 套自定义主题上限；可编辑现有方案或删除不再使用的方案后新建。
@@ -936,7 +942,7 @@ export function ThemeSettingsSection({
             </span>
           </button>
         </div>
-      </div>
+      </CollapsibleSection>
     </div>
   )
 }

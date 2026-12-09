@@ -47,6 +47,8 @@ import {
   Badge,
   Button,
   ChevronLeftIcon,
+  ChevronRightIcon,
+  Collapsible,
   Dialog,
   InlineAlert,
   Kbd,
@@ -163,6 +165,22 @@ export default function PlayerPage({
     () => Object.values(answers).filter((r) => Boolean(r?.selectedLabel)).length,
     [answers]
   )
+  const hasLoopActive = usePlayerStore((s) => s.loopRegion !== null || s.pendingAMs !== null)
+  const [loopBarOpen, setLoopBarOpen] = useState(false)
+  const [showShortcutHints, setShowShortcutHints] = useState(false)
+  const [waveformCollapsed, setWaveformCollapsed] = useState(false)
+  const [paneLayout, setPaneLayout] = useState<'split' | 'transcript-only' | 'questions-only'>(
+    'split'
+  )
+  const [collapsedAnalysisSections, setCollapsedAnalysisSections] = useState<Set<string>>(
+    () => new Set()
+  )
+
+  useEffect(() => {
+    if (hasLoopActive) {
+      setLoopBarOpen(true)
+    }
+  }, [hasLoopActive])
 
   /** 当前会话 id。放 ref 是为了让卸载清理读到最新值而不触发重渲染 */
   const attemptIdRef = useRef<number | null>(null)
@@ -907,20 +925,22 @@ export default function PlayerPage({
           aria-hidden="true"
           className="studio-console-rule pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-accent"
         />
-        <div className="px-4 pt-4">
-          <Waveform
-            url={audioUrl}
-            peaks={detail.audio?.peaks ?? null}
-            knownDurationMs={detail.audio?.durationMs ?? 0}
-            interact={rules.interactWaveform}
-            disabled={rules.isPlayerDisabled}
-            sentences={allSentences}
-            showActiveSentence={!rules.isMock}
-            onReady={handleAudioReady}
-            onFinish={handleAudioFinish}
-            onError={(message) => setAudioError(message)}
-          />
-        </div>
+        <Collapsible open={!waveformCollapsed}>
+          <div className="px-4 pt-4">
+            <Waveform
+              url={audioUrl}
+              peaks={detail.audio?.peaks ?? null}
+              knownDurationMs={detail.audio?.durationMs ?? 0}
+              interact={rules.interactWaveform}
+              disabled={rules.isPlayerDisabled}
+              sentences={allSentences}
+              showActiveSentence={!rules.isMock}
+              onReady={handleAudioReady}
+              onFinish={handleAudioFinish}
+              onError={(message) => setAudioError(message)}
+            />
+          </div>
+        </Collapsible>
 
         {audioError && (
           <InlineAlert tone="bad" className="mx-4 mt-3">
@@ -931,7 +951,7 @@ export default function PlayerPage({
           </InlineAlert>
         )}
 
-        <div className="border-t border-line px-4 py-2.5 mt-3">
+        <div className={cn('border-t border-line px-4 py-2.5', !waveformCollapsed && 'mt-3')}>
           <PlayerControls
             sentenceStarts={sentenceStarts}
             canTogglePlay={rules.canTogglePlay}
@@ -941,13 +961,79 @@ export default function PlayerPage({
           />
         </div>
 
-        {rules.showLoopControls && (
-          <div className="border-t border-line bg-surface-sunken px-4 py-2">
-            <LoopControls />
-          </div>
-        )}
+        <div className="border-t border-line bg-surface-sunken/40">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="xs"
+                  variant={waveformCollapsed ? 'subtle' : 'ghost'}
+                  aria-expanded={!waveformCollapsed}
+                  onClick={() => setWaveformCollapsed((v) => !v)}
+                >
+                  <ChevronRightIcon
+                    size="xs"
+                    className={cn(
+                      'transition-transform duration-150 motion-reduce:transition-none',
+                      !waveformCollapsed && 'rotate-90'
+                    )}
+                  />
+                  <span>{waveformCollapsed ? '展开波形' : '收起波形'}</span>
+                </Button>
+                {rules.showLoopControls && (
+                  <Button
+                    size="xs"
+                    variant={loopBarOpen || hasLoopActive ? 'subtle' : 'ghost'}
+                    aria-expanded={loopBarOpen}
+                    onClick={() => setLoopBarOpen((v) => !v)}
+                    className={cn(hasLoopActive && 'text-accent')}
+                  >
+                    <ChevronRightIcon
+                      size="xs"
+                      className={cn(
+                        'transition-transform duration-150 motion-reduce:transition-none',
+                        loopBarOpen && 'rotate-90'
+                      )}
+                    />
+                    <span>{hasLoopActive ? 'A-B 复读中' : 'A-B 复读'}</span>
+                  </Button>
+                )}
+                {!rules.canTogglePlay && (
+                  <span className="flex items-center gap-1.5 text-caption text-ink-2">
+                    <LockIcon size="xs" />
+                    全真模考：全卷连播，不可暂停或快进
+                  </span>
+                )}
+              </div>
 
-        <div className="border-t border-line px-4 py-1.5">{shortcutHints}</div>
+              <Button
+                size="xs"
+                variant={showShortcutHints ? 'subtle' : 'ghost'}
+                aria-expanded={showShortcutHints}
+                onClick={() => setShowShortcutHints((v) => !v)}
+              >
+                <ChevronRightIcon
+                  size="xs"
+                  className={cn(
+                    'transition-transform duration-150 motion-reduce:transition-none',
+                    showShortcutHints && 'rotate-90'
+                  )}
+                />
+                <span>{showShortcutHints ? '收起快捷键' : '快捷键提示'}</span>
+              </Button>
+            </div>
+
+            {rules.showLoopControls && (
+              <Collapsible open={loopBarOpen}>
+                <div className="border-t border-line bg-surface-sunken px-4 py-2">
+                  <LoopControls />
+                </div>
+              </Collapsible>
+            )}
+
+            <Collapsible open={showShortcutHints}>
+              <div className="border-t border-line px-4 py-2">{shortcutHints}</div>
+            </Collapsible>
+          </div>
       </Surface>
     ) : null
 
@@ -1058,6 +1144,22 @@ export default function PlayerPage({
               />
             )}
 
+            {!rules.isMock && !isReadonlyMode && detail && (
+              <div className="hidden @[1060px]/player:block min-[1060px]:block">
+                <Segmented<'split' | 'transcript-only' | 'questions-only'>
+                  size="sm"
+                  aria-label="面板折叠布局"
+                  value={paneLayout}
+                  onChange={setPaneLayout}
+                  options={[
+                    { value: 'split', label: '双栏' },
+                    { value: 'transcript-only', label: '收起题栏' },
+                    { value: 'questions-only', label: '收起原文' }
+                  ]}
+                />
+              </div>
+            )}
+
             <AnnotationPenButton compact />
             <AmbientMixerPopover compact />
 
@@ -1157,17 +1259,29 @@ export default function PlayerPage({
             )}
 
             {/* 三区自适应主体：>=1060px 双列独立滚动；专注精听全宽单列；<1060px 上方波形常驻 + 下方分栏 */}
+            {(() => {
+              const effectivePaneLayout =
+                rules.isMock || isReadonlyMode ? 'split' : paneLayout
+              return (
             <div
               className={cn(
                 'flex min-h-0 flex-1 flex-col gap-3',
                 !isReadonlyMode &&
+                  effectivePaneLayout === 'split' &&
                   '@[1060px]/player:grid @[1060px]/player:grid-cols-[minmax(0,1.38fr)_minmax(380px,1fr)] @[1060px]/player:grid-rows-[minmax(0,1fr)] @[1060px]/player:gap-4'
               )}
             >
               <div
                 className={cn(
-                  'flex min-w-0 flex-col gap-3.5 @[1060px]/player:h-full @[1060px]/player:min-h-0',
-                  (isReadonlyMode || narrowTab === 'transcript') && 'min-h-0 flex-1'
+                  'flex min-w-0 flex-col gap-3.5',
+                  effectivePaneLayout !== 'questions-only' &&
+                    '@[1060px]/player:h-full @[1060px]/player:min-h-0',
+                  (isReadonlyMode ||
+                    narrowTab === 'transcript' ||
+                    effectivePaneLayout === 'transcript-only') &&
+                    effectivePaneLayout !== 'questions-only' &&
+                    'min-h-0 flex-1',
+                  effectivePaneLayout === 'questions-only' && 'shrink-0'
                 )}
               >
                 <div className="shrink-0">
@@ -1176,9 +1290,13 @@ export default function PlayerPage({
                 <div
                   className={cn(
                     'min-h-0 flex-1 flex-col',
-                    isReadonlyMode || narrowTab === 'transcript'
-                      ? 'flex'
-                      : 'hidden @[1060px]/player:flex'
+                    effectivePaneLayout === 'questions-only'
+                      ? 'hidden'
+                      : isReadonlyMode ||
+                          narrowTab === 'transcript' ||
+                          effectivePaneLayout === 'transcript-only'
+                        ? 'flex'
+                        : 'hidden @[1060px]/player:flex'
                   )}
                 >
                   <TranscriptPanel
@@ -1193,6 +1311,7 @@ export default function PlayerPage({
                       isAnalysisMode ? evidenceBadgesBySentenceId : undefined
                     }
                     onEvidenceBadgeClick={(questionId) => {
+                      if (paneLayout === 'transcript-only') setPaneLayout('split')
                       setNarrowTab('questions')
                       rightColRef.current
                         ?.querySelector<HTMLElement>(`[data-player-analysis-q-id="${questionId}"]`)
@@ -1209,10 +1328,16 @@ export default function PlayerPage({
                 <div
                   ref={rightColRef}
                   className={cn(
-                    'min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-0.5 @[1060px]/player:h-full @[1060px]/player:min-h-0',
-                    narrowTab === 'questions'
-                      ? 'flex min-h-0 flex-1'
-                      : 'hidden @[1060px]/player:flex'
+                    'min-w-0 flex-col gap-3 overflow-y-auto overscroll-contain pr-0.5',
+                    effectivePaneLayout === 'split' &&
+                      '@[1060px]/player:h-full @[1060px]/player:min-h-0',
+                    effectivePaneLayout === 'transcript-only'
+                      ? 'hidden'
+                      : effectivePaneLayout === 'questions-only'
+                        ? 'flex min-h-0 flex-1'
+                        : narrowTab === 'questions'
+                          ? 'flex min-h-0 flex-1'
+                          : 'hidden @[1060px]/player:flex'
                   )}
                 >
                   {isAnalysisMode ? (
@@ -1222,9 +1347,30 @@ export default function PlayerPage({
                           <h2 className="text-body font-semibold text-ink">二刷解析</h2>
                           <Badge tone="ok">不写作答与错题本</Badge>
                         </div>
-                        <span className="font-mono text-caption text-ink-3 tnum">
-                          共 {questions.length} 题
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-caption text-ink-3 tnum">
+                            共 {questions.length} 题
+                          </span>
+                          {state.detail.sections.filter((s) => s.questions.length > 0).length > 1 && (
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              aria-expanded={collapsedAnalysisSections.size === 0}
+                              onClick={() => {
+                                const nonEmptyCodes = state.detail!.sections
+                                  .filter((s) => s.questions.length > 0)
+                                  .map((s) => s.code)
+                                setCollapsedAnalysisSections(
+                                  collapsedAnalysisSections.size === 0
+                                    ? new Set(nonEmptyCodes)
+                                    : new Set()
+                                )
+                              }}
+                            >
+                              {collapsedAnalysisSections.size === 0 ? '折叠全部' : '展开全部'}
+                            </Button>
+                          )}
+                        </div>
                       </div>
 
                       <div className="border-b border-line bg-surface-sunken/50 px-5 py-2.5 text-caption text-ink-2">
@@ -1241,27 +1387,53 @@ export default function PlayerPage({
                             const resultByQId = new Map(
                               (lastSubmittedResult?.items ?? []).map((it) => [it.questionId, it])
                             )
+                            const isSecCollapsed = collapsedAnalysisSections.has(section.code)
                             return (
                               <div
                                 key={section.code}
                                 className="border-b border-line px-5 py-4 last:border-0"
                               >
-                                <div className="mb-3 flex items-center justify-between gap-2">
-                                  <Badge
-                                    tone={
-                                      section.code === 'A'
-                                        ? 'sectionA'
-                                        : section.code === 'B'
-                                          ? 'sectionB'
-                                          : 'sectionC'
-                                    }
-                                    className="font-mono"
-                                  >
-                                    SECTION {section.code} · {section.title}
-                                  </Badge>
-                                </div>
+                                <button
+                                  type="button"
+                                  aria-expanded={!isSecCollapsed}
+                                  onClick={() =>
+                                    setCollapsedAnalysisSections((prev) => {
+                                      const next = new Set(prev)
+                                      if (next.has(section.code)) next.delete(section.code)
+                                      else next.add(section.code)
+                                      return next
+                                    })
+                                  }
+                                  className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                >
+                                  <div className="flex items-center gap-2">
+                                    <ChevronRightIcon
+                                      size="sm"
+                                      className={cn(
+                                        'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                                        !isSecCollapsed && 'rotate-90'
+                                      )}
+                                    />
+                                    <Badge
+                                      tone={
+                                        section.code === 'A'
+                                          ? 'sectionA'
+                                          : section.code === 'B'
+                                            ? 'sectionB'
+                                            : 'sectionC'
+                                      }
+                                      className="font-mono"
+                                    >
+                                      SECTION {section.code} · {section.title}
+                                    </Badge>
+                                  </div>
+                                  <span className="tnum font-mono text-caption text-ink-3">
+                                    {section.questions.length} 题
+                                  </span>
+                                </button>
 
-                                <div className="space-y-4">
+                                <Collapsible open={!isSecCollapsed}>
+                                  <div className="mt-3 space-y-4">
                                   {section.questions.map((q) => {
                                     const resItem = resultByQId.get(q.id)
                                     const aiState = aiExplainByQId[q.id]
@@ -1375,7 +1547,8 @@ export default function PlayerPage({
                                       </div>
                                     )
                                   })}
-                                </div>
+                                  </div>
+                                </Collapsible>
                               </div>
                             )
                           })}
@@ -1436,6 +1609,8 @@ export default function PlayerPage({
                 </div>
               )}
             </div>
+              )
+            })()}
           </ContentContainer>
         )}
       </main>

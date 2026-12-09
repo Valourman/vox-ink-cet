@@ -12,6 +12,8 @@ import { PageErrorState, PageHeader, PageLoadingState } from '../components/layo
 import {
   Badge,
   Button,
+  ChevronRightIcon,
+  Collapsible,
   EmptyState,
   Input,
   SearchIcon,
@@ -91,6 +93,8 @@ export default function ReadingLibraryPage({
   const [passageSort, setPassageSort] = useState<PassageSort>('default')
   const [yearFilter, setYearFilter] = useState<'all' | number>('all')
   const [searchQuery, setSearchQuery] = useState('')
+  const [filterBarOpen, setFilterBarOpen] = useState(true)
+  const [yearOverrides, setYearOverrides] = useState<Map<number, boolean>>(() => new Map())
 
   const [activeSession, setActiveSession] = useState<{
     paperId: number
@@ -213,8 +217,76 @@ export default function ReadingLibraryPage({
       setPassageSort('default')
       setYearFilter('all')
       setSearchQuery('')
+      setYearOverrides(new Map())
     })
   }, [runWithFilterTransition])
+
+  const paperYearGroups = useMemo(() => {
+    if (!filtered) return []
+    const map = new Map<number, ReadingPaperSummary[]>()
+    for (const paper of filtered) {
+      const list = map.get(paper.year)
+      if (list) list.push(paper)
+      else map.set(paper.year, [paper])
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => b - a)
+      .map(([year, items]) => ({ year, items }))
+  }, [filtered])
+
+  const passageYearGroups = useMemo(() => {
+    if (!filteredPassages || passageSort !== 'default') return []
+    const map = new Map<number, typeof filteredPassages>()
+    for (const entry of filteredPassages) {
+      const list = map.get(entry.paper.year)
+      if (list) list.push(entry)
+      else map.set(entry.paper.year, [entry])
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => b - a)
+      .map(([year, items]) => ({ year, items }))
+  }, [filteredPassages, passageSort])
+
+  const isGroupedByYear = viewMode === 'papers' || passageSort === 'default'
+  const activeYearList = useMemo(
+    () => (viewMode === 'papers' ? paperYearGroups.map((g) => g.year) : passageYearGroups.map((g) => g.year)),
+    [viewMode, paperYearGroups, passageYearGroups]
+  )
+
+  const hasActiveFilter =
+    levelFilter !== 'all' ||
+    statusFilter !== 'all' ||
+    difficultyFilter !== 'all' ||
+    yearFilter !== 'all' ||
+    searchQuery.trim().length > 0
+
+  const forceExpandAllYears = hasActiveFilter || activeYearList.length <= 1
+  const isYearGroupOpen = useCallback(
+    (year: number, idx: number): boolean => {
+      if (yearOverrides.has(year)) return yearOverrides.get(year)!
+      return forceExpandAllYears || idx < 1
+    },
+    [yearOverrides, forceExpandAllYears]
+  )
+  const allYearsExpanded =
+    activeYearList.length > 0 && activeYearList.every((y, idx) => isYearGroupOpen(y, idx))
+
+  const toggleYearGroup = useCallback(
+    (year: number, idx: number) => {
+      const nextOpen = !isYearGroupOpen(year, idx)
+      setYearOverrides((prev) => {
+        const next = new Map(prev)
+        next.set(year, nextOpen)
+        return next
+      })
+    },
+    [isYearGroupOpen]
+  )
+
+  const toggleAllYears = useCallback(() => {
+    const targetOpen = !allYearsExpanded
+    setYearOverrides(new Map(activeYearList.map((y) => [y, targetOpen])))
+  }, [allYearsExpanded, activeYearList])
 
   if (activeSession && activeSessionKey) {
     return (
@@ -258,13 +330,6 @@ export default function ReadingLibraryPage({
     })
   }
 
-  const hasActiveFilter =
-    levelFilter !== 'all' ||
-    statusFilter !== 'all' ||
-    difficultyFilter !== 'all' ||
-    yearFilter !== 'all' ||
-    searchQuery.trim().length > 0
-
   if (error) {
     return (
       <div>
@@ -301,86 +366,125 @@ export default function ReadingLibraryPage({
 
       <div className="space-y-5">
         {/* 筛选条 */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Segmented
-              aria-label="视图切换"
-              options={VIEW_MODES}
-              value={viewMode}
-              onChange={(next) => runWithFilterTransition(() => setViewMode(next))}
-            />
-            <Segmented
-              aria-label="级别筛选"
-              options={LEVEL_FILTERS}
-              value={levelFilter}
-              onChange={(next) => runWithFilterTransition(() => setLevelFilter(next))}
-            />
-            <Segmented
-              aria-label="作答状态筛选"
-              options={STATUS_FILTERS}
-              value={statusFilter}
-              onChange={(next) => runWithFilterTransition(() => setStatusFilter(next))}
-            />
-            <Segmented
-              aria-label="仔细阅读难度筛选"
-              options={DIFFICULTY_FILTERS}
-              value={difficultyFilter}
-              onChange={(next) => runWithFilterTransition(() => setDifficultyFilter(next))}
-            />
-            <Select
-              aria-label="年份筛选"
-              size="sm"
-              value={yearFilter === 'all' ? 'all' : String(yearFilter)}
-              onChange={(e) => {
-                const val = e.target.value
-                runWithFilterTransition(() =>
-                  setYearFilter(val === 'all' ? 'all' : Number(val))
-                )
-              }}
-              options={yearOptions}
-              containerClassName="w-28"
-            />
-            {viewMode === 'passages' && (
-              <Select
-                aria-label="分篇排序"
+        <div className="border-b border-line pb-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant={filterBarOpen ? 'ghost' : 'subtle'}
                 size="sm"
-                value={passageSort}
-                onChange={(e) => {
-                  const val = e.target.value as PassageSort
-                  runWithFilterTransition(() => setPassageSort(val))
-                }}
-                options={PASSAGE_SORT_OPTIONS}
-                containerClassName="w-36"
-              />
-            )}
-            {hasActiveFilter && (
-              <Button variant="ghost" size="sm" onClick={resetAllFilters} className="min-h-8">
-                重置筛选
+                aria-expanded={filterBarOpen}
+                onClick={() => setFilterBarOpen((v) => !v)}
+                className="min-h-8"
+              >
+                <ChevronRightIcon
+                  size="xs"
+                  className={cn(
+                    'transition-transform duration-150 motion-reduce:transition-none',
+                    filterBarOpen && 'rotate-90'
+                  )}
+                />
+                <span>{filterBarOpen ? '收起筛选' : '展开筛选'}</span>
               </Button>
-            )}
+              {!filterBarOpen && hasActiveFilter && (
+                <Button variant="ghost" size="sm" onClick={resetAllFilters} className="min-h-8">
+                  重置筛选
+                </Button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {isGroupedByYear && activeYearList.length > 1 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={allYearsExpanded}
+                  onClick={toggleAllYears}
+                  className="min-h-8 whitespace-nowrap"
+                >
+                  {allYearsExpanded ? '折叠全部' : '展开全部'}
+                </Button>
+              )}
+              <Input
+                type="search"
+                size="sm"
+                aria-label="搜索阅读试卷"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="搜索年份或试卷名…"
+                leftIcon={<SearchIcon size="sm" />}
+                containerClassName="w-56"
+              />
+              <span className="tnum font-mono text-fine text-ink-3">
+                {viewMode === 'passages'
+                  ? filteredPassages
+                    ? `${filteredPassages.length} 篇`
+                    : ''
+                  : filtered
+                    ? `${filtered.length} 套`
+                    : ''}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <Input
-              type="search"
-              size="sm"
-              aria-label="搜索阅读试卷"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索年份或试卷名…"
-              leftIcon={<SearchIcon size="sm" />}
-              containerClassName="w-56"
-            />
-            <span className="tnum font-mono text-fine text-ink-3">
-              {viewMode === 'passages'
-                ? filteredPassages
-                  ? `${filteredPassages.length} 篇`
-                  : ''
-                : filtered
-                  ? `${filtered.length} 套`
-                  : ''}
-            </span>
-          </div>
+          <Collapsible open={filterBarOpen}>
+            <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-line/70 pt-3">
+              <Segmented
+                aria-label="视图切换"
+                options={VIEW_MODES}
+                value={viewMode}
+                onChange={(next) => runWithFilterTransition(() => setViewMode(next))}
+              />
+              <Segmented
+                aria-label="级别筛选"
+                options={LEVEL_FILTERS}
+                value={levelFilter}
+                onChange={(next) => runWithFilterTransition(() => setLevelFilter(next))}
+              />
+              <Segmented
+                aria-label="作答状态筛选"
+                options={STATUS_FILTERS}
+                value={statusFilter}
+                onChange={(next) => runWithFilterTransition(() => setStatusFilter(next))}
+              />
+              <Segmented
+                aria-label="仔细阅读难度筛选"
+                options={DIFFICULTY_FILTERS}
+                value={difficultyFilter}
+                onChange={(next) => runWithFilterTransition(() => setDifficultyFilter(next))}
+              />
+              <Select
+                aria-label="年份筛选"
+                size="sm"
+                value={yearFilter === 'all' ? 'all' : String(yearFilter)}
+                onChange={(e) => {
+                  const val = e.target.value
+                  runWithFilterTransition(() =>
+                    setYearFilter(val === 'all' ? 'all' : Number(val))
+                  )
+                }}
+                options={yearOptions}
+                containerClassName="w-28"
+              />
+              {viewMode === 'passages' && (
+                <Select
+                  aria-label="分篇排序"
+                  size="sm"
+                  value={passageSort}
+                  onChange={(e) => {
+                    const val = e.target.value as PassageSort
+                    runWithFilterTransition(() => setPassageSort(val))
+                  }}
+                  options={PASSAGE_SORT_OPTIONS}
+                  containerClassName="w-36"
+                />
+              )}
+              {hasActiveFilter && (
+                <Button variant="ghost" size="sm" onClick={resetAllFilters} className="min-h-8">
+                  重置筛选
+                </Button>
+              )}
+            </div>
+          </Collapsible>
         </div>
 
         {(viewMode === 'papers' && filtered && filtered.length === 0) ||
@@ -395,6 +499,179 @@ export default function ReadingLibraryPage({
             }
           />
         ) : viewMode === 'passages' ? (
+          passageSort === 'default' ? (
+            <div className="space-y-8">
+              {passageYearGroups.map((group, idx) => {
+                const isOpen = isYearGroupOpen(group.year, idx)
+                return (
+                  <section key={group.year} aria-label={`${group.year} 年阅读精读分篇`}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => toggleYearGroup(group.year, idx)}
+                      className="group mb-4 flex w-full cursor-pointer items-center justify-between border-b border-line-strong pb-2 text-left transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border transition-colors',
+                            isOpen
+                              ? 'border-line bg-surface-sunken text-ink-2 group-hover:border-accent/40 group-hover:bg-accent-soft group-hover:text-accent'
+                              : 'border-accent/35 bg-accent-soft/65 text-accent'
+                          )}
+                        >
+                          <ChevronRightIcon
+                            size="xs"
+                            className={cn(
+                              'transition-transform duration-150 motion-reduce:transition-none',
+                              isOpen && 'rotate-90'
+                            )}
+                          />
+                        </span>
+                        <h2 className="tnum font-display text-display leading-none text-ink group-hover:text-accent">
+                          {group.year}
+                        </h2>
+                        <span className="font-mono text-micro uppercase tracking-wider text-ink-3">
+                          ISSUE {group.year} · {group.items.length} PASSAGES
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="tnum font-mono text-caption text-ink-3">
+                          {group.items.length} 篇
+                        </span>
+                        <span
+                          className={cn(
+                            'rounded-pill border px-2 py-0.5 text-micro transition-colors',
+                            isOpen
+                              ? 'border-line bg-surface-sunken/60 text-ink-3 group-hover:border-line-strong group-hover:text-ink-2'
+                              : 'border-accent/35 bg-accent-soft/75 font-medium text-accent'
+                          )}
+                        >
+                          {isOpen ? '收起' : `展开 ${group.items.length} 篇`}
+                        </span>
+                      </div>
+                    </button>
+
+                    <Collapsible open={isOpen}>
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {group.items.map(({ paper, diff }) => {
+                          const mm = String(paper.month).padStart(2, '0')
+                          const diffInfo = getReadingDifficultyInfo(diff.difficulty)
+                          const acc = paper.sectionAccuracy.find(
+                            (s) => s.code === diff.sectionCode && s.total > 0
+                          )
+                          return (
+                            <Surface
+                              key={`${paper.id}-${diff.sectionCode}`}
+                              elevation="raised"
+                              padding="md"
+                              className="flex flex-col justify-between gap-3 transition-colors hover:border-accent/60"
+                            >
+                              <div className="space-y-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex flex-wrap items-baseline gap-2">
+                                    <span className="tnum font-display text-heading leading-none text-ink">
+                                      {paper.year}.{mm}
+                                    </span>
+                                    <Badge tone={paper.level === 'CET4' ? 'sectionA' : 'sectionB'}>
+                                      {paper.level === 'CET4' ? 'CET-4' : 'CET-6'}
+                                    </Badge>
+                                    <Badge tone="brand">
+                                      第 {paper.setNo} 套 · {diff.sectionCode}
+                                    </Badge>
+                                  </div>
+                                  {diffInfo && (
+                                    <Badge tone={diffInfo.tone} className="tnum">
+                                      {diffInfo.label} · {diff.difficultyScore}
+                                    </Badge>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 text-micro text-ink-3">
+                                  <span className="tnum rounded-xs border border-line bg-surface-sunken px-2 py-0.5 font-mono text-ink-2">
+                                    {diff.wordCount} 词
+                                  </span>
+                                  {diff.tags.map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="rounded-xs border border-line bg-surface-sunken px-2 py-0.5"
+                                    >
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                                <div className="text-caption text-ink-3">
+                                  {acc ? (
+                                    <span className="tnum font-mono text-ink-2">
+                                      历史正确率 {Math.round((acc.correct / acc.total) * 100)}% (
+                                      {acc.correct}/{acc.total})
+                                    </span>
+                                  ) : (
+                                    <span>尚未作答</span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      startSession(
+                                        paper.id,
+                                        diff.sectionCode,
+                                        'analysis',
+                                        paper.lastAttemptId ?? undefined,
+                                        paper.lastAttemptId
+                                      )
+                                    }
+                                  >
+                                    二刷解析
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      startSession(
+                                        paper.id,
+                                        diff.sectionCode,
+                                        'readonly',
+                                        undefined,
+                                        paper.lastAttemptId
+                                      )
+                                    }
+                                  >
+                                    纯通读
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    onClick={() =>
+                                      startSession(
+                                        paper.id,
+                                        diff.sectionCode,
+                                        'practice',
+                                        undefined,
+                                        paper.lastAttemptId
+                                      )
+                                    }
+                                  >
+                                    开始精练
+                                  </Button>
+                                </div>
+                              </div>
+                            </Surface>
+                          )
+                        })}
+                      </div>
+                    </Collapsible>
+                  </section>
+                )
+              })}
+            </div>
+          ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {filteredPassages?.map(({ paper, diff }) => {
               const mm = String(paper.month).padStart(2, '0')
@@ -507,9 +784,64 @@ export default function ReadingLibraryPage({
               )
             })}
           </div>
+          )
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {filtered?.map((paper) => {
+          <div className="space-y-8">
+            {paperYearGroups.map((group, idx) => {
+              const isOpen = isYearGroupOpen(group.year, idx)
+              return (
+                <section key={group.year} aria-label={`${group.year} 年阅读真题`}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleYearGroup(group.year, idx)}
+                    className="group mb-4 flex w-full cursor-pointer items-center justify-between border-b border-line-strong pb-2 text-left transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border transition-colors',
+                          isOpen
+                            ? 'border-line bg-surface-sunken text-ink-2 group-hover:border-accent/40 group-hover:bg-accent-soft group-hover:text-accent'
+                            : 'border-accent/35 bg-accent-soft/65 text-accent'
+                        )}
+                      >
+                        <ChevronRightIcon
+                          size="xs"
+                          className={cn(
+                            'transition-transform duration-150 motion-reduce:transition-none',
+                            isOpen && 'rotate-90'
+                          )}
+                        />
+                      </span>
+                      <h2 className="tnum font-display text-display leading-none text-ink group-hover:text-accent">
+                        {group.year}
+                      </h2>
+                      <span className="font-mono text-micro uppercase tracking-wider text-ink-3">
+                        ISSUE {group.year} · {group.items.length} SETS
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="tnum font-mono text-caption text-ink-3">
+                        {group.items.length} 套
+                      </span>
+                      <span
+                        className={cn(
+                          'rounded-pill border px-2 py-0.5 text-micro transition-colors',
+                          isOpen
+                            ? 'border-line bg-surface-sunken/60 text-ink-3 group-hover:border-line-strong group-hover:text-ink-2'
+                            : 'border-accent/35 bg-accent-soft/75 font-medium text-accent'
+                        )}
+                      >
+                        {isOpen ? '收起' : `展开 ${group.items.length} 套`}
+                      </span>
+                    </div>
+                  </button>
+
+                  <Collapsible open={isOpen}>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {group.items.map((paper) => {
               const mm = String(paper.month).padStart(2, '0')
               return (
                 <Surface
@@ -672,6 +1004,11 @@ export default function ReadingLibraryPage({
                     </div>
                   </div>
                 </Surface>
+              )
+            })}
+                    </div>
+                  </Collapsible>
+                </section>
               )
             })}
           </div>

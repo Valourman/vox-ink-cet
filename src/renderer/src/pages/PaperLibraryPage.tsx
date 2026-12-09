@@ -21,6 +21,8 @@ import { PageErrorState } from '../components/layout'
 import {
   Badge,
   Button,
+  ChevronRightIcon,
+  Collapsible,
   EmptyState,
   PlayIcon,
   RefreshIcon,
@@ -420,6 +422,8 @@ export default function PaperLibraryPage({
   const [appHealth, setAppHealth] = useState<AppHealth | null>(null)
   const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>('all')
   const [sortBy, setSortBy] = useState<PaperSortBy>('year-desc')
+  const [filterBarOpen, setFilterBarOpen] = useState(true)
+  const [yearOverrides, setYearOverrides] = useState<Map<number, boolean>>(() => new Map())
   const [loopDrawerOpen, setLoopDrawerOpen] = useState(false)
   const [loopHistory, setLoopHistory] = useState<ListeningLoopHistoryItem[]>([])
   const [loopLoading, setLoopLoading] = useState(false)
@@ -601,6 +605,7 @@ export default function PaperLibraryPage({
       onYearFilterChange('all')
       setDifficultyFilter('all')
       setSortBy('year-desc')
+      setYearOverrides(new Map())
     })
   }, [runWithFilterTransition, onLevelFilterChange, onStatusFilterChange, onYearFilterChange])
 
@@ -628,6 +633,34 @@ export default function PaperLibraryPage({
     (yearFilter !== 'all' ? 1 : 0) +
     (difficultyFilter !== 'all' ? 1 : 0) +
     (sortBy !== 'year-desc' ? 1 : 0)
+
+  const forceExpandAllYears = activeFilterValueCount > 0 || yearGroups.length <= 1
+  const isYearGroupOpen = useCallback(
+    (year: number, idx: number): boolean => {
+      if (yearOverrides.has(year)) return yearOverrides.get(year)!
+      return forceExpandAllYears || idx < 1
+    },
+    [yearOverrides, forceExpandAllYears]
+  )
+  const allYearsExpanded =
+    yearGroups.length > 0 && yearGroups.every((g, idx) => isYearGroupOpen(g.year, idx))
+
+  const toggleYearGroup = useCallback(
+    (year: number, idx: number) => {
+      const nextOpen = !isYearGroupOpen(year, idx)
+      setYearOverrides((prev) => {
+        const next = new Map(prev)
+        next.set(year, nextOpen)
+        return next
+      })
+    },
+    [isYearGroupOpen]
+  )
+
+  const toggleAllYears = useCallback(() => {
+    const targetOpen = !allYearsExpanded
+    setYearOverrides(new Map(yearGroups.map((g) => [g.year, targetOpen])))
+  }, [allYearsExpanded, yearGroups])
 
   const resumePaper = resumeTarget?.paper ?? null
   const resumeLevelLabel = resumePaper
@@ -758,80 +791,125 @@ export default function PaperLibraryPage({
 
       {/* 多维筛选工具条（级别 × 完成状态 × 年份 × 相对难度 × 排序） */}
       {papers && papers.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-3.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Segmented
-              aria-label="级别筛选"
-              options={LEVEL_FILTERS}
-              value={levelFilter}
-              onChange={(next) => runWithFilterTransition(() => onLevelFilterChange(next))}
-            />
-            <Segmented
-              aria-label="完成状态筛选"
-              options={STATUS_FILTERS}
-              value={statusFilter}
-              onChange={(next) => runWithFilterTransition(() => onStatusFilterChange(next))}
-            />
-            <Select
-              aria-label="年份筛选"
-              size="sm"
-              value={String(yearFilter)}
-              options={yearOptions}
-              onChange={(e) => {
-                const val = e.target.value
-                runWithFilterTransition(() =>
-                  onYearFilterChange(val === 'all' ? 'all' : Number(val))
-                )
-              }}
-              containerClassName="w-44"
-            />
-            <Select
-              aria-label="相对难度筛选"
-              size="sm"
-              value={String(difficultyFilter)}
-              options={DIFFICULTY_OPTIONS}
-              onChange={(e) => {
-                const val = e.target.value
-                runWithFilterTransition(() =>
-                  setDifficultyFilter(
-                    val === 'all' ? 'all' : (Number(val) as ListeningDifficultyLevel)
-                  )
-                )
-              }}
-              containerClassName="w-36"
-            />
-            <Select
-              aria-label="排序方式"
-              size="sm"
-              value={sortBy}
-              options={SORT_OPTIONS}
-              onChange={(e) => {
-                const val = e.target.value as PaperSortBy
-                runWithFilterTransition(() => setSortBy(val))
-              }}
-              containerClassName="w-36"
-            />
-            {activeFilterValueCount > 0 && (
-              <Button variant="ghost" size="sm" onClick={resetAllFilters} className="min-h-8">
-                重置筛选
+        <div className="border-b border-line py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant={filterBarOpen ? 'ghost' : 'subtle'}
+                size="sm"
+                aria-expanded={filterBarOpen}
+                onClick={() => setFilterBarOpen((v) => !v)}
+                className="min-h-8"
+              >
+                <ChevronRightIcon
+                  size="xs"
+                  className={cn(
+                    'transition-transform duration-150 motion-reduce:transition-none',
+                    filterBarOpen && 'rotate-90'
+                  )}
+                />
+                <span>
+                  {filterBarOpen
+                    ? '收起筛选'
+                    : activeFilterValueCount > 0
+                      ? `展开筛选（已选 ${activeFilterValueCount} 项）`
+                      : '展开筛选'}
+                </span>
               </Button>
-            )}
+              {!filterBarOpen && activeFilterValueCount > 0 && (
+                <Button variant="ghost" size="sm" onClick={resetAllFilters} className="min-h-8">
+                  重置筛选
+                </Button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              {sortBy === 'year-desc' && yearGroups.length > 1 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={allYearsExpanded}
+                  onClick={toggleAllYears}
+                  className="min-h-8 whitespace-nowrap"
+                >
+                  {allYearsExpanded ? '折叠全部' : '展开全部'}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<RepeatIcon size="xs" />}
+                onClick={handleOpenLoopDrawer}
+                className="tnum min-h-8 whitespace-nowrap"
+              >
+                最近卡壳句（{loopHistory.length}）
+              </Button>
+              <span className="tnum font-mono text-caption text-ink-3">
+                显示 {filteredPapers?.length ?? 0} / {papers.length} 套
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<RepeatIcon size="xs" />}
-              onClick={handleOpenLoopDrawer}
-              className="tnum min-h-8 whitespace-nowrap"
-            >
-              最近卡壳句（{loopHistory.length}）
-            </Button>
-            <span className="tnum font-mono text-caption text-ink-3">
-              显示 {filteredPapers?.length ?? 0} / {papers.length} 套
-            </span>
-          </div>
+          <Collapsible open={filterBarOpen}>
+            <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-line/70 pt-3">
+              <Segmented
+                aria-label="级别筛选"
+                options={LEVEL_FILTERS}
+                value={levelFilter}
+                onChange={(next) => runWithFilterTransition(() => onLevelFilterChange(next))}
+              />
+              <Segmented
+                aria-label="完成状态筛选"
+                options={STATUS_FILTERS}
+                value={statusFilter}
+                onChange={(next) => runWithFilterTransition(() => onStatusFilterChange(next))}
+              />
+              <Select
+                aria-label="年份筛选"
+                size="sm"
+                value={String(yearFilter)}
+                options={yearOptions}
+                onChange={(e) => {
+                  const val = e.target.value
+                  runWithFilterTransition(() =>
+                    onYearFilterChange(val === 'all' ? 'all' : Number(val))
+                  )
+                }}
+                containerClassName="w-44"
+              />
+              <Select
+                aria-label="相对难度筛选"
+                size="sm"
+                value={String(difficultyFilter)}
+                options={DIFFICULTY_OPTIONS}
+                onChange={(e) => {
+                  const val = e.target.value
+                  runWithFilterTransition(() =>
+                    setDifficultyFilter(
+                      val === 'all' ? 'all' : (Number(val) as ListeningDifficultyLevel)
+                    )
+                  )
+                }}
+                containerClassName="w-36"
+              />
+              <Select
+                aria-label="排序方式"
+                size="sm"
+                value={sortBy}
+                options={SORT_OPTIONS}
+                onChange={(e) => {
+                  const val = e.target.value as PaperSortBy
+                  runWithFilterTransition(() => setSortBy(val))
+                }}
+                containerClassName="w-36"
+              />
+              {activeFilterValueCount > 0 && (
+                <Button variant="ghost" size="sm" onClick={resetAllFilters} className="min-h-8">
+                  重置筛选
+                </Button>
+              )}
+            </div>
+          </Collapsible>
         </div>
       )}
 
@@ -891,33 +969,72 @@ export default function PaperLibraryPage({
 
         {!error && sortBy === 'year-desc' && yearGroups.length > 0 && (
           <div className="space-y-8">
-            {yearGroups.map((group) => (
-              <section key={group.year} aria-label={`${group.year} 年真题`}>
-                <div className="mb-4 flex items-baseline justify-between border-b border-line-strong pb-2">
-                  <div className="flex items-baseline gap-3">
-                    <h2 className="tnum font-display text-display leading-none text-ink">
-                      {group.year}
-                    </h2>
-                    <span className="font-mono text-micro uppercase tracking-wider text-ink-3">
-                      ISSUE {group.year} · {group.papers.length} SETS
-                    </span>
-                  </div>
-                  <span className="tnum font-mono text-caption text-ink-3">
-                    {group.papers.length} 套
-                  </span>
-                </div>
+            {yearGroups.map((group, idx) => {
+              const isOpen = isYearGroupOpen(group.year, idx)
+              return (
+                <section key={group.year} aria-label={`${group.year} 年真题`}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleYearGroup(group.year, idx)}
+                    className="group mb-4 flex w-full cursor-pointer items-center justify-between border-b border-line-strong pb-2 text-left transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border transition-colors',
+                          isOpen
+                            ? 'border-line bg-surface-sunken text-ink-2 group-hover:border-accent/40 group-hover:bg-accent-soft group-hover:text-accent'
+                            : 'border-accent/35 bg-accent-soft/65 text-accent'
+                        )}
+                      >
+                        <ChevronRightIcon
+                          size="xs"
+                          className={cn(
+                            'transition-transform duration-150 motion-reduce:transition-none',
+                            isOpen && 'rotate-90'
+                          )}
+                        />
+                      </span>
+                      <h2 className="tnum font-display text-display leading-none text-ink group-hover:text-accent">
+                        {group.year}
+                      </h2>
+                      <span className="font-mono text-micro uppercase tracking-wider text-ink-3">
+                        ISSUE {group.year} · {group.papers.length} SETS
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="tnum font-mono text-caption text-ink-3">
+                        {group.papers.length} 套
+                      </span>
+                      <span
+                        className={cn(
+                          'rounded-pill border px-2 py-0.5 text-micro transition-colors',
+                          isOpen
+                            ? 'border-line bg-surface-sunken/60 text-ink-3 group-hover:border-line-strong group-hover:text-ink-2'
+                            : 'border-accent/35 bg-accent-soft/75 font-medium text-accent'
+                        )}
+                      >
+                        {isOpen ? '收起' : `展开 ${group.papers.length} 套`}
+                      </span>
+                    </div>
+                  </button>
 
-                <div className="grid grid-cols-1 gap-3.5 @[640px]:grid-cols-2 @[960px]:grid-cols-3 @[1240px]:grid-cols-4">
-                  {group.papers.map((paper) => (
-                    <PaperCard
-                      key={paper.id}
-                      paper={paper}
-                      onStartSession={onStartSession}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
+                  <Collapsible open={isOpen}>
+                    <div className="grid grid-cols-1 gap-3.5 @[640px]:grid-cols-2 @[960px]:grid-cols-3 @[1240px]:grid-cols-4">
+                      {group.papers.map((paper) => (
+                        <PaperCard
+                          key={paper.id}
+                          paper={paper}
+                          onStartSession={onStartSession}
+                        />
+                      ))}
+                    </div>
+                  </Collapsible>
+                </section>
+              )
+            })}
           </div>
         )}
 

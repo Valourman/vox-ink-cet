@@ -41,6 +41,7 @@ import {
   Button,
   CheckCircleIcon,
   Collapsible,
+  CollapsibleSection,
   Dialog,
   EmptyState,
   Input,
@@ -1249,7 +1250,12 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
       ) : (
       <div className="space-y-6">
         {/* 快捷查词 / 手动收录栏 */}
-        <Surface elevation="flat" padding="sm" className="space-y-3 border-line bg-surface-sunken/50">
+        <CollapsibleSection
+          variant="subtle"
+          title="快捷查词 / 手动收录"
+          defaultOpen
+          bodyClassName="space-y-3 px-3.5 py-3"
+        >
           <div className="flex flex-wrap items-center gap-2">
             <Input
               size="sm"
@@ -1410,7 +1416,7 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
             </div>
             )}
           </Collapsible>
-        </Surface>
+        </CollapsibleSection>
 
         {/* 筛选与搜索栏 */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3.5">

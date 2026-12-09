@@ -90,15 +90,17 @@ export function WtReviewCard({
     { value: 'reference', label: isWriting ? '参考范文' : '参考译文' }
   ]
 
-  // 已复盘默认折叠
+  // 折叠态摘要行
   if (!expanded) {
+    const statusLabel = item.status === 2 ? '已复盘' : item.status === 1 ? '复盘中' : '待复盘'
+    const statusTone = item.status === 2 ? 'ok' : item.status === 1 ? 'brand' : 'warn'
     return (
       <Surface elevation="flat" padding="none" className="px-4 py-2.5">
         <button
           type="button"
           onClick={onToggle}
           aria-expanded={false}
-          className="flex min-h-7 w-full items-center gap-2.5 text-left"
+          className="flex min-h-7 w-full cursor-pointer items-center gap-2.5 text-left"
         >
           <Badge tone={isWriting ? 'sectionA' : 'sectionB'}>{isWriting ? '写作' : '翻译'}</Badge>
           <span className="min-w-0 flex-1 truncate text-fine text-ink-2">
@@ -110,7 +112,7 @@ export function WtReviewCard({
               {item.aiScore.toFixed(1)}
             </Badge>
           )}
-          <Badge tone="ok">已复盘</Badge>
+          <Badge tone={statusTone}>{statusLabel}</Badge>
           <ChevronRightIcon size="sm" className="shrink-0 text-ink-3" />
         </button>
       </Surface>

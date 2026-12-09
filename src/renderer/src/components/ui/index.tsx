@@ -10,6 +10,7 @@ export {
   Kbd,
   Segmented,
   Collapsible,
+  CollapsibleSection,
   InlineAlert,
   Divider,
   Skeleton,
@@ -24,6 +25,7 @@ export {
   type SurfaceElement,
   type BadgeTone,
   type SegmentedOption,
+  type CollapsibleSectionProps,
   type AlertTone
 } from './primitives'
 

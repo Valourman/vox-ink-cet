@@ -35,6 +35,8 @@ import {
   Button,
   CheckCircleIcon,
   ChevronLeftIcon,
+  ChevronRightIcon,
+  Collapsible,
   Dialog,
   Divider,
   EmptyState,
@@ -100,6 +102,7 @@ export default function DrillPage({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [audioError, setAudioError] = useState<string | null>(null)
   const [confirmExitOpen, setConfirmExitOpen] = useState(false)
+  const [toggledDetailIds, setToggledDetailIds] = useState<Set<number>>(() => new Set())
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false)
   const [result, setResult] = useState<DrillSubmitResult | null>(null)
   const mountedRef = useRef(true)
@@ -313,125 +316,201 @@ export default function DrillPage({
 
         {/* 逐题对错明细 */}
         <div className="mt-6 space-y-3">
-          <SectionLabel index="01" ruled>
-            作答明细
-          </SectionLabel>
-
-          {items.map((item, idx) => {
-            const qResult = perQuestionMap.get(item.questionId)
-            const isCorrect = qResult?.isCorrect ?? false
-            const answerLabel = qResult?.answerLabel ?? ''
-            const selectedLabel = userAnswers[item.questionId] ?? null
-            const sec = SECTION_BADGES[item.section]
-
+          {(() => {
+            const isDetailOpen = (qId: number, isCorrect: boolean): boolean => {
+              const def = !isCorrect
+              return toggledDetailIds.has(qId) ? !def : def
+            }
+            const allDetailsOpen =
+              items.length > 0 &&
+              items.every((it) =>
+                isDetailOpen(it.questionId, perQuestionMap.get(it.questionId)?.isCorrect ?? false)
+              )
+            const hasCorrectItems = items.some(
+              (it) => perQuestionMap.get(it.questionId)?.isCorrect
+            )
             return (
-              <div
-                key={item.questionId}
-                className="rise-stagger"
-                style={{ '--stagger-i': idx } as CSSProperties}
-              >
-                <Surface
-                  elevation="raised"
-                  padding="none"
-                  className={cn(!isCorrect && 'border-bad/40')}
-                >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="tnum font-mono text-body font-semibold text-ink">
-                      #{String(idx + 1).padStart(2, '0')}
-                    </span>
-                    <span className="text-fine text-ink-2">
-                      {item.paperTitle} · 第 {item.qNo} 题
-                    </span>
-                    <Badge tone={sec.tone}>
-                      {sec.label} · {TYPE_LABELS[item.type]}
-                    </Badge>
-                  </div>
-
-                  <Badge tone={isCorrect ? 'ok' : 'bad'} className="gap-1">
-                    {isCorrect ? (
-                      <>
-                        <CheckCircleIcon size="xs" />
-                        <span>答对</span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircleIcon size="xs" />
-                        <span>答错</span>
-                      </>
-                    )}
-                  </Badge>
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SectionLabel index="01" ruled className="flex-1">
+                    作答明细
+                  </SectionLabel>
+                  {hasCorrectItems && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-expanded={allDetailsOpen}
+                      onClick={() => {
+                        if (allDetailsOpen) {
+                          setToggledDetailIds(new Set())
+                        } else {
+                          setToggledDetailIds(
+                            new Set(
+                              items
+                                .filter((it) => perQuestionMap.get(it.questionId)?.isCorrect)
+                                .map((it) => it.questionId)
+                            )
+                          )
+                        }
+                      }}
+                    >
+                      {allDetailsOpen ? '仅展错题' : '展开全部'}
+                    </Button>
+                  )}
                 </div>
 
-                <div className="space-y-4 px-5 py-4">
-                  {item.stem && (
-                    <p
-                      lang="en"
-                      className="selectable max-w-[68ch] text-reading leading-[1.68] text-ink"
+                {items.map((item, idx) => {
+                  const qResult = perQuestionMap.get(item.questionId)
+                  const isCorrect = qResult?.isCorrect ?? false
+                  const answerLabel = qResult?.answerLabel ?? ''
+                  const selectedLabel = userAnswers[item.questionId] ?? null
+                  const sec = SECTION_BADGES[item.section]
+                  const detailOpen = isDetailOpen(item.questionId, isCorrect)
+
+                  return (
+                    <div
+                      key={item.questionId}
+                      className="rise-stagger"
+                      style={{ '--stagger-i': idx } as CSSProperties}
                     >
-                      {item.stem}
-                    </p>
-                  )}
-
-                  {/* 双栏：你的作答 vs 正确答案 */}
-                  <div className="grid grid-cols-1 gap-3 border-y border-line py-3 sm:grid-cols-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-caption text-ink-3">你的作答：</span>
-                      <span
-                        className={cn(
-                          'font-mono text-fine font-semibold',
-                          !selectedLabel ? 'text-ink-3' : isCorrect ? 'text-ok' : 'text-bad'
-                        )}
+                      <Surface
+                        elevation="raised"
+                        padding="none"
+                        className={cn(!isCorrect && 'border-bad/40')}
                       >
-                        {selectedLabel || '未作答'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 sm:border-l sm:border-line sm:pl-4">
-                      <span className="text-caption text-ink-3">正确答案：</span>
-                      <span className="font-mono text-fine font-semibold text-ok">
-                        {answerLabel}
-                      </span>
-                    </div>
-                  </div>
-
-                  <ul className="space-y-1.5">
-                    {item.options.map((opt) => {
-                      const isRightOpt = opt.label === answerLabel
-                      const isWrongPicked = opt.label === selectedLabel && !isCorrect
-                      return (
-                        <li
-                          key={opt.label}
+                        <button
+                          type="button"
+                          aria-expanded={detailOpen}
+                          onClick={() =>
+                            setToggledDetailIds((prev) => {
+                              const next = new Set(prev)
+                              if (next.has(item.questionId)) next.delete(item.questionId)
+                              else next.add(item.questionId)
+                              return next
+                            })
+                          }
                           className={cn(
-                            'flex items-start gap-2.5 rounded-ctl border px-3 py-2 text-fine',
-                            isRightOpt
-                              ? 'border-ok/40 bg-ok-soft text-ok'
-                              : isWrongPicked
-                                ? 'border-bad/40 bg-bad-soft text-bad'
-                                : 'border-line bg-surface-sunken/40 text-ink-2'
+                            'group flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-surface-sunken/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+                            detailOpen && 'border-b border-line'
                           )}
                         >
-                          <span className="font-mono font-semibold">{opt.label}.</span>
-                          <LookupableText
-                            text={opt.content}
-                            questionId={item.questionId}
-                            clickLookup
-                            className="max-w-[68ch] flex-1 text-reading leading-[1.68]"
-                          />
-                        </li>
-                      )
-                    })}
-                  </ul>
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <ChevronRightIcon
+                              size="sm"
+                              className={cn(
+                                'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                                detailOpen && 'rotate-90'
+                              )}
+                            />
+                            <span className="tnum font-mono text-body font-semibold text-ink">
+                              #{String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <span className="text-fine text-ink-2">
+                              {item.paperTitle} · 第 {item.qNo} 题
+                            </span>
+                            <Badge tone={sec.tone}>
+                              {sec.label} · {TYPE_LABELS[item.type]}
+                            </Badge>
+                            {!detailOpen && (
+                              <span className="tnum font-mono text-caption text-ink-3">
+                                作答 {selectedLabel || '未答'} / 正解 {answerLabel}
+                              </span>
+                            )}
+                          </div>
 
-                  <AiExplanation
-                    questionId={item.questionId}
-                    selectedLabel={selectedLabel}
-                    onOpenSettings={onOpenSettings}
-                  />
-                </div>
-                </Surface>
-              </div>
+                          <Badge tone={isCorrect ? 'ok' : 'bad'} className="gap-1">
+                            {isCorrect ? (
+                              <>
+                                <CheckCircleIcon size="xs" />
+                                <span>答对</span>
+                              </>
+                            ) : (
+                              <>
+                                <AlertCircleIcon size="xs" />
+                                <span>答错</span>
+                              </>
+                            )}
+                          </Badge>
+                        </button>
+
+                        <Collapsible open={detailOpen}>
+                          <div className="space-y-4 px-5 py-4">
+                            {item.stem && (
+                              <p
+                                lang="en"
+                                className="selectable max-w-[68ch] text-reading leading-[1.68] text-ink"
+                              >
+                                {item.stem}
+                              </p>
+                            )}
+
+                            {/* 双栏：你的作答 vs 正确答案 */}
+                            <div className="grid grid-cols-1 gap-3 border-y border-line py-3 sm:grid-cols-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-caption text-ink-3">你的作答：</span>
+                                <span
+                                  className={cn(
+                                    'font-mono text-fine font-semibold',
+                                    !selectedLabel
+                                      ? 'text-ink-3'
+                                      : isCorrect
+                                        ? 'text-ok'
+                                        : 'text-bad'
+                                  )}
+                                >
+                                  {selectedLabel || '未作答'}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 sm:border-l sm:border-line sm:pl-4">
+                                <span className="text-caption text-ink-3">正确答案：</span>
+                                <span className="font-mono text-fine font-semibold text-ok">
+                                  {answerLabel}
+                                </span>
+                              </div>
+                            </div>
+
+                            <ul className="space-y-1.5">
+                              {item.options.map((opt) => {
+                                const isRightOpt = opt.label === answerLabel
+                                const isWrongPicked = opt.label === selectedLabel && !isCorrect
+                                return (
+                                  <li
+                                    key={opt.label}
+                                    className={cn(
+                                      'flex items-start gap-2.5 rounded-ctl border px-3 py-2 text-fine',
+                                      isRightOpt
+                                        ? 'border-ok/40 bg-ok-soft text-ok'
+                                        : isWrongPicked
+                                          ? 'border-bad/40 bg-bad-soft text-bad'
+                                          : 'border-line bg-surface-sunken/40 text-ink-2'
+                                    )}
+                                  >
+                                    <span className="font-mono font-semibold">{opt.label}.</span>
+                                    <LookupableText
+                                      text={opt.content}
+                                      questionId={item.questionId}
+                                      clickLookup
+                                      className="max-w-[68ch] flex-1 text-reading leading-[1.68]"
+                                    />
+                                  </li>
+                                )
+                              })}
+                            </ul>
+
+                            <AiExplanation
+                              questionId={item.questionId}
+                              selectedLabel={selectedLabel}
+                              onOpenSettings={onOpenSettings}
+                            />
+                          </div>
+                        </Collapsible>
+                      </Surface>
+                    </div>
+                  )
+                })}
+              </>
             )
-          })}
+          })()}
         </div>
       </ContentContainer>
     )

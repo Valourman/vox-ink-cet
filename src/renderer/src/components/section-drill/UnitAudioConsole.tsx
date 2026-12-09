@@ -13,7 +13,8 @@ import {
   Badge,
   BookmarkIcon,
   Button,
-  ChevronDownIcon,
+  ChevronRightIcon,
+  Collapsible,
   EyeIcon,
   EyeOffIcon,
   IconButton,
@@ -190,7 +191,8 @@ export default function UnitAudioConsole({
   const playing = usePlayerStore((s) => s.playing)
   const rate = usePlayerStore((s) => s.rate)
   const customShortcuts = useSettingsStore((s) => s.customShortcuts)
-  const [secondaryExpandedNarrow, setSecondaryExpandedNarrow] = useState(false)
+  const [waveformCollapsed, setWaveformCollapsed] = useState(false)
+  const [secondaryOpen, setSecondaryOpen] = useState(true)
 
   const sortedSentences = useMemo<TranscriptLine[]>(
     () => sentences.slice().sort((a, b) => a.startMs - b.startMs),
@@ -241,27 +243,31 @@ export default function UnitAudioConsole({
         className="studio-console-rule pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-accent"
       />
 
-      {/* 波形视口（切片撑满本篇范围） */}
-      <div className="px-4 pt-3.5">
-        <Waveform
-          url={audioUrl}
-          peaks={peaks}
-          knownDurationMs={audioDurationMs}
-          interact={canSeek && !disabled}
-          disabled={disabled}
-          sentences={sortedSentences}
-          showActiveSentence={!isTimedLocked}
-          clipWindow={clipWindow}
-          markers={markers}
-          onMarkerClick={onMarkerClick}
-          onReady={onAudioReady}
-          onFinish={onAudioFinish}
-          onError={onAudioError}
-        />
-      </div>
+      {/* 波形视口（切片撑满本篇范围，支持不断音折叠） */}
+      <Collapsible open={!waveformCollapsed}>
+        <div>
+          <div className="px-4 pt-3.5">
+            <Waveform
+              url={audioUrl}
+              peaks={peaks}
+              knownDurationMs={audioDurationMs}
+              interact={canSeek && !disabled}
+              disabled={disabled}
+              sentences={sortedSentences}
+              showActiveSentence={!isTimedLocked}
+              clipWindow={clipWindow}
+              markers={markers}
+              onMarkerClick={onMarkerClick}
+              onReady={onAudioReady}
+              onFinish={onAudioFinish}
+              onError={onAudioError}
+            />
+          </div>
 
-      {/* 题型专属波形扩展层（话轮色带 / 考点与书签快跳胶囊） */}
-      {afterWaveformSlot && <div className="px-4 pt-2">{afterWaveformSlot}</div>}
+          {/* 题型专属波形扩展层（话轮色带 / 考点与书签快跳胶囊） */}
+          {afterWaveformSlot && <div className="px-4 pt-2">{afterWaveformSlot}</div>}
+        </div>
+      </Collapsible>
 
       {audioError && (
         <InlineAlert tone="bad" className="mx-4 mt-2.5">
@@ -271,7 +277,7 @@ export default function UnitAudioConsole({
       )}
 
       {/* 主控行：跳句 / ±3s / 播放暂停 / 单句复读 / 相对时间码 / 5 档倍速 */}
-      <div className="mt-3 border-t border-line px-4 py-2.5">
+      <div className={cn('border-t border-line px-4 py-2.5', !waveformCollapsed && 'mt-3')}>
         <div
           className={cn(
             'flex flex-wrap items-center gap-2.5 transition-opacity duration-200',
@@ -439,32 +445,39 @@ export default function UnitAudioConsole({
             </div>
           )}
 
-          {/* 窄屏副控折叠触发按钮 */}
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => setSecondaryExpandedNarrow((v) => !v)}
-            leftIcon={<SlidersIcon size="xs" />}
-            rightIcon={
-              <ChevronDownIcon
+          {/* 波形折叠 & 精听副控折叠开关 */}
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              size="xs"
+              variant={waveformCollapsed ? 'subtle' : 'ghost'}
+              aria-expanded={!waveformCollapsed}
+              onClick={() => setWaveformCollapsed((v) => !v)}
+            >
+              <ChevronRightIcon
                 size="xs"
-                className={cn('transition-transform', secondaryExpandedNarrow && 'rotate-180')}
+                className={cn(
+                  'transition-transform duration-150 motion-reduce:transition-none',
+                  !waveformCollapsed && 'rotate-90'
+                )}
               />
-            }
-            className="sm:hidden"
-          >
-            精听控件
-          </Button>
+              <span>{waveformCollapsed ? '展开波形' : '收起波形'}</span>
+            </Button>
+            <Button
+              size="xs"
+              variant={secondaryOpen ? 'ghost' : 'subtle'}
+              aria-expanded={secondaryOpen}
+              onClick={() => setSecondaryOpen((v) => !v)}
+              leftIcon={<SlidersIcon size="xs" />}
+            >
+              <span>{secondaryOpen ? '收起副控' : '精听控件'}</span>
+            </Button>
+          </div>
         </div>
       </div>
 
       {/* 精听副控行：字幕三级遮罩 / 难点书签 / 逐句听写 / A-B 复读 */}
-      <div
-        className={cn(
-          'border-t border-line bg-surface-sunken/80 px-4 py-2',
-          !secondaryExpandedNarrow && 'hidden sm:block'
-        )}
-      >
+      <Collapsible open={secondaryOpen}>
+        <div className="border-t border-line bg-surface-sunken/80 px-4 py-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {/* 字幕三级遮罩 */}
           <div className="flex items-center gap-2">
@@ -536,7 +549,8 @@ export default function UnitAudioConsole({
             <LoopControls />
           </div>
         )}
-      </div>
+        </div>
+      </Collapsible>
     </Surface>
   )
 }

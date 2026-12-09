@@ -27,6 +27,7 @@ import {
   Badge,
   Button,
   CloseIcon,
+  CollapsibleSection,
   EmptyState,
   IconButton,
   InlineAlert,
@@ -36,7 +37,6 @@ import {
   RotateCcwIcon,
   SearchIcon,
   SectionLabel,
-  Surface,
   toast
 } from '../ui'
 
@@ -88,6 +88,7 @@ export function ShortcutsSettingsSection({
   const [inlineError, setInlineError] = useState<InlineError | null>(null)
   const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null)
   const [announcement, setAnnouncement] = useState('')
+  const [groupOverrides, setGroupOverrides] = useState<Map<string, boolean>>(() => new Map())
 
   const isComposingRef = useRef(false)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
@@ -389,13 +390,73 @@ export function ShortcutsSettingsSection({
           }
         />
       ) : (
-        <div className="space-y-5">
-          {filteredGroups.map((group) => (
-            <div key={group.id} className="space-y-2">
-              <h3 className="text-caption font-semibold tracking-wider text-ink-3 uppercase">
-                {group.title}
-              </h3>
-              <ul className="space-y-1.5">
+        (() => {
+          const hasSearch = searchQuery.trim().length > 0
+          const isGroupOpen = (group: (typeof filteredGroups)[number], idx: number): boolean => {
+            if (hasSearch) return true
+            if (
+              group.actions.some(
+                (a) => a.id === recordingId || pendingConflict?.actionId === a.id
+              )
+            ) {
+              return true
+            }
+            if (groupOverrides.has(group.id)) return groupOverrides.get(group.id)!
+            return idx === 0
+          }
+          const allGroupsExpanded =
+            filteredGroups.length > 0 && filteredGroups.every((g, idx) => isGroupOpen(g, idx))
+
+          return (
+            <div className="space-y-3">
+              {filteredGroups.length > 1 && !hasSearch && (
+                <div className="flex items-center justify-end">
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-expanded={allGroupsExpanded}
+                    onClick={() => {
+                      const target = !allGroupsExpanded
+                      setGroupOverrides(new Map(filteredGroups.map((g) => [g.id, target])))
+                    }}
+                  >
+                    {allGroupsExpanded ? '折叠全部分组' : '展开全部分组'}
+                  </Button>
+                </div>
+              )}
+
+              {filteredGroups.map((group, idx) => {
+                const customInGroup = group.actions.filter((a) =>
+                  isShortcutCustomized(a.id, customShortcuts)
+                ).length
+                return (
+                  <CollapsibleSection
+                    key={group.id}
+                    variant="card"
+                    title={group.title}
+                    badge={
+                      <div className="flex items-center gap-1.5">
+                        <Badge tone="neutral" className="tnum">
+                          {group.actions.length} 项
+                        </Badge>
+                        {customInGroup > 0 && (
+                          <Badge tone="brand" className="tnum">
+                            已改 {customInGroup}
+                          </Badge>
+                        )}
+                      </div>
+                    }
+                    open={isGroupOpen(group, idx)}
+                    onOpenChange={(nextOpen) =>
+                      setGroupOverrides((prev) => {
+                        const next = new Map(prev)
+                        next.set(group.id, nextOpen)
+                        return next
+                      })
+                    }
+                    bodyClassName="px-3.5 py-3"
+                  >
+                    <ul className="space-y-1.5">
                 {group.actions.map((action) => {
                   const isRecording = recordingId === action.id
                   const customized = isShortcutCustomized(action.id, customShortcuts)
@@ -556,20 +617,27 @@ export function ShortcutsSettingsSection({
                     </li>
                   )
                 })}
-              </ul>
+                    </ul>
+                  </CollapsibleSection>
+                )
+              })}
             </div>
-          ))}
-        </div>
+          )
+        })()
       )}
 
-      <Surface elevation="sunken" padding="sm" className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-fine font-semibold text-ink">
+      <CollapsibleSection
+        variant="subtle"
+        title={
+          <span className="inline-flex items-center gap-1.5">
             <KeyboardIcon size="sm" className="text-ink-3" />
             <span>内置固定按键说明</span>
-          </div>
-          <Badge tone="neutral">系统保留 · 不可修改</Badge>
-        </div>
+          </span>
+        }
+        aside={<Badge tone="neutral">系统保留 · 不可修改</Badge>}
+        defaultOpen={false}
+        bodyClassName="px-3.5 py-3"
+      >
         <ul className="space-y-1.5">
           {FIXED_SHORTCUT_ENTRIES.map((entry) => (
             <li
@@ -596,7 +664,7 @@ export function ShortcutsSettingsSection({
             </li>
           ))}
         </ul>
-      </Surface>
+      </CollapsibleSection>
     </section>
   )
 }

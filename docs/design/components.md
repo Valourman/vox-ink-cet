@@ -20,6 +20,7 @@
 | `Segmented` / `SegmentedOption<T>` | `<T extends string \| number>`、`options`, `value`, `onChange`, `disabled?`, `fullWidth?`, `size?` | 同步支持 `components/wrongbook/Segmented.tsx` 重导出。 |
 | `InlineAlert` | `tone?: 'bad' \| 'warn' \| 'ok' \| 'info'`, `action?`, `onDismiss?` | 自动附带语义 SVG 图标（WCAG 1.4.1），关闭按钮使用 `CloseIcon`（28×28px 热区）。 |
 | `Collapsible` | `open`, `children`, `className?` | 零 JS 高度测量 CSS Grid `0fr → 1fr` 折叠面板。 |
+| `CollapsibleSection` | `title`, `variant?: 'header' \| 'card' \| 'subtle'`, `open?`, `defaultOpen?`, `aside?`, `summary?` | 统一带左置旋转箭头与右侧兄弟操作区的无障碍折叠分区。 |
 | `MarkdownView` | `content`, `className?` | AI 解析、范文拆解与批注翻译统一 Markdown 安全渲染组件。 |
 
 ---

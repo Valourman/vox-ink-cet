@@ -170,6 +170,7 @@ export interface LectureNotesPanelProps {
   canSeek: boolean
   inputRef?: RefObject<HTMLInputElement | null>
   focusShortcutLabel?: string
+  onCollapse?: () => void
   onAddNote: (timeMs: number, text: string) => void
   onRemoveNote: (noteId: string) => void
   onSeek: (ms: number) => void
@@ -181,6 +182,7 @@ export function LectureNotesPanel({
   canSeek,
   inputRef,
   focusShortcutLabel = 'N',
+  onCollapse,
   onAddNote,
   onRemoveNote,
   onSeek
@@ -234,6 +236,19 @@ export function LectureNotesPanel({
             <span title="快速聚焦速记输入框">
               <Kbd>{focusShortcutLabel}</Kbd>
             </span>
+          )}
+          {onCollapse && (
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-expanded={true}
+              aria-label="收起讲座速记与大纲"
+              title="收起讲座速记与大纲"
+              onClick={onCollapse}
+              className="ml-0.5 px-1.5"
+            >
+              <ChevronRightIcon size="xs" />
+            </Button>
           )}
         </div>
       </div>

@@ -16,7 +16,7 @@ import {
   MIN_UI_FONT_SCALE,
   useSettingsStore
 } from '../../stores/settings.store'
-import { Button, RefreshIcon, Slider } from '../ui'
+import { Button, CollapsibleSection, RefreshIcon, Slider } from '../ui'
 
 const UI_PRESETS = [
   { label: '90%', value: 90 },
@@ -163,9 +163,19 @@ export function FontSettingsSection(): React.JSX.Element {
             调整听力原文、听力选项及阅读左栏文章字号（约 {effectiveReadingPx}px）。
           </p>
         </div>
+      </div>
 
-        {/* 阅读理解题干大小 */}
-        <div className="space-y-2 rounded-ctl border border-line bg-surface p-3">
+      <CollapsibleSection
+        variant="subtle"
+        title="阅读题干与选项精细调节及预览"
+        summary={`题干 ${readingStemFontScale}% · 选项 ${readingOptionFontScale}%`}
+        summaryWhenCollapsedOnly
+        defaultOpen={false}
+        bodyClassName="space-y-3 px-3.5 py-3"
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* 阅读理解题干大小 */}
+          <div className="space-y-2 rounded-ctl border border-line bg-surface p-3">
           <Slider
             label="阅读理解题干"
             min={MIN_READING_STEM_FONT_SCALE}
@@ -237,10 +247,10 @@ export function FontSettingsSection(): React.JSX.Element {
             独立调整阅读选择题选项、选词填空词池与匹配按钮字号（约 {effectiveOptionPx}px）。
           </p>
         </div>
-      </div>
+        </div>
 
-      {/* 实时排版预览 */}
-      <div className="space-y-2 rounded-ctl border border-line bg-surface px-3.5 py-2.5">
+        {/* 实时排版预览 */}
+        <div className="space-y-2 rounded-ctl border border-line bg-surface px-3.5 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-mono text-micro uppercase tracking-wider text-ink-3">
             排版效果预览
@@ -264,7 +274,8 @@ export function FontSettingsSection(): React.JSX.Element {
         <p className="text-fine text-ink-3">
           对照中文：精听与阅读训练均支持独立调节正文、题干与选项字号，兼顾舒适阅读与快速扫读。
         </p>
-      </div>
+        </div>
+      </CollapsibleSection>
     </div>
   )
 }

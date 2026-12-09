@@ -12,6 +12,8 @@ import { runViewTransition } from '../../lib/view-transition'
 import {
   Button,
   CheckIcon,
+  ChevronRightIcon,
+  Collapsible,
   EmptyState,
   InlineAlert,
   Select,
@@ -86,7 +88,12 @@ export function ReadingWrongPanel({
   const [editError, setEditError] = useState<string | null>(null)
 
   const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set())
+  const [tagsOpen, setTagsOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set())
+
+  useEffect(() => {
+    setExpandedIds(new Set())
+  }, [showAll])
   const [batchUpdating, setBatchUpdating] = useState(false)
   const [reviewQs, setReviewQs] = useState<ReadingWrongBookItem[] | null>(null)
   const [aiTrigger, setAiTrigger] = useState<ReadingAiTrigger | null>(null)
@@ -466,42 +473,70 @@ export function ReadingWrongPanel({
             />
           </div>
 
-          <span className="tnum ml-auto font-mono text-caption text-ink-3">
-            {refreshing ? '筛选中…' : `命中 ${filteredItems.length} 条`}
-          </span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              size="xs"
+              variant={tagsOpen || tag !== null ? 'subtle' : 'ghost'}
+              aria-expanded={tagsOpen}
+              onClick={() => setTagsOpen((v) => !v)}
+            >
+              <ChevronRightIcon
+                size="xs"
+                className={cn(
+                  'transition-transform duration-150 motion-reduce:transition-none',
+                  tagsOpen && 'rotate-90'
+                )}
+              />
+              <span>{tag ? `标签：${tag}` : '错因标签'}</span>
+            </Button>
+            {tag && (
+              <button
+                type="button"
+                onClick={() => setTag(null)}
+                className="text-caption text-ink-3 hover:text-accent"
+              >
+                清除标签
+              </button>
+            )}
+            {hasAnyFilter && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-caption text-accent hover:underline"
+              >
+                重置筛选
+              </button>
+            )}
+            <span className="tnum font-mono text-caption text-ink-3">
+              {refreshing ? '筛选中…' : `命中 ${filteredItems.length} 条`}
+            </span>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-caption text-ink-3">错因标签</span>
-          {allTagChips.map((t) => {
-            const active = tag === t
-            return (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setTag(active ? null : t)}
-                className={cn(
-                  'inline-flex min-h-6 items-center rounded-pill border px-2.5 text-caption transition-colors',
-                  active
-                    ? 'border-accent/35 bg-accent-soft font-medium text-accent'
-                    : 'border-line bg-surface text-ink-3 hover:border-line-strong hover:text-ink-2'
-                )}
-              >
-                {t}
-              </button>
-            )
-          })}
-          {hasAnyFilter && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="ml-2 text-caption text-accent hover:underline"
-            >
-              重置筛选
-            </button>
-          )}
-        </div>
+        <Collapsible open={tagsOpen}>
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="mr-1 text-caption text-ink-3">错因标签</span>
+            {allTagChips.map((t) => {
+              const active = tag === t
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setTag(active ? null : t)}
+                  className={cn(
+                    'inline-flex min-h-6 items-center rounded-pill border px-2.5 text-caption transition-colors',
+                    active
+                      ? 'border-accent/35 bg-accent-soft font-medium text-accent'
+                      : 'border-line bg-surface text-ink-3 hover:border-line-strong hover:text-ink-2'
+                  )}
+                >
+                  {t}
+                </button>
+              )
+            })}
+          </div>
+        </Collapsible>
       </div>
 
       {loadError && (
@@ -600,12 +635,17 @@ export function ReadingWrongPanel({
           </div>
 
           <div className="space-y-3">
-            {filteredItems.map((item) => (
+            {filteredItems.map((item) => {
+              const defaultExpanded = showAll || item.mastered !== 2
+              const expanded = expandedIds.has(item.questionId)
+                ? !defaultExpanded
+                : defaultExpanded
+              return (
               <ReadingWrongItemCard
                 key={item.questionId}
                 item={item}
-                expanded={showAll || item.mastered !== 2 || expandedIds.has(item.questionId)}
-                collapsible={!showAll && item.mastered === 2}
+                expanded={expanded}
+                collapsible
                 selected={selectedIds.has(item.questionId)}
                 strictClearMode={strictClearMode}
                 onToggleSelect={() => toggleSelect(item.questionId)}
@@ -613,7 +653,8 @@ export function ReadingWrongPanel({
                 onUpdate={updateItem}
                 onRequestAi={openAiExplain}
               />
-            ))}
+              )
+            })}
           </div>
         </>
       )}

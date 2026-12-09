@@ -16,7 +16,9 @@ import {
 import {
   Badge,
   Button,
+  ChevronRightIcon,
   Collapsible,
+  CollapsibleSection,
   EmptyState,
   Input,
   PenLineIcon,
@@ -81,6 +83,7 @@ export default function WritingTranslationPage({
   const [searchQuery, setSearchQuery] = useState('')
   const [showStrategy, setShowStrategy] = useState(false)
   const [strategyLevel, setStrategyLevel] = useState<'CET6' | 'CET4'>('CET6')
+  const [yearOverrides, setYearOverrides] = useState<Map<number, boolean>>(() => new Map())
 
   const [activePractice, setActivePractice] = useState<{
     setKey: string
@@ -181,6 +184,54 @@ export default function WritingTranslationPage({
     ],
     [years]
   )
+
+  const wtYearGroups = useMemo(() => {
+    if (!filteredSets) return []
+    const map = new Map<number, WtSetSummary[]>()
+    for (const s of filteredSets) {
+      const list = map.get(s.year)
+      if (list) list.push(s)
+      else map.set(s.year, [s])
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => b - a)
+      .map(([year, items]) => ({ year, items }))
+  }, [filteredSets])
+
+  const hasActiveFilter =
+    levelFilter !== 'all' ||
+    statusFilter !== 'all' ||
+    yearFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    searchQuery.trim().length > 0
+
+  const forceExpandAllYears = hasActiveFilter || wtYearGroups.length <= 1
+  const isYearGroupOpen = useCallback(
+    (year: number, idx: number): boolean => {
+      if (yearOverrides.has(year)) return yearOverrides.get(year)!
+      return forceExpandAllYears || idx < 1
+    },
+    [yearOverrides, forceExpandAllYears]
+  )
+  const allYearsExpanded =
+    wtYearGroups.length > 0 && wtYearGroups.every((g, idx) => isYearGroupOpen(g.year, idx))
+
+  const toggleYearGroup = useCallback(
+    (year: number, idx: number) => {
+      const nextOpen = !isYearGroupOpen(year, idx)
+      setYearOverrides((prev) => {
+        const next = new Map(prev)
+        next.set(year, nextOpen)
+        return next
+      })
+    },
+    [isYearGroupOpen]
+  )
+
+  const toggleAllYears = useCallback(() => {
+    const targetOpen = !allYearsExpanded
+    setYearOverrides(new Map(wtYearGroups.map((g) => [g.year, targetOpen])))
+  }, [allYearsExpanded, wtYearGroups])
 
   useEffect(() => {
     const active = Boolean(activePractice && meta)
@@ -351,42 +402,50 @@ export default function WritingTranslationPage({
           <div className="rise-subtle space-y-5">
             {/* 练习进度与均分概览条 */}
             {practiceStats && (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Surface elevation="raised" padding="sm" className="px-4 py-3">
-                  <div className="text-caption text-ink-3">当前范围套卷</div>
-                  <div className="tnum mt-1 font-display text-heading leading-none text-ink">
-                    {practiceStats.total}
-                    <span className="ml-1 font-sans text-fine font-normal text-ink-3">套</span>
-                  </div>
-                </Surface>
-                <Surface elevation="raised" padding="sm" className="px-4 py-3">
-                  <div className="text-caption text-ink-3">写作已练 / 均分</div>
-                  <div className="tnum mt-1 font-display text-heading leading-none text-ink">
-                    {practiceStats.writingSets}
-                    <span className="ml-1.5 font-mono text-fine font-normal text-accent">
-                      均分 {practiceStats.writingAvg}
-                    </span>
-                  </div>
-                </Surface>
-                <Surface elevation="raised" padding="sm" className="px-4 py-3">
-                  <div className="text-caption text-ink-3">翻译已练 / 均分</div>
-                  <div className="tnum mt-1 font-display text-heading leading-none text-ink">
-                    {practiceStats.translationSets}
-                    <span className="ml-1.5 font-mono text-fine font-normal text-accent">
-                      均分 {practiceStats.translationAvg}
-                    </span>
-                  </div>
-                </Surface>
-                <Surface elevation="raised" padding="sm" className="px-4 py-3">
-                  <div className="text-caption text-ink-3">已覆盖练习套数</div>
-                  <div className="tnum mt-1 font-display text-heading leading-none text-ink">
-                    {practiceStats.practicedSets}
-                    <span className="ml-1 font-sans text-fine font-normal text-ink-3">
-                      / {practiceStats.total}
-                    </span>
-                  </div>
-                </Surface>
-              </div>
+              <CollapsibleSection
+                variant="subtle"
+                title="练习进度与均分概览"
+                summary={`已练 ${practiceStats.practicedSets}/${practiceStats.total} 套 · 写作均分 ${practiceStats.writingAvg} · 翻译均分 ${practiceStats.translationAvg}`}
+                summaryWhenCollapsedOnly
+                defaultOpen
+              >
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <Surface elevation="raised" padding="sm" className="px-4 py-3">
+                    <div className="text-caption text-ink-3">当前范围套卷</div>
+                    <div className="tnum mt-1 font-display text-heading leading-none text-ink">
+                      {practiceStats.total}
+                      <span className="ml-1 font-sans text-fine font-normal text-ink-3">套</span>
+                    </div>
+                  </Surface>
+                  <Surface elevation="raised" padding="sm" className="px-4 py-3">
+                    <div className="text-caption text-ink-3">写作已练 / 均分</div>
+                    <div className="tnum mt-1 font-display text-heading leading-none text-ink">
+                      {practiceStats.writingSets}
+                      <span className="ml-1.5 font-mono text-fine font-normal text-accent">
+                        均分 {practiceStats.writingAvg}
+                      </span>
+                    </div>
+                  </Surface>
+                  <Surface elevation="raised" padding="sm" className="px-4 py-3">
+                    <div className="text-caption text-ink-3">翻译已练 / 均分</div>
+                    <div className="tnum mt-1 font-display text-heading leading-none text-ink">
+                      {practiceStats.translationSets}
+                      <span className="ml-1.5 font-mono text-fine font-normal text-accent">
+                        均分 {practiceStats.translationAvg}
+                      </span>
+                    </div>
+                  </Surface>
+                  <Surface elevation="raised" padding="sm" className="px-4 py-3">
+                    <div className="text-caption text-ink-3">已覆盖练习套数</div>
+                    <div className="tnum mt-1 font-display text-heading leading-none text-ink">
+                      {practiceStats.practicedSets}
+                      <span className="ml-1 font-sans text-fine font-normal text-ink-3">
+                        / {practiceStats.total}
+                      </span>
+                    </div>
+                  </Surface>
+                </div>
+              </CollapsibleSection>
             )}
 
             {/* 筛选条 */}
@@ -428,6 +487,17 @@ export default function WritingTranslationPage({
               </div>
 
               <div className="flex items-center gap-2.5">
+                {wtYearGroups.length > 1 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={allYearsExpanded}
+                    onClick={toggleAllYears}
+                    className="min-h-8 whitespace-nowrap"
+                  >
+                    {allYearsExpanded ? '折叠全部' : '展开全部'}
+                  </Button>
+                )}
                 <Input
                   type="search"
                   size="sm"
@@ -465,8 +535,62 @@ export default function WritingTranslationPage({
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {filteredSets?.map((item) => {
+              <div className="space-y-8">
+                {wtYearGroups.map((group, idx) => {
+                  const isOpen = isYearGroupOpen(group.year, idx)
+                  return (
+                    <section key={group.year} aria-label={`${group.year} 年写作与翻译真题`}>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => toggleYearGroup(group.year, idx)}
+                        className="group mb-4 flex w-full cursor-pointer items-center justify-between border-b border-line-strong pb-2 text-left transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border transition-colors',
+                              isOpen
+                                ? 'border-line bg-surface-sunken text-ink-2 group-hover:border-accent/40 group-hover:bg-accent-soft group-hover:text-accent'
+                                : 'border-accent/35 bg-accent-soft/65 text-accent'
+                            )}
+                          >
+                            <ChevronRightIcon
+                              size="xs"
+                              className={cn(
+                                'transition-transform duration-150 motion-reduce:transition-none',
+                                isOpen && 'rotate-90'
+                              )}
+                            />
+                          </span>
+                          <h2 className="tnum font-display text-display leading-none text-ink group-hover:text-accent">
+                            {group.year}
+                          </h2>
+                          <span className="font-mono text-micro uppercase tracking-wider text-ink-3">
+                            ISSUE {group.year} · {group.items.length} SETS
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="tnum font-mono text-caption text-ink-3">
+                            {group.items.length} 套
+                          </span>
+                          <span
+                            className={cn(
+                              'rounded-pill border px-2 py-0.5 text-micro transition-colors',
+                              isOpen
+                                ? 'border-line bg-surface-sunken/60 text-ink-3 group-hover:border-line-strong group-hover:text-ink-2'
+                                : 'border-accent/35 bg-accent-soft/75 font-medium text-accent'
+                            )}
+                          >
+                            {isOpen ? '收起' : `展开 ${group.items.length} 套`}
+                          </span>
+                        </div>
+                      </button>
+
+                      <Collapsible open={isOpen}>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                          {group.items.map((item) => {
                   const mm = String(item.month).padStart(2, '0')
                   const lv = normalizeWtLevel(item)
                   return (
@@ -557,6 +681,11 @@ export default function WritingTranslationPage({
                         </Button>
                       </div>
                     </article>
+                  )
+                })}
+                        </div>
+                      </Collapsible>
+                    </section>
                   )
                 })}
               </div>

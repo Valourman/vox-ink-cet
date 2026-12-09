@@ -10,7 +10,9 @@ import {
   ArrowLeftIcon,
   Badge,
   Button,
+  ChevronRightIcon,
   Collapsible,
+  CollapsibleSection,
   InlineAlert,
   MarkdownView,
   Slider,
@@ -60,6 +62,7 @@ export default function MockScoreReport({
     report.writingScore === null || report.translationScore === null
   )
   const [showWtFeedback, setShowWtFeedback] = useState(false)
+  const [radarOpen, setRadarOpen] = useState(true)
 
   const [selfWriting, setSelfWriting] = useState<number>(report.writingScore ?? 56.8)
   const [selfTranslation, setSelfTranslation] = useState<number>(report.translationScore ?? 56.8)
@@ -357,11 +360,28 @@ export default function MockScoreReport({
 
         {/* ECharts 四维能力雷达图 */}
         <Surface elevation="raised" padding="md" className="flex flex-col justify-between lg:col-span-5">
-          <div>
-            <h2 className="text-body font-semibold text-ink">听 / 读 / 写 / 译 四维雷达诊断</h2>
-            <p className="text-caption text-ink-3">各科按满分折算为百分制展示均衡度</p>
-          </div>
-          <Chart option={radarOption} className="h-64 min-h-64" />
+          <button
+            type="button"
+            aria-expanded={radarOpen}
+            onClick={() => setRadarOpen((v) => !v)}
+            className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <div>
+              <h2 className="text-body font-semibold text-ink group-hover:text-accent">
+                听 / 读 / 写 / 译 四维雷达诊断
+              </h2>
+              <p className="text-caption text-ink-3">各科按满分折算为百分制展示均衡度</p>
+            </div>
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-line bg-surface-sunken text-ink-2">
+              <ChevronRightIcon
+                size="xs"
+                className={`transition-transform duration-150 motion-reduce:transition-none ${radarOpen ? 'rotate-90' : ''}`}
+              />
+            </span>
+          </button>
+          <Collapsible open={radarOpen}>
+            <Chart option={radarOption} className="mt-2 h-64 min-h-64" />
+          </Collapsible>
         </Surface>
       </div>
 
@@ -521,10 +541,14 @@ export default function MockScoreReport({
                   {report.writingContent || '（未填写）'}
                 </p>
               </div>
-              <div className="rounded-ctl border border-line bg-surface p-3 text-fine">
-                <span className="mb-1 block font-semibold text-accent">参考范文：</span>
+              <CollapsibleSection
+                variant="subtle"
+                title="参考范文"
+                defaultOpen={false}
+                bodyClassName="bg-surface px-3.5 py-3 text-fine"
+              >
                 <p className="selectable whitespace-pre-wrap text-ink-2">{report.writingReference.essay}</p>
-              </div>
+              </CollapsibleSection>
               {report.writingFeedback && (
                 <div className="rounded-ctl border border-line bg-surface p-3 text-fine">
                   <span className="mb-1 block font-semibold text-ok">AI 批改详情：</span>
@@ -542,12 +566,16 @@ export default function MockScoreReport({
                   {report.translationContent || '（未填写）'}
                 </p>
               </div>
-              <div className="rounded-ctl border border-line bg-surface p-3 text-fine">
-                <span className="mb-1 block font-semibold text-accent">参考译文：</span>
+              <CollapsibleSection
+                variant="subtle"
+                title="参考译文"
+                defaultOpen={false}
+                bodyClassName="bg-surface px-3.5 py-3 text-fine"
+              >
                 <p className="selectable whitespace-pre-wrap text-ink-2">
                   {report.translationReference.transEn}
                 </p>
-              </div>
+              </CollapsibleSection>
               {report.translationFeedback && (
                 <div className="rounded-ctl border border-line bg-surface p-3 text-fine">
                   <span className="mb-1 block font-semibold text-ok">AI 批改详情：</span>

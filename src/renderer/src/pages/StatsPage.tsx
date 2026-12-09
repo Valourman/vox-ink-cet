@@ -2,11 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import type { EChartsOption } from '../lib/echarts-setup'
 import type { StatsOverview, StatsRange } from '@shared/types/domain'
 import { call, IpcError, toIpcError } from '../lib/ipc'
+import { cn } from '../lib/cn'
 import { useThemeScopeVersion } from '../lib/css-color'
 import { PageErrorState, PageHeader, PageLoadingState } from '../components/layout'
 import {
   Badge,
   Button,
+  ChevronRightIcon,
+  Collapsible,
+  CollapsibleSection,
   EmptyState,
   InfoIcon,
   InlineAlert,
@@ -178,21 +182,67 @@ function ChartCard({
   option: EChartsOption | null
   staggerIndex?: number
 }): React.JSX.Element {
+  const [open, setOpen] = useState(true)
+
   return (
     <div className="rise-stagger flex" style={{ '--stagger-i': staggerIndex } as CSSProperties}>
       <Surface elevation="raised" padding="md" className="flex w-full flex-col">
-        <SectionLabel index={index} ruled aside={headerRight}>
-          {title}
-        </SectionLabel>
-        {empty || !option ? (
-          <div className="flex h-72 min-h-72 flex-col items-center justify-center gap-3 text-center text-fine text-ink-3">
-            <span>{emptyHint}</span>
-            {emptyAction}
+        <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+            className="group flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border transition-colors',
+                open
+                  ? 'border-line bg-surface-sunken text-ink-2 group-hover:border-accent/40 group-hover:bg-accent-soft group-hover:text-accent'
+                  : 'border-accent/35 bg-accent-soft/65 text-accent'
+              )}
+            >
+              <ChevronRightIcon
+                size="xs"
+                className={cn(
+                  'transition-transform duration-150 motion-reduce:transition-none',
+                  open && 'rotate-90'
+                )}
+              />
+            </span>
+            <span className="tnum shrink-0 font-mono text-caption font-semibold tracking-wider text-ink-3">
+              {index}
+            </span>
+            <span className="min-w-0 truncate text-body font-semibold text-ink group-hover:text-accent">
+              {title}
+            </span>
+            <span
+              className={cn(
+                'ml-auto shrink-0 rounded-pill border px-2 py-0.5 text-micro transition-colors',
+                open
+                  ? 'border-line bg-surface-sunken/60 text-ink-3 group-hover:border-line-strong group-hover:text-ink-2'
+                  : 'border-accent/35 bg-accent-soft/75 font-medium text-accent'
+              )}
+            >
+              {open ? '收起' : '展开'}
+            </span>
+          </button>
+          {headerRight && <div className="flex shrink-0 items-center gap-2">{headerRight}</div>}
+        </div>
+        <Collapsible open={open}>
+          <div className="pt-2">
+            {empty || !option ? (
+              <div className="flex h-72 min-h-72 flex-col items-center justify-center gap-3 text-center text-fine text-ink-3">
+                <span>{emptyHint}</span>
+                {emptyAction}
+              </div>
+            ) : (
+              <Chart option={option} className="h-72 min-h-72" />
+            )}
           </div>
-        ) : (
-          <Chart option={option} className="h-72 min-h-72" />
-        )}
-        <p className="mt-3 border-t border-line pt-2.5 text-fine leading-relaxed text-ink-2">
+        </Collapsible>
+        <p className={cn('text-fine leading-relaxed text-ink-2', open ? 'mt-3 border-t border-line pt-2.5' : 'mt-2.5')}>
           {insight}
         </p>
       </Surface>
@@ -218,6 +268,8 @@ export default function StatsPage({ onGoLibrary, onNavigateTab }: StatsPageProps
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<IpcError | null>(null)
+  const [showUnstartedBooks, setShowUnstartedBooks] = useState(false)
+  const [showAllMockRows, setShowAllMockRows] = useState(false)
 
   const reduceMotion = useReducedMotion()
   const supportsModeFilter = activeTab === 'listening' || activeTab === 'reading'
@@ -591,10 +643,12 @@ export default function StatsPage({ onGoLibrary, onNavigateTab }: StatsPageProps
                 </div>
 
                 {/* 底部 4 张科目快捷卡片（点击切至对应明细 Tab） */}
-                <Surface elevation="raised" padding="md" className="space-y-3">
-                  <SectionLabel index="05" ruled>
-                    分科训练速览（点击查看明细图表）
-                  </SectionLabel>
+                <CollapsibleSection
+                  variant="card"
+                  index="05"
+                  title="分科训练速览（点击查看明细图表）"
+                  defaultOpen
+                >
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <button
                       type="button"
@@ -687,7 +741,7 @@ export default function StatsPage({ onGoLibrary, onNavigateTab }: StatsPageProps
                       </div>
                     </button>
                   </div>
-                </Surface>
+                </CollapsibleSection>
               </>
             )}
           </div>
@@ -788,10 +842,17 @@ export default function StatsPage({ onGoLibrary, onNavigateTab }: StatsPageProps
                   />
                 </div>
 
-                <Surface elevation="raised" padding="md">
-                  <SectionLabel index="05" ruled>
-                    听力错题标签分布
-                  </SectionLabel>
+                <CollapsibleSection
+                  variant="card"
+                  index="05"
+                  title="听力错题标签分布"
+                  badge={
+                    data.wrongByTag.length > 0 ? (
+                      <Badge tone="neutral">{data.wrongByTag.length} 项</Badge>
+                    ) : undefined
+                  }
+                  defaultOpen
+                >
                   {data.wrongByTag.length === 0 ? (
                     <p className="text-fine text-ink-3">{insights.tag}</p>
                   ) : (
@@ -826,7 +887,7 @@ export default function StatsPage({ onGoLibrary, onNavigateTab }: StatsPageProps
                       </p>
                     </>
                   )}
-                </Surface>
+                </CollapsibleSection>
               </>
             )}
           </div>
@@ -1073,8 +1134,11 @@ export default function StatsPage({ onGoLibrary, onNavigateTab }: StatsPageProps
                         )}
                       </div>
 
-                      <div className="space-y-4">
-                        {vocab.books.map((book) => {
+                      {(() => {
+                        const startedBooks = vocab.books.filter((b) => b.learned > 0)
+                        const unstartedBooks = vocab.books.filter((b) => b.learned === 0)
+                        const primaryBooks = startedBooks.length > 0 ? startedBooks : vocab.books
+                        const renderBookRow = (book: (typeof vocab.books)[number]): ReactNode => {
                           const total = Math.max(book.totalWords, book.learned, 1)
                           const masteredPct = (book.mastered / total) * 100
                           const familiarPct = (book.familiar / total) * 100
@@ -1147,8 +1211,33 @@ export default function StatsPage({ onGoLibrary, onNavigateTab }: StatsPageProps
                               </div>
                             </div>
                           )
-                        })}
-                      </div>
+                        }
+
+                        return (
+                          <div className="space-y-4">
+                            {primaryBooks.map(renderBookRow)}
+                            {startedBooks.length > 0 && unstartedBooks.length > 0 && (
+                              <div className="border-t border-line pt-3">
+                                <Button
+                                  size="xs"
+                                  variant="ghost"
+                                  aria-expanded={showUnstartedBooks}
+                                  onClick={() => setShowUnstartedBooks((v) => !v)}
+                                >
+                                  {showUnstartedBooks
+                                    ? '收起未开始词书'
+                                    : `展开 ${unstartedBooks.length} 本未开始词书`}
+                                </Button>
+                                <Collapsible open={showUnstartedBooks}>
+                                  <div className="mt-3 space-y-4">
+                                    {unstartedBooks.map(renderBookRow)}
+                                  </div>
+                                </Collapsible>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })()}
                     </div>
 
                     <p className="border-t border-line pt-2.5 text-fine leading-relaxed text-ink-2">
@@ -1269,74 +1358,99 @@ export default function StatsPage({ onGoLibrary, onNavigateTab }: StatsPageProps
                 </div>
 
                 {/* 历次模考成绩明细表 */}
-                <Surface elevation="raised" padding="md" className="space-y-3">
-                  <SectionLabel index="03" ruled>
-                    历次模考成绩明细
-                  </SectionLabel>
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[640px] border-collapse text-left text-fine">
-                      <thead>
-                        <tr className="border-b border-line text-caption text-ink-3">
-                          <th className="py-2 pr-3 font-medium">日期</th>
-                          <th className="py-2 pr-3 font-medium">模考套卷</th>
-                          <th className="py-2 pr-3 font-medium">级别</th>
-                          <th className="py-2 pr-3 text-right font-medium">听力</th>
-                          <th className="py-2 pr-3 text-right font-medium">阅读</th>
-                          <th className="py-2 pr-3 text-right font-medium">写作</th>
-                          <th className="py-2 pr-3 text-right font-medium">翻译</th>
-                          <th className="py-2 pr-3 text-right font-medium">710 总分</th>
-                          <th className="py-2 text-right font-medium">用时</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-line">
-                        {[...mock.scoreTrend].reverse().map((s) => {
-                          const passed = s.totalScore !== null && s.totalScore >= 425
-                          return (
-                            <tr key={s.sessionId} className="hover:bg-surface-sunken/40">
-                              <td className="tnum py-2.5 pr-3 font-mono text-caption text-ink-3">
-                                {s.date}
-                              </td>
-                              <td className="max-w-[220px] truncate py-2.5 pr-3 font-medium text-ink">
-                                {s.title}
-                              </td>
-                              <td className="py-2.5 pr-3">
-                                <Badge tone={s.level === 'CET6' ? 'brand' : 'neutral'}>
-                                  {s.level === 'CET6' ? 'CET-6' : 'CET-4'}
-                                </Badge>
-                              </td>
-                              <td className="tnum py-2.5 pr-3 text-right font-mono text-ink-2">
-                                {s.listeningScore !== null ? s.listeningScore.toFixed(1) : '—'}
-                              </td>
-                              <td className="tnum py-2.5 pr-3 text-right font-mono text-ink-2">
-                                {s.readingScore !== null ? s.readingScore.toFixed(1) : '—'}
-                              </td>
-                              <td className="tnum py-2.5 pr-3 text-right font-mono text-ink-2">
-                                {s.writingScore !== null ? s.writingScore.toFixed(1) : '—'}
-                              </td>
-                              <td className="tnum py-2.5 pr-3 text-right font-mono text-ink-2">
-                                {s.translationScore !== null ? s.translationScore.toFixed(1) : '—'}
-                              </td>
-                              <td
-                                className={`tnum py-2.5 pr-3 text-right font-mono font-semibold ${
-                                  s.totalScore === null
-                                    ? 'text-ink-3'
-                                    : passed
-                                      ? 'text-ok'
-                                      : 'text-warn'
-                                }`}
-                              >
-                                {s.totalScore !== null ? s.totalScore.toFixed(1) : '待合分'}
-                              </td>
-                              <td className="tnum py-2.5 text-right font-mono text-caption text-ink-3">
-                                {studyTime(s.durationMs)}
-                              </td>
+                {(() => {
+                  const reversedRows = [...mock.scoreTrend].reverse()
+                  const visibleRows = showAllMockRows ? reversedRows : reversedRows.slice(0, 5)
+                  return (
+                    <CollapsibleSection
+                      variant="card"
+                      index="03"
+                      title="历次模考成绩明细"
+                      badge={<Badge tone="neutral">{reversedRows.length} 场</Badge>}
+                      defaultOpen
+                      aside={
+                        reversedRows.length > 5 ? (
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            aria-expanded={showAllMockRows}
+                            onClick={() => setShowAllMockRows((v) => !v)}
+                          >
+                            {showAllMockRows
+                              ? '仅看近 5 场'
+                              : `展开全部 ${reversedRows.length} 场`}
+                          </Button>
+                        ) : undefined
+                      }
+                    >
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[640px] border-collapse text-left text-fine">
+                          <thead>
+                            <tr className="border-b border-line text-caption text-ink-3">
+                              <th className="py-2 pr-3 font-medium">日期</th>
+                              <th className="py-2 pr-3 font-medium">模考套卷</th>
+                              <th className="py-2 pr-3 font-medium">级别</th>
+                              <th className="py-2 pr-3 text-right font-medium">听力</th>
+                              <th className="py-2 pr-3 text-right font-medium">阅读</th>
+                              <th className="py-2 pr-3 text-right font-medium">写作</th>
+                              <th className="py-2 pr-3 text-right font-medium">翻译</th>
+                              <th className="py-2 pr-3 text-right font-medium">710 总分</th>
+                              <th className="py-2 text-right font-medium">用时</th>
                             </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </Surface>
+                          </thead>
+                          <tbody className="divide-y divide-line">
+                            {visibleRows.map((s) => {
+                              const passed = s.totalScore !== null && s.totalScore >= 425
+                              return (
+                                <tr key={s.sessionId} className="hover:bg-surface-sunken/40">
+                                  <td className="tnum py-2.5 pr-3 font-mono text-caption text-ink-3">
+                                    {s.date}
+                                  </td>
+                                  <td className="max-w-[220px] truncate py-2.5 pr-3 font-medium text-ink">
+                                    {s.title}
+                                  </td>
+                                  <td className="py-2.5 pr-3">
+                                    <Badge tone={s.level === 'CET6' ? 'brand' : 'neutral'}>
+                                      {s.level === 'CET6' ? 'CET-6' : 'CET-4'}
+                                    </Badge>
+                                  </td>
+                                  <td className="tnum py-2.5 pr-3 text-right font-mono text-ink-2">
+                                    {s.listeningScore !== null ? s.listeningScore.toFixed(1) : '—'}
+                                  </td>
+                                  <td className="tnum py-2.5 pr-3 text-right font-mono text-ink-2">
+                                    {s.readingScore !== null ? s.readingScore.toFixed(1) : '—'}
+                                  </td>
+                                  <td className="tnum py-2.5 pr-3 text-right font-mono text-ink-2">
+                                    {s.writingScore !== null ? s.writingScore.toFixed(1) : '—'}
+                                  </td>
+                                  <td className="tnum py-2.5 pr-3 text-right font-mono text-ink-2">
+                                    {s.translationScore !== null
+                                      ? s.translationScore.toFixed(1)
+                                      : '—'}
+                                  </td>
+                                  <td
+                                    className={`tnum py-2.5 pr-3 text-right font-mono font-semibold ${
+                                      s.totalScore === null
+                                        ? 'text-ink-3'
+                                        : passed
+                                          ? 'text-ok'
+                                          : 'text-warn'
+                                    }`}
+                                  >
+                                    {s.totalScore !== null ? s.totalScore.toFixed(1) : '待合分'}
+                                  </td>
+                                  <td className="tnum py-2.5 text-right font-mono text-caption text-ink-3">
+                                    {studyTime(s.durationMs)}
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </CollapsibleSection>
+                  )
+                })()}
               </>
             )}
           </div>

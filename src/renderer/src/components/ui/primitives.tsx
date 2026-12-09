@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import {
   AlertTriangleIcon,
   BookOpenIcon,
   CheckCircleIcon,
+  ChevronRightIcon,
   CloseIcon,
   InfoIcon
 } from './icons'
@@ -711,6 +713,183 @@ export function Collapsible({
     >
       <div className={cn('ui-collapsible-inner', innerClassName)}>{children}</div>
     </div>
+  )
+}
+
+/* ============================================================================
+ * CollapsibleSection（带标题栏、左置旋转箭头与右侧兄弟操作区的统一折叠分区）
+ * ============================================================================ */
+
+export interface CollapsibleSectionProps {
+  title: ReactNode
+  index?: string
+  badge?: ReactNode
+  summary?: ReactNode
+  summaryWhenCollapsedOnly?: boolean
+  aside?: ReactNode
+  variant?: 'header' | 'card' | 'subtle'
+  ruled?: boolean
+  open?: boolean
+  defaultOpen?: boolean
+  onOpenChange?: (open: boolean) => void
+  unmountOnClose?: boolean
+  showToggleLabel?: boolean
+  className?: string
+  headerClassName?: string
+  bodyClassName?: string
+  children: ReactNode
+}
+
+export function CollapsibleSection({
+  title,
+  index,
+  badge,
+  summary,
+  summaryWhenCollapsedOnly = false,
+  aside,
+  variant = 'card',
+  ruled = true,
+  open: controlledOpen,
+  defaultOpen = true,
+  onOpenChange,
+  unmountOnClose = false,
+  showToggleLabel = true,
+  className,
+  headerClassName,
+  bodyClassName,
+  children
+}: CollapsibleSectionProps): React.JSX.Element {
+  const contentId = useId()
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
+  const isControlled = controlledOpen !== undefined
+  const isOpen = isControlled ? controlledOpen : uncontrolledOpen
+
+  const handleToggle = (): void => {
+    const next = !isOpen
+    if (!isControlled) {
+      setUncontrolledOpen(next)
+    }
+    onOpenChange?.(next)
+  }
+
+  const showSummary = summary !== undefined && (!summaryWhenCollapsedOnly || !isOpen)
+
+  const headerRow = (
+    <div
+      className={cn(
+        'flex items-center justify-between gap-3 transition-colors',
+        variant === 'card' &&
+          cn(
+            'px-4 py-3',
+            isOpen ? 'border-b border-line' : 'bg-surface-sunken/30'
+          ),
+        variant === 'subtle' &&
+          cn(
+            'px-3.5 py-2.5',
+            isOpen && 'border-b border-line'
+          ),
+        variant === 'header' && cn('pb-2', ruled && 'border-b border-line'),
+        headerClassName
+      )}
+    >
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls={contentId}
+        onClick={handleToggle}
+        className="group flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xs text-left transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border transition-colors',
+            isOpen
+              ? 'border-line bg-surface-sunken text-ink-2 group-hover:border-accent/40 group-hover:bg-accent-soft group-hover:text-accent'
+              : 'border-accent/35 bg-accent-soft/65 text-accent'
+          )}
+        >
+          <ChevronRightIcon
+            size="xs"
+            className={cn(
+              'transition-transform duration-150 motion-reduce:transition-none',
+              isOpen && 'rotate-90'
+            )}
+          />
+        </span>
+        {index && (
+          <span className="tnum shrink-0 font-mono text-caption font-semibold tracking-wider text-ink-3">
+            {index}
+          </span>
+        )}
+        <span className="min-w-0 truncate text-body font-semibold text-ink group-hover:text-accent">
+          {title}
+        </span>
+        {badge && <span className="shrink-0">{badge}</span>}
+        {showSummary && (
+          <span className="min-w-0 truncate text-caption text-ink-3">{summary}</span>
+        )}
+        {showToggleLabel && (
+          <span
+            className={cn(
+              'ml-auto shrink-0 rounded-pill border px-2 py-0.5 text-micro transition-colors',
+              isOpen
+                ? 'border-line bg-surface-sunken/60 text-ink-3 group-hover:border-line-strong group-hover:text-ink-2'
+                : 'border-accent/35 bg-accent-soft/75 font-medium text-accent'
+            )}
+          >
+            {isOpen ? '收起' : '展开'}
+          </span>
+        )}
+      </button>
+
+      {aside && <div className="flex shrink-0 items-center gap-2">{aside}</div>}
+    </div>
+  )
+
+  const collapsibleBody = (
+    <Collapsible open={isOpen} unmountOnClose={unmountOnClose}>
+      <div
+        id={contentId}
+        className={cn(
+          variant === 'card' && 'px-4 py-3.5',
+          variant === 'subtle' && 'px-3.5 py-3',
+          variant === 'header' && 'pt-3.5',
+          bodyClassName
+        )}
+      >
+        {children}
+      </div>
+    </Collapsible>
+  )
+
+  if (variant === 'card') {
+    return (
+      <Surface elevation="raised" padding="none" className={className}>
+        {headerRow}
+        {collapsibleBody}
+      </Surface>
+    )
+  }
+
+  if (variant === 'subtle') {
+    return (
+      <div
+        className={cn(
+          'rounded-ctl border border-line bg-surface-sunken/50',
+          className
+        )}
+      >
+        {headerRow}
+        {collapsibleBody}
+      </div>
+    )
+  }
+
+  return (
+    <section className={className}>
+      {headerRow}
+      {collapsibleBody}
+    </section>
   )
 }
 

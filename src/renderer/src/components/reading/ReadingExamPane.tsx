@@ -42,6 +42,8 @@ const SPLIT_GRID_CLASS: Record<ReadingSplitRatio, string> = {
   '60/40': '@[920px]/reading:grid-cols-[3fr_2fr]'
 }
 
+export type ReadingCollapsedPane = 'none' | 'left' | 'right'
+
 export interface ReadingExamPaneProps {
   paperId?: number
   paperTitle?: string | null
@@ -57,6 +59,8 @@ export interface ReadingExamPaneProps {
   readingOnly?: boolean
   /** 双栏分屏比例 */
   splitRatio?: ReadingSplitRatio
+  /** 折叠单侧面板（'left' 收起左栏文章，'right' 收起右栏题目） */
+  collapsedPane?: ReadingCollapsedPane
   /** 严格考试模式（模考专用）：禁用点击查词、禁用词性透视提示、禁用选项差异焦点词高亮 */
   examStrictMode?: boolean
   /** 自主练习模式下是否开启 Section A 词性透视辅助 */
@@ -138,6 +142,7 @@ export default function ReadingExamPane({
   analysisMode = false,
   readingOnly = false,
   splitRatio = '60/40',
+  collapsedPane = 'none',
   examStrictMode = false,
   showPosHints = false,
   highlightOptionFocus = true,
@@ -413,11 +418,15 @@ export default function ReadingExamPane({
 
     const hasAnyParaZh = currentPassage.paragraphs.some((p) => Boolean(p.textZh?.trim()))
 
+    const hideLeft = !readingOnly && collapsedPane === 'left'
+    const hideRight = readingOnly || collapsedPane === 'right'
+    const singlePane = hideLeft || hideRight
+
     return (
       <div
         className={cn(
           'grid min-h-0 flex-1 grid-cols-1 gap-4',
-          !readingOnly && SPLIT_GRID_CLASS[splitRatio]
+          !singlePane && SPLIT_GRID_CLASS[splitRatio]
         )}
       >
         {/* 左栏：带交互填空槽的文章 */}
@@ -426,7 +435,8 @@ export default function ReadingExamPane({
           onMouseUp={handleLeftMouseUp}
           className={cn(
             'min-h-0 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1',
-            readingOnly && 'mx-auto w-full max-w-4xl'
+            hideLeft && 'hidden',
+            hideRight && 'mx-auto w-full max-w-4xl'
           )}
         >
         <Surface
@@ -550,10 +560,13 @@ export default function ReadingExamPane({
         </div>
 
         {/* 右栏：15 选 10 词池 + 当前题槽位控制 */}
-        {!readingOnly && (
+        {!hideRight && (
         <div
           ref={rightPaneRef}
-          className="min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+          className={cn(
+            'min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1',
+            hideLeft && 'mx-auto w-full max-w-4xl'
+          )}
         >
           <Surface elevation="raised" padding="md" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -707,12 +720,15 @@ export default function ReadingExamPane({
 
   const renderSectionB = (): React.JSX.Element => {
     const hasAnyParaZh = currentPassage.paragraphs.some((p) => Boolean(p.textZh?.trim()))
+    const hideLeft = !readingOnly && collapsedPane === 'left'
+    const hideRight = readingOnly || collapsedPane === 'right'
+    const singlePane = hideLeft || hideRight
 
     return (
       <div
         className={cn(
           'grid min-h-0 flex-1 grid-cols-1 gap-4',
-          !readingOnly && SPLIT_GRID_CLASS[splitRatio]
+          !singlePane && SPLIT_GRID_CLASS[splitRatio]
         )}
       >
         {/* 左栏：[A]–[P] 段落卡片 */}
@@ -721,7 +737,8 @@ export default function ReadingExamPane({
           onMouseUp={handleLeftMouseUp}
           className={cn(
             'min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1',
-            readingOnly && 'mx-auto w-full max-w-4xl'
+            hideLeft && 'hidden',
+            hideRight && 'mx-auto w-full max-w-4xl'
           )}
         >
           <Surface elevation="raised" padding="sm" className="px-4 py-3">
@@ -833,10 +850,13 @@ export default function ReadingExamPane({
         </div>
 
         {/* 右栏：36–45 待匹配陈述句 */}
-        {!readingOnly && (
+        {!hideRight && (
         <div
           ref={rightPaneRef}
-          className="min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+          className={cn(
+            'min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1',
+            hideLeft && 'mx-auto w-full max-w-4xl'
+          )}
         >
           {currentPassage.questions.map((q) => {
             const sel = answers[q.id] ?? null
@@ -984,12 +1004,15 @@ export default function ReadingExamPane({
       : null
     const difficultyMeta = !examStrictMode ? currentPassage.difficultyMeta : null
     const hasAnyParaZh = currentPassage.paragraphs.some((p) => Boolean(p.textZh?.trim()))
+    const hideLeft = !readingOnly && collapsedPane === 'left'
+    const hideRight = readingOnly || collapsedPane === 'right'
+    const singlePane = hideLeft || hideRight
 
     return (
       <div
         className={cn(
           'grid min-h-0 flex-1 grid-cols-1 gap-4',
-          !readingOnly && SPLIT_GRID_CLASS[splitRatio]
+          !singlePane && SPLIT_GRID_CLASS[splitRatio]
         )}
       >
         {/* 左栏：文章正文 */}
@@ -998,7 +1021,8 @@ export default function ReadingExamPane({
           onMouseUp={handleLeftMouseUp}
           className={cn(
             'min-h-0 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1',
-            readingOnly && 'mx-auto w-full max-w-4xl'
+            hideLeft && 'hidden',
+            hideRight && 'mx-auto w-full max-w-4xl'
           )}
         >
         <Surface
@@ -1130,10 +1154,13 @@ export default function ReadingExamPane({
       </div>
 
       {/* 右栏：5 道选择题 */}
-      {!readingOnly && (
+      {!hideRight && (
       <div
         ref={rightPaneRef}
-        className="min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1"
+        className={cn(
+          'min-h-0 space-y-3 @[920px]/reading:h-full @[920px]/reading:overflow-y-auto @[920px]/reading:pr-1',
+          hideLeft && 'mx-auto w-full max-w-4xl'
+        )}
       >
         {currentPassage.questions.map((q) => {
           const sel = answers[q.id] ?? null

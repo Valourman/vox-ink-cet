@@ -41,6 +41,7 @@ import {
   BuildingIcon,
   Button,
   ClockIcon,
+  Collapsible,
   CpuIcon,
   EmptyState,
   GraduationCapIcon,
@@ -160,6 +161,7 @@ export default function TopicDrillPage({
   const setLevel = useSettingsStore((s) => s.setSectionDrillLevel)
 
   const [hubTab, setHubTab] = useState<HubTab>('section')
+  const [showAllLogs, setShowAllLogs] = useState(false)
 
   // ---- 题型专项（Section A/B/C）状态 ----
   const [overview, setOverview] = useState<SectionOverviewStats | null>(null)
@@ -902,7 +904,7 @@ export default function TopicDrillPage({
               </div>
 
               <ul>
-                {overview.recentHistory.map((item) => {
+                {overview.recentHistory.slice(0, 5).map((item) => {
                   const pct = Math.round(item.accuracy * 100)
                   const titleLine =
                     item.unitTitles.length > 0
@@ -966,6 +968,89 @@ export default function TopicDrillPage({
                   )
                 })}
               </ul>
+              {overview.recentHistory.length > 5 && (
+                <>
+                  <Collapsible open={showAllLogs}>
+                    <ul className="border-t border-line">
+                      {overview.recentHistory.slice(5).map((item) => {
+                        const pct = Math.round(item.accuracy * 100)
+                        const titleLine =
+                          item.unitTitles.length > 0
+                            ? item.unitTitles.join(' / ')
+                            : getSectionTitle(item.level, item.section)
+
+                        return (
+                          <li
+                            key={item.sessionId}
+                            className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5 last:border-b-0"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge tone={SECTION_BADGE_TONE[item.section]} className="font-mono text-micro">
+                                  SECTION {item.section}
+                                </Badge>
+                                <Badge tone="neutral" className="text-micro">
+                                  {MODE_LABEL[item.mode]}
+                                </Badge>
+                                <span className="tnum font-mono text-caption text-ink-3">
+                                  {formatHistoryDate(item.finishedAt ?? item.startedAt)}
+                                </span>
+                              </div>
+                              <p className="mt-1 truncate text-body font-medium text-ink">
+                                {titleLine}
+                              </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-4">
+                              <div className="text-right font-mono tnum">
+                                <div
+                                  className={cn(
+                                    'text-title font-semibold',
+                                    pct >= 80 ? 'text-ok' : pct < 65 ? 'text-bad' : 'text-ink'
+                                  )}
+                                >
+                                  {pct}%
+                                </div>
+                                <div className="flex items-center justify-end gap-1.5 text-micro text-ink-3">
+                                  <span>
+                                    {item.correctCount}/{item.totalCount} 题
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-0.5">
+                                    <ClockIcon size={10} />
+                                    {formatClock(item.durationMs)}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                disabled={anyStarting}
+                                onClick={() => handleReplayHistory(item)}
+                              >
+                                再练本篇
+                              </Button>
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </Collapsible>
+                  <div className="flex justify-center border-t border-line bg-surface-sunken/35 px-4 py-2">
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-expanded={showAllLogs}
+                      onClick={() => setShowAllLogs((v) => !v)}
+                    >
+                      {showAllLogs
+                        ? '收起早期记录'
+                        : `展开其余 ${overview.recentHistory.length - 5} 条记录`}
+                    </Button>
+                  </div>
+                </>
+              )}
             </Surface>
           )}
         </div>

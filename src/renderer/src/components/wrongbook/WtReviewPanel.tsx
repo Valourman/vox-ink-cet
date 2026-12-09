@@ -7,7 +7,16 @@ import {
 } from '@shared/types/wrongbook'
 import { call, IpcError, toIpcError } from '../../lib/ipc'
 import { cn } from '../../lib/cn'
-import { Button, EmptyState, InlineAlert, Select, Spinner, type SelectOption } from '../ui'
+import {
+  Button,
+  ChevronRightIcon,
+  Collapsible,
+  EmptyState,
+  InlineAlert,
+  Select,
+  Spinner,
+  type SelectOption
+} from '../ui'
 import { Segmented, type SegmentedOption } from './Segmented'
 import { WtReviewCard, type WtReviewPatchInput } from './WtReviewCard'
 
@@ -61,6 +70,11 @@ export function WtReviewPanel({
   const [loadError, setLoadError] = useState<IpcError | null>(null)
   const [editError, setEditError] = useState<string | null>(null)
   const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set())
+  const [tagsOpen, setTagsOpen] = useState(false)
+
+  useEffect(() => {
+    setExpandedIds(new Set())
+  }, [showAll])
 
   const itemsRef = useRef<WtReviewItem[]>([])
   const loadSeqRef = useRef(0)
@@ -238,42 +252,70 @@ export function WtReviewPanel({
             />
           </div>
 
-          <span className="tnum ml-auto font-mono text-caption text-ink-3">
-            {refreshing ? '筛选中…' : `命中 ${items.length} 条`}
-          </span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              size="xs"
+              variant={tagsOpen || tag !== null ? 'subtle' : 'ghost'}
+              aria-expanded={tagsOpen}
+              onClick={() => setTagsOpen((v) => !v)}
+            >
+              <ChevronRightIcon
+                size="xs"
+                className={cn(
+                  'transition-transform duration-150 motion-reduce:transition-none',
+                  tagsOpen && 'rotate-90'
+                )}
+              />
+              <span>{tag ? `标签：${tag}` : '短板标签'}</span>
+            </Button>
+            {tag && (
+              <button
+                type="button"
+                onClick={() => setTag(null)}
+                className="text-caption text-ink-3 hover:text-accent"
+              >
+                清除标签
+              </button>
+            )}
+            {hasAnyFilter && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-caption text-accent hover:underline"
+              >
+                重置筛选
+              </button>
+            )}
+            <span className="tnum font-mono text-caption text-ink-3">
+              {refreshing ? '筛选中…' : `命中 ${items.length} 条`}
+            </span>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-caption text-ink-3">短板标签</span>
-          {allTagChips.map((t) => {
-            const active = tag === t
-            return (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setTag(active ? null : t)}
-                className={cn(
-                  'inline-flex min-h-6 items-center rounded-pill border px-2.5 text-caption transition-colors',
-                  active
-                    ? 'border-accent/35 bg-accent-soft font-medium text-accent'
-                    : 'border-line bg-surface text-ink-3 hover:border-line-strong hover:text-ink-2'
-                )}
-              >
-                {t}
-              </button>
-            )
-          })}
-          {hasAnyFilter && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="ml-2 text-caption text-accent hover:underline"
-            >
-              重置筛选
-            </button>
-          )}
-        </div>
+        <Collapsible open={tagsOpen}>
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="mr-1 text-caption text-ink-3">短板标签</span>
+            {allTagChips.map((t) => {
+              const active = tag === t
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setTag(active ? null : t)}
+                  className={cn(
+                    'inline-flex min-h-6 items-center rounded-pill border px-2.5 text-caption transition-colors',
+                    active
+                      ? 'border-accent/35 bg-accent-soft font-medium text-accent'
+                      : 'border-line bg-surface text-ink-3 hover:border-line-strong hover:text-ink-2'
+                  )}
+                >
+                  {t}
+                </button>
+              )
+            })}
+          </div>
+        </Collapsible>
       </div>
 
       {loadError && (
@@ -327,18 +369,24 @@ export function WtReviewPanel({
 
       {!loading && items.length > 0 && (
         <div className="space-y-3">
-          {items.map((item) => (
+          {items.map((item) => {
+            const defaultExpanded = showAll || item.status !== 2
+            const expanded = expandedIds.has(item.submissionId)
+              ? !defaultExpanded
+              : defaultExpanded
+            return (
             <WtReviewCard
               key={item.submissionId}
               item={item}
-              expanded={showAll || item.status !== 2 || expandedIds.has(item.submissionId)}
-              collapsible={!showAll && item.status === 2}
+              expanded={expanded}
+              collapsible
               onToggle={() => toggleExpand(item.submissionId)}
               onUpdate={updateItem}
               onGoWt={onGoWt}
               onOpenWtSet={onOpenWtSet}
             />
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

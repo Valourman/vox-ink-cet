@@ -1,7 +1,16 @@
 import { useState } from 'react'
 import type { QuestionOptionFocus, SectionCode, SectionGroup } from '@shared/types/domain'
+import { cn } from '../../lib/cn'
 import { useSettingsStore } from '../../stores/settings.store'
-import { Badge, BookOpenIcon, Button, SparklesIcon, Surface } from '../ui'
+import {
+  Badge,
+  BookOpenIcon,
+  Button,
+  ChevronRightIcon,
+  Collapsible,
+  SparklesIcon,
+  Surface
+} from '../ui'
 import LookupableText from '../vocab/LookupableText'
 import AiOptionPreview from '../ai/AiOptionPreview'
 import OptionPreviewBulb from '../question/OptionPreviewBulb'
@@ -39,7 +48,10 @@ export default function QuestionList({
   const setClickWordLookup = useSettingsStore((state) => state.setClickWordLookup)
 
   const [activeAiSection, setActiveAiSection] = useState<SectionCode | null>(null)
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
 
+  const nonEmptySections = sections.filter((s) => s.questions.length > 0)
+  const allExpanded = collapsedSections.size === 0
   const total = sections.reduce((sum, section) => sum + section.questions.length, 0)
 
   if (total === 0) {
@@ -56,6 +68,20 @@ export default function QuestionList({
         <div className="flex items-baseline gap-2">
           <h2 className="text-body font-semibold text-ink">题目预览</h2>
           <span className="font-mono text-caption text-ink-3 tnum">共 {total} 题</span>
+          {nonEmptySections.length > 1 && (
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-expanded={allExpanded}
+              onClick={() =>
+                setCollapsedSections(
+                  allExpanded ? new Set(nonEmptySections.map((s) => s.code)) : new Set()
+                )
+              }
+            >
+              {allExpanded ? '折叠全部' : '展开全部'}
+            </Button>
+          )}
         </div>
 
         {allowOptionAid && (
@@ -99,13 +125,37 @@ export default function QuestionList({
             const sectionTone =
               section.code === 'A' ? 'sectionA' : section.code === 'B' ? 'sectionB' : 'sectionC'
             const aiOpen = allowOptionAid && activeAiSection === section.code
+            const isCollapsed = collapsedSections.has(section.code)
             return (
               <div key={section.code} className="border-b border-line px-5 py-4 last:border-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={sectionTone} className="font-mono">
-                    {SECTION_INDEX[section.code]} · SECTION {section.code}
-                  </Badge>
-                  <h3 className="text-body font-medium text-ink">{section.title}</h3>
+                  <button
+                    type="button"
+                    aria-expanded={!isCollapsed}
+                    onClick={() =>
+                      setCollapsedSections((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(section.code)) next.delete(section.code)
+                        else next.add(section.code)
+                        return next
+                      })
+                    }
+                    className="group flex min-h-7 min-w-0 cursor-pointer items-center gap-2 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <ChevronRightIcon
+                      size="sm"
+                      className={cn(
+                        'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                        !isCollapsed && 'rotate-90'
+                      )}
+                    />
+                    <Badge tone={sectionTone} className="font-mono">
+                      {SECTION_INDEX[section.code]} · SECTION {section.code}
+                    </Badge>
+                    <h3 className="truncate text-body font-medium text-ink group-hover:text-accent">
+                      {section.title}
+                    </h3>
+                  </button>
                   <div className="ml-auto flex items-center gap-2">
                     <span className="font-mono text-caption text-ink-3 tnum">
                       {section.questions[0]?.qNo}–
@@ -117,11 +167,18 @@ export default function QuestionList({
                         variant={aiOpen ? 'primary' : 'subtle'}
                         aria-expanded={aiOpen}
                         leftIcon={<SparklesIcon size="xs" />}
-                        onClick={() =>
-                          setActiveAiSection((curr) =>
-                            curr === section.code ? null : section.code
-                          )
-                        }
+                        onClick={() => {
+                          const nextSection = activeAiSection === section.code ? null : section.code
+                          setActiveAiSection(nextSection)
+                          if (nextSection) {
+                            setCollapsedSections((prev) => {
+                              if (!prev.has(section.code)) return prev
+                              const next = new Set(prev)
+                              next.delete(section.code)
+                              return next
+                            })
+                          }
+                        }}
                       >
                         {aiOpen ? '收起速通' : 'AI 选项速通'}
                       </Button>
@@ -129,24 +186,26 @@ export default function QuestionList({
                   </div>
                 </div>
 
-                {aiOpen && paperId && (
-                  <div className="mt-3">
-                    <AiOptionPreview
-                      paperId={paperId}
-                      section={section.code}
-                      onClose={() => setActiveAiSection(null)}
-                      onOpenSettings={onOpenSettings}
-                      onOpenVocabScan={onOpenVocabScan}
-                    />
-                  </div>
-                )}
+                <Collapsible open={!isCollapsed}>
+                  <div>
+                    {aiOpen && paperId && (
+                      <div className="mt-3">
+                        <AiOptionPreview
+                          paperId={paperId}
+                          section={section.code}
+                          onClose={() => setActiveAiSection(null)}
+                          onOpenSettings={onOpenSettings}
+                          onOpenVocabScan={onOpenVocabScan}
+                        />
+                      </div>
+                    )}
 
-                <p className="mt-1.5 text-caption text-ink-3">
-                  题干在音频中朗读，试卷不印出
-                  {allowOptionAid ? ' · 点击/划选选项英文即可查词' : ''}
-                </p>
+                    <p className="mt-1.5 text-caption text-ink-3">
+                      题干在音频中朗读，试卷不印出
+                      {allowOptionAid ? ' · 点击/划选选项英文即可查词' : ''}
+                    </p>
 
-                <ol className="mt-3 space-y-4">
+                    <ol className="mt-3 space-y-4">
                   {section.questions.map((question) => {
                     const qFocus = focusByQuestion?.[question.id]
                     const siblingOptions = allowOptionAid
@@ -210,7 +269,9 @@ export default function QuestionList({
                       </li>
                     )
                   })}
-                </ol>
+                    </ol>
+                  </div>
+                </Collapsible>
               </div>
             )
           })}

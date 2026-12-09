@@ -10,6 +10,8 @@ import {
   BookmarkIcon,
   Button,
   ChevronDownIcon,
+  ChevronRightIcon,
+  Collapsible,
   HeadphonesIcon,
   LockIcon,
   PenLineIcon,
@@ -213,6 +215,7 @@ export default function TranscriptPanel({
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set())
   const [autoRevealed, setAutoRevealed] = useState<Set<string>>(() => new Set())
   const [activeAiSection, setActiveAiSection] = useState<SectionCode | null>(null)
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
   const [autoScrollPaused, setAutoScrollPaused] = useState(false)
 
   const [lookupTarget, setLookupTarget] = useState<{
@@ -329,6 +332,12 @@ export default function TranscriptPanel({
     (targetLine: TranscriptLine): void => {
       const targetSec = sections.find((s) => s.transcripts.some((l) => l.id === targetLine.id))
       if (!targetSec) return
+      setCollapsedSections((prev) => {
+        if (!prev.has(targetSec.code)) return prev
+        const next = new Set(prev)
+        next.delete(targetSec.code)
+        return next
+      })
       const instructionCount = instructionCounts.get(targetSec.code) ?? 0
       if (instructionCount < 2) return
       const isInCollapsedHead = targetSec.transcripts
@@ -344,6 +353,22 @@ export default function TranscriptPanel({
     },
     [sections, instructionCounts]
   )
+
+  useEffect(() => {
+    setCollapsedSections(new Set())
+  }, [sections])
+
+  useEffect(() => {
+    if (activeId === null) return
+    const secCode = sectionByLineId.get(activeId)
+    if (!secCode) return
+    setCollapsedSections((prev) => {
+      if (!prev.has(secCode)) return prev
+      const next = new Set(prev)
+      next.delete(secCode)
+      return next
+    })
+  }, [activeId, sectionByLineId])
 
   const applyLineLoop = (line: TranscriptLine): void => {
     const store = usePlayerStore.getState()
@@ -717,15 +742,39 @@ export default function TranscriptPanel({
 
             const sectionTone =
               section.code === 'A' ? 'sectionA' : section.code === 'B' ? 'sectionB' : 'sectionC'
+            const isSectionCollapsed = collapsedSections.has(section.code)
 
             return (
               <div key={section.code} className="mb-4 last:mb-0">
                 <div className="sticky top-0 z-10 -mx-5 flex items-center gap-2.5 border-b border-line bg-surface px-5 py-2.5">
-                  <Badge tone={sectionTone} className="font-mono">
-                    {SECTION_INDEX[section.code]} · SECTION {section.code}
-                  </Badge>
-                  <h3 className="text-body font-medium text-ink">{section.title}</h3>
-                  <div className="ml-auto flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    aria-expanded={!isSectionCollapsed}
+                    onClick={() =>
+                      setCollapsedSections((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(section.code)) next.delete(section.code)
+                        else next.add(section.code)
+                        return next
+                      })
+                    }
+                    className="group flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <ChevronRightIcon
+                      size="sm"
+                      className={cn(
+                        'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                        !isSectionCollapsed && 'rotate-90'
+                      )}
+                    />
+                    <Badge tone={sectionTone} className="font-mono">
+                      {SECTION_INDEX[section.code]} · SECTION {section.code}
+                    </Badge>
+                    <h3 className="truncate text-body font-medium text-ink group-hover:text-accent">
+                      {section.title}
+                    </h3>
+                  </button>
+                  <div className="ml-auto flex shrink-0 items-center gap-2.5">
                     <span className="font-mono text-caption text-ink-3 tnum">
                       {section.transcripts.length} 句
                     </span>
@@ -735,11 +784,18 @@ export default function TranscriptPanel({
                         size="sm"
                         aria-expanded={activeAiSection === section.code}
                         leftIcon={<SparklesIcon size="xs" />}
-                        onClick={() =>
-                          setActiveAiSection((curr) =>
-                            curr === section.code ? null : section.code
-                          )
-                        }
+                        onClick={() => {
+                          const nextSection = activeAiSection === section.code ? null : section.code
+                          setActiveAiSection(nextSection)
+                          if (nextSection) {
+                            setCollapsedSections((prev) => {
+                              if (!prev.has(section.code)) return prev
+                              const next = new Set(prev)
+                              next.delete(section.code)
+                              return next
+                            })
+                          }
+                        }}
                       >
                         {activeAiSection === section.code ? '收起精讲' : 'AI 精讲'}
                       </Button>
@@ -747,7 +803,9 @@ export default function TranscriptPanel({
                   </div>
                 </div>
 
-                {activeAiSection === section.code && paperId && (
+                <Collapsible open={!isSectionCollapsed}>
+                  <div>
+                    {activeAiSection === section.code && paperId && (
                   <div className="my-3">
                     <AiTranscriptAnalysis
                       paperId={paperId}
@@ -984,6 +1042,8 @@ export default function TranscriptPanel({
                     })}
                   </ul>
                 )}
+                  </div>
+                </Collapsible>
               </div>
             )
           })}

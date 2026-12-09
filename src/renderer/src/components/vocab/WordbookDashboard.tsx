@@ -15,10 +15,12 @@ import {
   Badge,
   BookOpenIcon,
   Button,
+  ChevronRightIcon,
+  Collapsible,
+  CollapsibleSection,
   HeadphonesIcon,
   KeyboardIcon,
   PlusIcon,
-  SectionLabel,
   Segmented,
   Select,
   SlidersIcon,
@@ -71,6 +73,7 @@ export default function WordbookDashboard({
   onManageCustomBook
 }: WordbookDashboardProps): React.JSX.Element {
   const [updatingLimit, setUpdatingLimit] = useState(false)
+  const [controlsOpen, setControlsOpen] = useState(false)
 
   const activeBook = books.find((b) => b.id === activeBookId) ?? books[0]
   const currentLimit = String(activeBook?.dailyNewLimit ?? 25)
@@ -287,123 +290,165 @@ export default function WordbookDashboard({
 
   return (
     <div className="space-y-6">
-      {/* 顶部控制区：学习方法栏 + 发音与配额栏 */}
-      <Surface elevation="raised" padding="md" className="space-y-4">
-        {/* 学习方法栏 */}
-        <div className="flex flex-col gap-3 border-b border-line pb-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-title font-semibold text-ink">当前学习方法：{activeMethod.name}</h2>
-              <Badge tone={activeMethod.isPreset ? 'brand' : 'warn'}>
-                {activeMethod.isPreset ? '预置方法' : '自定义方法'}
-              </Badge>
-              <Badge tone="neutral">{modeMeta.label}</Badge>
-              <Badge tone="neutral">{orderLabel}</Badge>
-              <Badge tone="neutral">{srsLabel}</Badge>
-              <Badge tone="neutral" className="tnum">
-                {activeMethod.sessionSize} 词/轮
-              </Badge>
+      {/* 顶部控制区：学习方法栏 + 发音与配额栏（默认收起，保留单行摘要） */}
+      <Surface elevation="raised" padding="none">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <button
+                type="button"
+                aria-expanded={controlsOpen}
+                onClick={() => setControlsOpen((v) => !v)}
+                className="group flex min-h-8 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <ChevronRightIcon
+                  size="sm"
+                  className={cn(
+                    'shrink-0 text-ink-3 transition-transform duration-150 group-hover:text-accent motion-reduce:transition-none',
+                    controlsOpen && 'rotate-90'
+                  )}
+                />
+                <span className="text-body font-semibold text-ink group-hover:text-accent">
+                  学习方法：{activeMethod.name}
+                </span>
+                <Badge tone={activeMethod.isPreset ? 'brand' : 'warn'}>
+                  {activeMethod.isPreset ? '预置' : '自定义'}
+                </Badge>
+                <Badge tone="neutral">{modeMeta.label}</Badge>
+                <Badge tone="neutral" className="tnum">
+                  每日 {currentLimit} 词
+                </Badge>
+              </button>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-expanded={controlsOpen}
+                  onClick={() => setControlsOpen((v) => !v)}
+                >
+                  {controlsOpen ? '收起配置' : '切换方法 / 发音'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  leftIcon={<PlusIcon size="xs" />}
+                  onClick={onCreateCustomBook}
+                  className="whitespace-nowrap"
+                >
+                  + 新建词库
+                </Button>
+              </div>
             </div>
-            <p className="text-fine text-ink-3">{activeMethod.description}</p>
-          </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Select
-              size="sm"
-              aria-label="快速切换学习方法"
-              value={activeMethod.id}
-              onChange={(e) => onSelectMethod(e.target.value)}
-              options={allMethods.map((m) => ({
-                label: m.isPreset ? m.name : `${m.name}（自定义）`,
-                value: m.id
-              }))}
-              containerClassName="min-w-44"
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              leftIcon={<SlidersIcon size="xs" />}
-              onClick={onOpenMethodModal}
-              className="whitespace-nowrap"
-            >
-              自定义方法
-            </Button>
-          </div>
-        </div>
+            <Collapsible open={controlsOpen}>
+              <div className="space-y-4 border-t border-line px-4 py-4">
+                {/* 学习方法栏 */}
+                <div className="flex flex-col gap-3 border-b border-line pb-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone="neutral">{orderLabel}</Badge>
+                      <Badge tone="neutral">{srsLabel}</Badge>
+                      <Badge tone="neutral" className="tnum">
+                        {activeMethod.sessionSize} 词/轮
+                      </Badge>
+                    </div>
+                    <p className="text-fine text-ink-3">{activeMethod.description}</p>
+                  </div>
 
-        {/* 发音与配额栏 */}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <PronounceSettingsPopover />
-            <AutoPronounceToggle />
-            <span className="text-caption text-ink-3">
-              支持真人离线缓存音库与系统语音自由切换
-            </span>
-          </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Select
+                      size="sm"
+                      aria-label="快速切换学习方法"
+                      value={activeMethod.id}
+                      onChange={(e) => onSelectMethod(e.target.value)}
+                      options={allMethods.map((m) => ({
+                        label: m.isPreset ? m.name : `${m.name}（自定义）`,
+                        value: m.id
+                      }))}
+                      containerClassName="min-w-44"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      leftIcon={<SlidersIcon size="xs" />}
+                      onClick={onOpenMethodModal}
+                      className="whitespace-nowrap"
+                    >
+                      自定义方法
+                    </Button>
+                  </div>
+                </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-            <span className="whitespace-nowrap text-caption font-medium text-ink-2">
-              每日新词目标
-            </span>
-            <Segmented
-              aria-label="每日新词目标"
-              options={DAILY_LIMIT_OPTIONS}
-              value={
-                DAILY_LIMIT_OPTIONS.some((o) => o.value === currentLimit) ? currentLimit : '25'
-              }
-              onChange={(v) => {
-                if (!updatingLimit) void handleLimitChange(v)
-              }}
-            />
-            <Button
-              size="sm"
-              variant="primary"
-              leftIcon={<PlusIcon size="xs" />}
-              onClick={onCreateCustomBook}
-              className="whitespace-nowrap"
-            >
-              + 新建词库
-            </Button>
-          </div>
-        </div>
-      </Surface>
+                {/* 发音与配额栏 */}
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PronounceSettingsPopover />
+                    <AutoPronounceToggle />
+                    <span className="text-caption text-ink-3">
+                      支持真人离线缓存音库与系统语音自由切换
+                    </span>
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                    <span className="whitespace-nowrap text-caption font-medium text-ink-2">
+                      每日新词目标
+                    </span>
+                    <Segmented
+                      aria-label="每日新词目标"
+                      options={DAILY_LIMIT_OPTIONS}
+                      value={
+                        DAILY_LIMIT_OPTIONS.some((o) => o.value === currentLimit)
+                          ? currentLimit
+                          : '25'
+                      }
+                      onChange={(v) => {
+                        if (!updatingLimit) void handleLimitChange(v)
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </Collapsible>
+          </Surface>
 
       {/* 分区一：考纲与高频词书 */}
-      <section className="space-y-3">
-        <SectionLabel
-          index="01"
-          ruled
-          aside={<span>内置 {builtinBooks.length} 本 · 按近 10 年听读真题考频排序</span>}
-        >
-          考纲与高频词书
-        </SectionLabel>
+      <CollapsibleSection
+        variant="header"
+        index="01"
+        title="考纲与高频词书"
+        defaultOpen
+        aside={
+          <span className="text-caption text-ink-3">
+            内置 {builtinBooks.length} 本 · 按近 10 年听读真题考频排序
+          </span>
+        }
+      >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {builtinBooks.map(renderBookCard)}
         </div>
-      </section>
+      </CollapsibleSection>
 
       {/* 分区二：我的自定义词库 */}
-      <section className="space-y-3">
-        <SectionLabel
-          index="02"
-          ruled
-          aside={
-            <div className="flex items-center gap-2">
-              <span>{customBooks.length > 0 ? `共 ${customBooks.length} 本` : '自由建库导入'}</span>
-              <Button
-                size="xs"
-                variant="ghost"
-                leftIcon={<PlusIcon size="xs" />}
-                onClick={onCreateCustomBook}
-              >
-                新建词库
-              </Button>
-            </div>
-          }
-        >
-          我的自定义词库
-        </SectionLabel>
-
+      <CollapsibleSection
+        variant="header"
+        index="02"
+        title="我的自定义词库"
+        defaultOpen={customBooks.length > 0}
+        aside={
+          <div className="flex items-center gap-2">
+            <span className="text-caption text-ink-3">
+              {customBooks.length > 0 ? `共 ${customBooks.length} 本` : '自由建库导入'}
+            </span>
+            <Button
+              size="xs"
+              variant="ghost"
+              leftIcon={<PlusIcon size="xs" />}
+              onClick={onCreateCustomBook}
+            >
+              新建词库
+            </Button>
+          </div>
+        }
+      >
         {customBooks.length === 0 ? (
           <div className="flex flex-col items-center justify-between gap-4 rounded-card border border-dashed border-line-strong bg-surface-sunken/35 px-6 py-8 text-center sm:flex-row sm:text-left">
             <div className="space-y-1">
@@ -427,7 +472,7 @@ export default function WordbookDashboard({
             {customBooks.map(renderBookCard)}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
     </div>
   )
 }

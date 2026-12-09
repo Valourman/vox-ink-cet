@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { TOPIC_CODES, TOPIC_TITLES, type TopicCode } from '@shared/topics'
 import { getSectionTitle, type ExamLevel, type SectionCode } from '@shared/types/domain'
 import {
@@ -16,6 +16,8 @@ import {
   Badge,
   Button,
   CheckIcon,
+  ChevronRightIcon,
+  Collapsible,
   InlineAlert,
   Input,
   PlayIcon,
@@ -172,6 +174,7 @@ export function SectionConfigDrawer({
     (source !== 'manual' || selectedUnitKeys.length > 0) &&
     (mode !== 'wrong_retry' || pendingWrongCount > 0 || source === 'manual')
 
+  const [configOpen, setConfigOpen] = useState(true)
   const effectiveUnitCount = source === 'manual' ? selectedUnitKeys.length : unitCount
   const estMinutes = Math.max(3, effectiveUnitCount * (section === 'C' ? 6 : 5))
   const modeLabel = MODE_OPTIONS.find((m) => m.value === mode)?.label ?? '渐进精听'
@@ -186,13 +189,50 @@ export function SectionConfigDrawer({
     <div className="space-y-4">
       <Surface elevation="raised" padding="none" className="overflow-hidden">
         {/* 配置顶栏 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3.5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className={cn('flex flex-wrap items-center justify-between gap-2 px-5 py-3', configOpen && 'border-b border-line')}>
+          <button
+            type="button"
+            aria-expanded={configOpen}
+            onClick={() => setConfigOpen((v) => !v)}
+            className="group flex min-h-8 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2.5 rounded-xs text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border transition-colors',
+                configOpen
+                  ? 'border-line bg-surface-sunken text-ink-2 group-hover:border-accent/40 group-hover:bg-accent-soft group-hover:text-accent'
+                  : 'border-accent/35 bg-accent-soft/65 text-accent'
+              )}
+            >
+              <ChevronRightIcon
+                size="xs"
+                className={cn(
+                  'transition-transform duration-150 motion-reduce:transition-none',
+                  configOpen && 'rotate-90'
+                )}
+              />
+            </span>
             <span className="font-mono text-caption text-ink-3">PRE-SESSION CONFIG</span>
-            <span className="text-body font-semibold text-ink">
+            <span className="text-body font-semibold text-ink group-hover:text-accent">
               {level === 'CET6' ? 'CET-6' : 'CET-4'} · {sectionTitle}
             </span>
-          </div>
+            {!configOpen && (
+              <span className="truncate font-mono text-caption text-ink-3">
+                {modeLabel} · {sourceLabel} · 约 {estMinutes} 分钟
+              </span>
+            )}
+            <span
+              className={cn(
+                'ml-auto shrink-0 rounded-pill border px-2 py-0.5 text-micro transition-colors',
+                configOpen
+                  ? 'border-line bg-surface-sunken/60 text-ink-3 group-hover:border-line-strong group-hover:text-ink-2'
+                  : 'border-accent/35 bg-accent-soft/75 font-medium text-accent'
+              )}
+            >
+              {configOpen ? '收起配置' : '展开配置'}
+            </span>
+          </button>
           {(topicFilter !== 'all' || subTypeFilter !== 'all') && (
             <Button
               variant="ghost"
@@ -206,6 +246,9 @@ export function SectionConfigDrawer({
             </Button>
           )}
         </div>
+
+        <Collapsible open={configOpen}>
+          <div>
 
         {/* 1. 训练模式 */}
         <div className="border-b border-line px-5 py-4">
@@ -477,6 +520,8 @@ export function SectionConfigDrawer({
             )}
           </div>
         )}
+          </div>
+        </Collapsible>
       </Surface>
 
       {/* 吸底开练栏 */}

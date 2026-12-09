@@ -24,6 +24,7 @@ import {
   Badge,
   Button,
   CheckIcon,
+  CollapsibleSection,
   Divider,
   InlineAlert,
   Input,
@@ -316,9 +317,13 @@ export function PreferencesSection({
 
       <Divider />
 
-      <SectionLabel
+      <CollapsibleSection
+        variant="card"
         index="01-C"
-        ruled
+        title="词汇发音与朗读引擎"
+        defaultOpen={false}
+        summary={`${vocabPronounceAccent === 'us' ? 'US 美式' : 'UK 英式'} · ${vocabPronounceEngine === 'hybrid' ? '自然在线缓存' : '纯离线系统'}`}
+        summaryWhenCollapsedOnly
         aside={
           <div className="flex items-center gap-1.5">
             <Button
@@ -339,9 +344,8 @@ export function PreferencesSection({
             </Button>
           </div>
         }
+        bodyClassName="space-y-4 px-4 py-4"
       >
-        词汇发音与朗读引擎
-      </SectionLabel>
 
       <Switch
         label="背词自动播放单词发音"
@@ -547,12 +551,24 @@ export function PreferencesSection({
           </Button>
         </div>
       </div>
+      </CollapsibleSection>
 
-      <Divider />
-
-      <SectionLabel
+      <CollapsibleSection
+        variant="card"
         index="01-D"
-        ruled
+        title="文本高亮标签"
+        defaultOpen={false}
+        summary={
+          <span className="inline-flex items-center gap-1.5">
+            {ANNOTATION_COLOR_META.map(({ color, dotClass }) => (
+              <span key={color} className="inline-flex items-center gap-1">
+                <span aria-hidden="true" className={cn('h-2 w-2 rounded-full', dotClass)} />
+                <span>{colorLabels[color] || DEFAULT_COLOR_LABELS[color]}</span>
+              </span>
+            ))}
+          </span>
+        }
+        summaryWhenCollapsedOnly
         aside={
           <div className="flex items-center gap-1.5">
             <Button
@@ -575,10 +591,8 @@ export function PreferencesSection({
             </Button>
           </div>
         }
+        bodyClassName="space-y-3 px-4 py-4"
       >
-        文本高亮标签
-      </SectionLabel>
-
       <p className="text-caption text-ink-3">
         自定义听力原文与阅读段落中 4 色高亮笔对应的复习标签名称，修改后将在划词工具栏与错题本「批注笔记」中心同步生效。
       </p>
@@ -610,6 +624,7 @@ export function PreferencesSection({
           </div>
         ))}
       </div>
+      </CollapsibleSection>
     </section>
   )
 }
