@@ -1,6 +1,7 @@
-/* 「声墨四六级 · Vox & Ink」视频工程全局基础样式
- * 8 个离线 woff2 字体通过 src/lib/loadFonts.ts 的 FontFace + staticFile('fonts/...') 在 delayRender 中加载，
- * 避免 Rspack 对 CSS url('/fonts/...') 的构建期静态路径解析限制，确保 100% 离线加载成功。
+/* 「声墨四六级 · Vox & Ink v0.4.2」视频工程全局基础样式
+ * 8 个离线 woff2 拉丁字体 + NotoSerifSC-VF.ttf + NotoSansSC-VF.ttf 均通过
+ * src/lib/loadFonts.ts 的 FontFace + staticFile('fonts/...') 在 delayRender 中加载，
+ * 避免 Rspack 对 CSS url('/fonts/...') 的构建期静态路径解析限制，确保 100% 离线零闪烁。
  */
 
 *,
@@ -15,7 +16,7 @@ body {
   padding: 0;
   background: #F8F5EE;
   color: #1F1C18;
-  font-family: 'Plus Jakarta Sans', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;

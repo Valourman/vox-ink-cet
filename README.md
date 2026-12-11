@@ -37,11 +37,11 @@
 ## 🎬 宣传片预览
 
 <div align="center">
-  <a href="https://github.com/Valourman/vox-ink-cet/releases/download/v0.1.0/vox-ink-promo.mp4" title="点击观看 / 下载 40 秒 1080p 完整有声宣传片">
-    <img src="./docs/media/promo-preview.gif" width="840" alt="声墨四六级 40 秒宣传片精华预览" />
+  <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.2" title="点击观看 / 下载 v0.4.2 48 秒 1080p 60fps 完整有声宣传片">
+    <img src="./docs/media/promo-preview.gif" width="960" alt="声墨四六级 v0.4.2 48 秒 60fps Keynote 出版级宣传片精华预览" />
   </a>
   <p>
-    <a href="https://github.com/Valourman/vox-ink-cet/releases/download/v0.1.0/vox-ink-promo.mp4"><strong>▶ 点击播放 / 下载 40s 1080p 完整有声宣传片（120 BPM 定制配乐 + 拟音）</strong></a>
+    <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.2"><strong>▶ 查看 v0.4.2 48s 1080p 60fps 完整有声宣传片（124 BPM Deep Urban 电子配乐 + 真实电影拟音 · Keynote 出版级视觉）</strong></a>
     &nbsp;·&nbsp;
     <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.2"><strong>📦 前往 Release v0.4.2 下载应用</strong></a>
   </p>

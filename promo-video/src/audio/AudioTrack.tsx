@@ -12,8 +12,8 @@ export interface AudioTrackProps {
 }
 
 /**
- * 全片音频总轨组件（支持 60fps）：
- * - BGM：120 BPM Tech-House / Cinematic Pulse，音量包络 [0, FPS, TOTAL_FRAMES - 2*FPS, TOTAL_FRAMES] -> [0, 0.34, 0.34, 0]（1s 淡入，2s 淡出）
+ * 全片音频总轨组件（60fps, 48.0s = 2880f）：
+ * - BGM：Deep Urban (124.00 BPM 商业级 Tech-House 三段精密剪辑)，五幕动态能量包络，释放强劲鼓底与低频质感
  * - SFX：始终挂载，基于 sfxTimeline.ts 声明式事件表与精确 durationInFrames 防拖音
  */
 export const AudioTrack: React.FC<AudioTrackProps> = ({ bgm = true }) => {
@@ -26,8 +26,8 @@ export const AudioTrack: React.FC<AudioTrackProps> = ({ bgm = true }) => {
             volume={(f) =>
               interpolate(
                 f,
-                [0, FPS, TOTAL_FRAMES - 2 * FPS, TOTAL_FRAMES],
-                [0, 0.34, 0.34, 0],
+                [0, 20, 640, 652, 2116, 2128, 2588, 2604, 2740, TOTAL_FRAMES],
+                [0, 0.5, 0.54, 0.62, 0.6, 0.65, 0.65, 0.54, 0.54, 0],
                 {
                   extrapolateLeft: 'clamp',
                   extrapolateRight: 'clamp',

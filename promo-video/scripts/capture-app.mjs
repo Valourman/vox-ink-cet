@@ -10,6 +10,7 @@ const ROOT_DIR = resolve(PROMO_DIR, '..')
 const TEXTURES_DIR = join(PROMO_DIR, 'public', 'textures')
 const LAYOUT_PATH = join(PROMO_DIR, 'public', 'layout.json')
 const TMP_USER_DATA = join(PROMO_DIR, '.tmp-userdata')
+const TMP_USER_DATA_STATS = join(PROMO_DIR, '.tmp-userdata-stats')
 
 const EXE_PATH = join(ROOT_DIR, 'release', 'latest', 'win-unpacked', 'VoxInk.exe')
 const ELECTRON_FALLBACK = join(ROOT_DIR, 'node_modules', 'electron', 'dist', 'electron.exe')
@@ -110,12 +111,12 @@ async function setupWindowAndLightTheme(electronApp, page) {
   return cdp
 }
 
-async function launchApp() {
+async function launchApp(userDataDir = TMP_USER_DATA) {
   const usePackaged = existsSync(EXE_PATH)
   const executablePath = usePackaged ? EXE_PATH : ELECTRON_FALLBACK
   const args = usePackaged
-    ? [`--user-data-dir=${TMP_USER_DATA}`]
-    : [MAIN_JS_FALLBACK, `--user-data-dir=${TMP_USER_DATA}`]
+    ? [`--user-data-dir=${userDataDir}`]
+    : [MAIN_JS_FALLBACK, `--user-data-dir=${userDataDir}`]
 
   console.log(`[capture] Launching ${usePackaged ? 'packaged exe' : 'electron.exe'}: ${executablePath}`)
 
@@ -158,7 +159,6 @@ async function captureElementTransparent(cdp, page, locator, outPath) {
     document.documentElement.style.setProperty('background', 'transparent', 'important')
     document.body.style.setProperty('background', 'transparent', 'important')
 
-    // 隐藏遮罩 backdrop，防止半透明黑底混入 cutout
     const styleTag = document.createElement('style')
     styleTag.id = '__capture_transparent_style__'
     styleTag.textContent = `
@@ -179,7 +179,7 @@ async function captureElementTransparent(cdp, page, locator, outPath) {
     }
   }, elHandle)
 
-  await page.waitForTimeout(100)
+  await page.waitForTimeout(120)
   await captureCdpPng(cdp, outPath, {
     x: box.x,
     y: box.y,
@@ -344,6 +344,31 @@ print("Seeded rich stats data successfully.")
   execFileSync('python', [pyPath], { stdio: 'inherit' })
 }
 
+async function safeCloseApp(electronApp) {
+  if (!electronApp) return
+  const proc = electronApp.process()
+  await Promise.race([
+    electronApp.close().catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 4000))
+  ])
+  if (proc && !proc.killed) {
+    try {
+      proc.kill('SIGKILL')
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function recordTexture(layout, name, filePath, extra = {}) {
+  const dims = readPngDimensions(filePath)
+  layout.textures[name] = dims
+  if (extra.pageHeight !== undefined) {
+    layout.pageHeights[name] = extra.pageHeight
+  }
+  return dims
+}
+
 async function main() {
   mkdirSync(TEXTURES_DIR, { recursive: true })
   if (existsSync(TMP_USER_DATA)) {
@@ -357,6 +382,7 @@ async function main() {
 
   const layout = {
     capturedAt: new Date().toISOString(),
+    appVersion: '0.4.2',
     logicalViewport: { width: TARGET_WIDTH, height: TARGET_HEIGHT },
     scaleFactor: SCALE_FACTOR,
     pageHeights: {},
@@ -365,34 +391,32 @@ async function main() {
   }
 
   // =========================================================================
-  // Phase 1: 主应用 8 个页面 + 画笔批注 + 3 个透明 Cutout
+  // Phase 1: 主应用核心界面 + Studio 暗场 + 专项训练 + 浮层 + 模考考场
   // =========================================================================
   let { electronApp, page } = await launchApp()
   let cdp
   try {
     cdp = await setupWindowAndLightTheme(electronApp, page)
 
-    // 1. library-light.png & library-hero-card.png
+    // 1. library-editorial.png & library-hero-card.png
     await page.waitForSelector('.paper-card', { timeout: 25000 })
     await waitSettle(page, 900)
-    const libPath = join(TEXTURES_DIR, 'library-light.png')
+    const libPath = join(TEXTURES_DIR, 'library-editorial.png')
     await captureCdpPng(cdp, libPath)
-    const libDims = readPngDimensions(libPath)
-    layout.textures['library-light.png'] = libDims
-    layout.pageHeights['library-light.png'] = await getPageHeight(page)
-    console.log('[capture] 1. library-light.png', libDims)
+    const libDims = recordTexture(layout, 'library-editorial.png', libPath, { pageHeight: await getPageHeight(page) })
+    console.log('[capture] 1. library-editorial.png', libDims)
 
     const heroCardPath = join(TEXTURES_DIR, 'library-hero-card.png')
     const heroCardMetrics = await captureElementTransparent(cdp, page, page.locator('.paper-card').first(), heroCardPath)
-    layout.textures['library-hero-card.png'] = readPngDimensions(heroCardPath)
+    recordTexture(layout, 'library-hero-card.png', heroCardPath)
     layout.elements['library-hero-card'] = {
       ...heroCardMetrics,
-      parentTexture: 'library-light.png',
+      parentTexture: 'library-editorial.png',
       parentSize: libDims
     }
     console.log('[capture] 2. library-hero-card.png', layout.textures['library-hero-card.png'], heroCardMetrics.px)
 
-    // 3. command-palette.png & command-palette-cutout.png (Ctrl+K 输入 mock)
+    // 2. command-palette.png & command-palette-cutout.png (Ctrl+K)
     await page.keyboard.press('Control+k')
     const cmdInput = page.locator('dialog[open] input').first()
     await cmdInput.waitFor({ state: 'visible', timeout: 10000 })
@@ -400,22 +424,36 @@ async function main() {
     await waitSettle(page, 850)
     const cmdPath = join(TEXTURES_DIR, 'command-palette.png')
     await captureCdpPng(cdp, cmdPath)
-    layout.textures['command-palette.png'] = readPngDimensions(cmdPath)
-    console.log('[capture] 3. command-palette.png', layout.textures['command-palette.png'])
+    const cmdDims = recordTexture(layout, 'command-palette.png', cmdPath)
+    console.log('[capture] 3. command-palette.png', cmdDims)
 
     const cmdCutoutPath = join(TEXTURES_DIR, 'command-palette-cutout.png')
     const cmdCutoutMetrics = await captureElementTransparent(cdp, page, page.locator('dialog[open]').first(), cmdCutoutPath)
-    layout.textures['command-palette-cutout.png'] = readPngDimensions(cmdCutoutPath)
+    recordTexture(layout, 'command-palette-cutout.png', cmdCutoutPath)
     layout.elements['command-palette-dialog'] = {
       ...cmdCutoutMetrics,
       parentTexture: 'command-palette.png',
-      parentSize: layout.textures['command-palette.png']
+      parentSize: cmdDims
     }
     console.log('[capture] 4. command-palette-cutout.png', layout.textures['command-palette-cutout.png'], cmdCutoutMetrics.px)
     await page.keyboard.press('Escape')
     await waitSettle(page, 500)
 
-    // 5. player-studio.png (Studio 琥珀暗场精听页)
+    // 3. ambient-mixer.png (顶栏环境白噪音混音器)
+    const ambientTrigger = page.locator('button[aria-label^="专注声场"]').first()
+    await ambientTrigger.waitFor({ state: 'visible', timeout: 10000 })
+    await ambientTrigger.click()
+    const ambientPanel = page.locator('[aria-label="专注声场混音面板"]').first()
+    await ambientPanel.waitFor({ state: 'visible', timeout: 10000 })
+    await waitSettle(page, 600)
+    const ambientPath = join(TEXTURES_DIR, 'ambient-mixer.png')
+    await captureCdpPng(cdp, ambientPath)
+    recordTexture(layout, 'ambient-mixer.png', ambientPath)
+    console.log('[capture] 5. ambient-mixer.png', layout.textures['ambient-mixer.png'])
+    await page.keyboard.press('Escape')
+    await waitSettle(page, 400)
+
+    // 4. player-studio.png (Studio 深海暗场精听播放器)
     await page.locator('.paper-card').first().getByRole('button', { name: '自主练习' }).click()
     await page.waitForSelector('[data-surface="studio"]', { timeout: 15000 })
     await page.waitForFunction(() => {
@@ -434,15 +472,44 @@ async function main() {
     await waitSettle(page, 1200)
     const studioPath = join(TEXTURES_DIR, 'player-studio.png')
     await captureCdpPng(cdp, studioPath)
-    layout.textures['player-studio.png'] = readPngDimensions(studioPath)
-    layout.pageHeights['player-studio.png'] = await getPageHeight(page)
-    console.log('[capture] 5. player-studio.png', layout.textures['player-studio.png'])
+    recordTexture(layout, 'player-studio.png', studioPath, { pageHeight: await getPageHeight(page) })
+    console.log('[capture] 6. player-studio.png', layout.textures['player-studio.png'])
 
     await page.getByRole('button', { name: '返回' }).first().click()
     await page.waitForSelector('nav[aria-label="主导航"]', { timeout: 15000 })
     await waitSettle(page, 700)
 
-    // 6. reading-split.png & 7. brush-overlay.png (阅读双栏 + Alt+P 画笔批注)
+    // 5. section-drill-studio.png (v0.4.2 Section A/B/C 听力专项训练工作台 - 选 Section C 展示讲座速记板/信号词)
+    await page.locator('nav[aria-label="主导航"]').getByRole('button', { name: /听力专项/ }).click()
+    await page.waitForSelector('button:has-text("快练 1 篇")', { timeout: 20000 })
+    await waitSettle(page, 700)
+    // 点击第 3 个「快练 1 篇」（Section C 讲座讲话）以同时展示速记板与精听波形
+    const quickDrillBtns = page.locator('button:has-text("快练 1 篇")')
+    const drillBtnCount = await quickDrillBtns.count()
+    await quickDrillBtns.nth(drillBtnCount >= 3 ? 2 : 0).click()
+    await page.waitForSelector('[data-surface="studio"]', { timeout: 20000 })
+    await page.waitForFunction(() => {
+      const bodyText = document.body.innerText || ''
+      const waveLoading = bodyText.includes('正在解析音频波形') || bodyText.includes('正在装载')
+      const hasSkeleton = document.querySelector('[aria-busy="true"]') !== null
+      return Boolean(!waveLoading && !hasSkeleton)
+    }, { timeout: 30000 })
+    await waitSettle(page, 1300)
+    const sectionDrillPath = join(TEXTURES_DIR, 'section-drill-studio.png')
+    await captureCdpPng(cdp, sectionDrillPath)
+    recordTexture(layout, 'section-drill-studio.png', sectionDrillPath, { pageHeight: await getPageHeight(page) })
+    console.log('[capture] 7. section-drill-studio.png', layout.textures['section-drill-studio.png'])
+
+    // 退出专项训练回到主导航
+    await page.getByRole('button', { name: /返回|退出/ }).first().click()
+    const confirmExitBtn = page.locator('dialog[open] button:has-text("退出")').first()
+    if (await confirmExitBtn.isVisible().catch(() => false)) {
+      await confirmExitBtn.click()
+    }
+    await page.waitForSelector('nav[aria-label="主导航"]', { timeout: 15000 })
+    await waitSettle(page, 700)
+
+    // 6. reading-split.png & 7. brush-overlay.png (阅读双栏 + 离线划词查词浮卡 + Alt+P 画笔)
     await page.locator('nav[aria-label="主导航"]').getByRole('button', { name: /阅读理解/ }).click()
     await page.waitForSelector('button:has-text("整卷精练")', { timeout: 20000 })
     await waitSettle(page, 600)
@@ -453,22 +520,39 @@ async function main() {
       await c1Btn.click().catch(() => {})
     }
     await waitSettle(page, 1100)
+
+    // 尝试点击正文英文单词触发离线划词查词浮卡
+    const lookupWordBox = await page.evaluate(() => {
+      const spans = Array.from(document.querySelectorAll('span[lang="en"].selectable'))
+      for (const sp of spans) {
+        const rect = sp.getBoundingClientRect()
+        if (rect.width > 120 && rect.height > 40 && rect.top > 140 && rect.top < 500) {
+          return { x: rect.left + 85, y: rect.top + 14 }
+        }
+      }
+      return null
+    })
+    if (lookupWordBox) {
+      await page.mouse.click(lookupWordBox.x, lookupWordBox.y)
+      await waitSettle(page, 700)
+    }
+
     const readingPath = join(TEXTURES_DIR, 'reading-split.png')
     await captureCdpPng(cdp, readingPath)
-    layout.textures['reading-split.png'] = readPngDimensions(readingPath)
-    layout.pageHeights['reading-split.png'] = await getPageHeight(page)
-    console.log('[capture] 6. reading-split.png', layout.textures['reading-split.png'])
+    recordTexture(layout, 'reading-split.png', readingPath, { pageHeight: await getPageHeight(page) })
+    console.log('[capture] 8. reading-split.png', layout.textures['reading-split.png'])
 
-    // 开启 Alt+P 圈点画笔并在文章区域划出高亮荧光批注轨迹
+    // 关闭查词浮卡后再开启 Alt+P 圈点画笔
+    await page.keyboard.press('Escape')
+    await waitSettle(page, 300)
+
     await page.keyboard.press('Alt+p')
     await page.waitForSelector('[aria-label="做题圈点画笔工具条"]', { timeout: 8000 })
-    // 尝试选择荧光笔工具（若存在）
     const highlighterBtn = page.locator('[aria-label="做题圈点画笔工具条"] button[aria-label*="荧光"], [aria-label="做题圈点画笔工具条"] button[title*="荧光"]').first()
     if (await highlighterBtn.count()) {
       await highlighterBtn.click().catch(() => {})
     }
     await waitSettle(page, 300)
-    // 在左侧阅读文章区绘制两笔高亮轨迹 + 一笔下划线
     await page.mouse.move(280, 360)
     await page.mouse.down()
     await page.mouse.move(540, 362, { steps: 14 })
@@ -484,16 +568,15 @@ async function main() {
     await waitSettle(page, 600)
     const brushPath = join(TEXTURES_DIR, 'brush-overlay.png')
     await captureCdpPng(cdp, brushPath)
-    layout.textures['brush-overlay.png'] = readPngDimensions(brushPath)
-    console.log('[capture] 7. brush-overlay.png', layout.textures['brush-overlay.png'])
+    recordTexture(layout, 'brush-overlay.png', brushPath)
+    console.log('[capture] 9. brush-overlay.png', layout.textures['brush-overlay.png'])
 
-    // 关闭画笔模式并返回
     await page.keyboard.press('Alt+p')
     await waitSettle(page, 300)
     await page.getByRole('button', { name: /返回/ }).first().click()
     await waitSettle(page, 600)
 
-    // 8. writing-translation.png & 9. writing-qr-card.png
+    // 8. writing-ocr.png & writing-qr-card.png
     await page.locator('nav[aria-label="主导航"]').getByRole('button', { name: /写作翻译/ }).click()
     await page.waitForSelector('button:has-text("写作练习")', { timeout: 20000 })
     await waitSettle(page, 600)
@@ -502,69 +585,91 @@ async function main() {
     await page.locator('textarea').first().fill(
       'With the rapid advancement of digital technology, artificial intelligence has profoundly reshaped the landscape of modern education and workplace productivity. Rather than replacing human creativity, intelligent tools empower learners to focus on critical thinking and structured expression.'
     )
-    await waitSettle(page, 1000)
-    const wtPath = join(TEXTURES_DIR, 'writing-translation.png')
-    await captureCdpPng(cdp, wtPath)
-    layout.textures['writing-translation.png'] = readPngDimensions(wtPath)
-    layout.pageHeights['writing-translation.png'] = await getPageHeight(page)
-    console.log('[capture] 8. writing-translation.png', layout.textures['writing-translation.png'])
+    await waitSettle(page, 800)
 
-    // 打开扫码传图弹窗并截取透明 cutout
+    // 打开手机局域网扫码传图弹窗
     const qrBtn = page.getByRole('button', { name: /拍照\/粘贴手写卷/ }).first()
     if (await qrBtn.count()) {
       await qrBtn.click()
-      const startLanBtn = page.getByRole('button', { name: /手机局域网扫码拍答题纸/ }).first()
+      const startLanBtn = page.getByRole('button', { name: /生成扫码二维码|手机局域网扫码拍答题纸/ }).first()
       await startLanBtn.waitFor({ state: 'visible', timeout: 10000 })
       await startLanBtn.click()
       const qrSvg = page.locator('[aria-label="手机扫码拍摄答题纸二维码"]').first()
       await qrSvg.waitFor({ state: 'visible', timeout: 10000 })
       await waitSettle(page, 900)
+
+      const wtOcrPath = join(TEXTURES_DIR, 'writing-ocr.png')
+      await captureCdpPng(cdp, wtOcrPath)
+      const wtDims = recordTexture(layout, 'writing-ocr.png', wtOcrPath, { pageHeight: await getPageHeight(page) })
+      console.log('[capture] 10. writing-ocr.png', wtDims)
+
       const qrCardPath = join(TEXTURES_DIR, 'writing-qr-card.png')
       const qrDialog = page.locator('dialog[open], [role="dialog"]').filter({ has: qrSvg }).first()
       const qrTarget = (await qrDialog.count()) ? qrDialog : qrSvg.locator('xpath=ancestor::div[contains(@class,"rounded")]').first()
       const qrMetrics = await captureElementTransparent(cdp, page, qrTarget, qrCardPath)
-      layout.textures['writing-qr-card.png'] = readPngDimensions(qrCardPath)
+      recordTexture(layout, 'writing-qr-card.png', qrCardPath)
       layout.elements['writing-qr-card'] = {
         ...qrMetrics,
-        parentTexture: 'writing-translation.png',
-        parentSize: layout.textures['writing-translation.png']
+        parentTexture: 'writing-ocr.png',
+        parentSize: wtDims
       }
-      console.log('[capture] 9. writing-qr-card.png', layout.textures['writing-qr-card.png'], qrMetrics.px)
+      console.log('[capture] 11. writing-qr-card.png', layout.textures['writing-qr-card.png'], qrMetrics.px)
       await page.keyboard.press('Escape')
       await waitSettle(page, 400)
+    } else {
+      const wtOcrPath = join(TEXTURES_DIR, 'writing-ocr.png')
+      await captureCdpPng(cdp, wtOcrPath)
+      recordTexture(layout, 'writing-ocr.png', wtOcrPath, { pageHeight: await getPageHeight(page) })
+      console.log('[capture] 10. writing-ocr.png', layout.textures['writing-ocr.png'])
     }
 
     await page.getByRole('button', { name: /返回/ }).first().click()
     await waitSettle(page, 600)
 
-    // 10. vocab-center.png
+    // 9. vocab-wordbook.png (词汇中心 / 考纲词书)
     await page.locator('nav[aria-label="主导航"]').getByRole('button', { name: /词汇中心/ }).click()
-    await page.waitForSelector('text=每日词书背诵计划', { timeout: 20000 })
+    await page.waitForSelector('text=词汇与背诵中心', { timeout: 20000 })
+    await page.waitForFunction(() => {
+      const text = document.body.innerText || ''
+      return !text.includes('正在加载四六级考纲词书') && !text.includes('正在读取生词本')
+    }, { timeout: 20000 })
     await waitSettle(page, 1000)
-    const vocabPath = join(TEXTURES_DIR, 'vocab-center.png')
+    const vocabPath = join(TEXTURES_DIR, 'vocab-wordbook.png')
     await captureCdpPng(cdp, vocabPath)
-    layout.textures['vocab-center.png'] = readPngDimensions(vocabPath)
-    layout.pageHeights['vocab-center.png'] = await getPageHeight(page)
-    console.log('[capture] 10. vocab-center.png', layout.textures['vocab-center.png'])
+    recordTexture(layout, 'vocab-wordbook.png', vocabPath, { pageHeight: await getPageHeight(page) })
+    console.log('[capture] 12. vocab-wordbook.png', layout.textures['vocab-wordbook.png'])
 
-    // 11. mock-exam.png
-    await page.locator('nav[aria-label="主导航"]').getByRole('button', { name: /全真模考/ }).click()
+    // 10. mock-exam-studio.png (710 分全真模考考场界面)
+    console.log('[capture] Navigating to mock-exam...')
+    await page.locator('nav[aria-label="主导航"]').getByRole('button', { name: /全真模考/ }).click({ timeout: 10000 })
     await page.waitForSelector('text=710 分全真整卷模考中心', { timeout: 20000 })
-    await waitSettle(page, 1000)
-    const mockPath = join(TEXTURES_DIR, 'mock-exam.png')
+    await waitSettle(page, 700)
+    const startMockBtn = page.locator('button:has-text("开始全真模考")').first()
+    if (await startMockBtn.count()) {
+      console.log('[capture] Clicking 开始全真模考...')
+      await startMockBtn.click({ timeout: 10000 })
+      await page.locator('button:has-text("开始播音"), [data-surface="studio"], :text("Part I")').first().waitFor({ state: 'visible', timeout: 20000 })
+      await waitSettle(page, 1200)
+    }
+    const mockPath = join(TEXTURES_DIR, 'mock-exam-studio.png')
     await captureCdpPng(cdp, mockPath)
-    layout.textures['mock-exam.png'] = readPngDimensions(mockPath)
-    layout.pageHeights['mock-exam.png'] = await getPageHeight(page)
-    console.log('[capture] 11. mock-exam.png', layout.textures['mock-exam.png'])
+    recordTexture(layout, 'mock-exam-studio.png', mockPath, { pageHeight: await getPageHeight(page) })
+    console.log('[capture] 13. mock-exam-studio.png', layout.textures['mock-exam-studio.png'])
   } finally {
-    await electronApp.close()
+    await safeCloseApp(electronApp)
   }
 
   // =========================================================================
-  // Phase 2: 注入干净示范数据，采集 stats-radar.png 与 radar-chart-cutout.png
+  // Phase 2: 注入干净虚构的四科示范作答记录，采集 stats-radar.png 与 radar-cutout.png
   // =========================================================================
-  await seedRichStatsDatabase(join(TMP_USER_DATA, 'cet6.db'))
-  const session2 = await launchApp()
+  await new Promise((resolve) => setTimeout(resolve, 1200))
+  if (existsSync(TMP_USER_DATA_STATS)) {
+    rmSync(TMP_USER_DATA_STATS, { recursive: true, force: true })
+  }
+  mkdirSync(TMP_USER_DATA_STATS, { recursive: true })
+  copyFileSync(join(TMP_USER_DATA, 'cet6.db'), join(TMP_USER_DATA_STATS, 'cet6.db'))
+  await seedRichStatsDatabase(join(TMP_USER_DATA_STATS, 'cet6.db'))
+  const session2 = await launchApp(TMP_USER_DATA_STATS)
   electronApp = session2.electronApp
   page = session2.page
   try {
@@ -576,25 +681,23 @@ async function main() {
 
     const statsPath = join(TEXTURES_DIR, 'stats-radar.png')
     await captureCdpPng(cdp2, statsPath)
-    layout.textures['stats-radar.png'] = readPngDimensions(statsPath)
-    layout.pageHeights['stats-radar.png'] = await getPageHeight(page)
-    console.log('[capture] 12. stats-radar.png', layout.textures['stats-radar.png'])
+    const statsDims = recordTexture(layout, 'stats-radar.png', statsPath, { pageHeight: await getPageHeight(page) })
+    console.log('[capture] 14. stats-radar.png', statsDims)
 
-    // 定位包含「四科能力雷达」的卡片容器并透明抠图
     const radarCard = page.locator('section, article, div').filter({ hasText: '四科能力雷达' }).filter({ has: page.locator('canvas') }).last()
     if (await radarCard.count()) {
-      const radarCutoutPath = join(TEXTURES_DIR, 'radar-chart-cutout.png')
+      const radarCutoutPath = join(TEXTURES_DIR, 'radar-cutout.png')
       const radarMetrics = await captureElementTransparent(cdp2, page, radarCard, radarCutoutPath)
-      layout.textures['radar-chart-cutout.png'] = readPngDimensions(radarCutoutPath)
+      recordTexture(layout, 'radar-cutout.png', radarCutoutPath)
       layout.elements['radar-chart-card'] = {
         ...radarMetrics,
         parentTexture: 'stats-radar.png',
-        parentSize: layout.textures['stats-radar.png']
+        parentSize: statsDims
       }
-      console.log('[capture] 13. radar-chart-cutout.png', layout.textures['radar-chart-cutout.png'], radarMetrics.px)
+      console.log('[capture] 15. radar-cutout.png', layout.textures['radar-cutout.png'], radarMetrics.px)
     }
   } finally {
-    await electronApp.close()
+    await safeCloseApp(electronApp)
   }
 
   writeFileSync(LAYOUT_PATH, JSON.stringify(layout, null, 2) + '\n', 'utf8')
