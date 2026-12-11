@@ -74,6 +74,11 @@ export default function MockScoreReport({
       mountedRef.current = false
       offProgressRef.current?.()
       offProgressRef.current = null
+      const pendingReqId = aiReqIdRef.current
+      if (pendingReqId) {
+        aiReqIdRef.current = null
+        void window.api.ai.abort(pendingReqId).catch(() => {})
+      }
     }
   }, [])
 

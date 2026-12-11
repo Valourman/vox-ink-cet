@@ -1261,6 +1261,7 @@ export function createSectionDrillRepository(db: Database.Database): SectionDril
       const reviewItems: SectionDrillReviewItem[] = []
 
       const tx = db.transaction(() => {
+        const strictClearMode = isStrictClearModeEnabled(db)
         for (const ans of input.answers) {
           const truth = truthMap.get(ans.questionId)!
           const normalizedSelected = ans.selectedLabel
@@ -1304,12 +1305,12 @@ export function createSectionDrillRepository(db: Database.Database): SectionDril
             finalTags = mergeNormalizedTags(finalTags, incomingTags)
             const tagsJson = finalTags.length > 0 ? JSON.stringify(finalTags) : null
             updateWrongCorrectStmt.run(
-              isStrictClearModeEnabled(db) ? 1 : 0,
+              strictClearMode ? 1 : 0,
               tagsJson,
               now,
               ans.questionId
             )
-            finalMastered = toMastered(Math.min(2, existingWrong.mastered + 1))
+            finalMastered = strictClearMode ? 2 : toMastered(Math.min(2, existingWrong.mastered + 1))
           } else if (incomingTags.length > 0) {
             // 答对但用户在训中主动打了错因标签（如标旗疑难题）：自动 upsert 保存标签
             finalTags = mergeNormalizedTags([], incomingTags)

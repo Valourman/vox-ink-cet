@@ -542,19 +542,24 @@ export default function WtWorkspace({
   const handleDeleteRecord = async (id: number): Promise<void> => {
     const reqSetKey = setKey
     const reqTaskType = taskType
-    await call(() => window.api.writingTranslation.deleteSubmission(id)).catch(() => {})
-    if (
-      !mountedRef.current ||
-      activeContextRef.current.setKey !== reqSetKey ||
-      activeContextRef.current.taskType !== reqTaskType
-    ) {
-      return
+    try {
+      await call(() => window.api.writingTranslation.deleteSubmission(id))
+      if (
+        !mountedRef.current ||
+        activeContextRef.current.setKey !== reqSetKey ||
+        activeContextRef.current.taskType !== reqTaskType
+      ) {
+        return
+      }
+      if (currentSubId === id) {
+        setCurrentSubId(undefined)
+      }
+      toast.success('已删除历史记录')
+      await loadHistory()
+    } catch (err) {
+      if (!mountedRef.current) return
+      toast.error(`删除历史记录失败：${err instanceof Error ? err.message : String(err)}`)
     }
-    if (currentSubId === id) {
-      setCurrentSubId(undefined)
-    }
-    toast.success('已删除历史记录')
-    await loadHistory()
   }
 
   if (loadError) {

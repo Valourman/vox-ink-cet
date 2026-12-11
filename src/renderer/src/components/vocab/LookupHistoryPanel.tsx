@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type {
   VocabAddInput,
   WordLookupHistoryItem,
@@ -97,12 +97,23 @@ export default function LookupHistoryPanel({
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
   const [clearingAll, setClearingAll] = useState(false)
 
+  const mountedRef = useRef(true)
+  const loadSeqRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 200)
     return () => window.clearTimeout(timer)
   }, [search])
 
   const loadHistory = useCallback(async () => {
+    const seq = ++loadSeqRef.current
     setLoading(true)
     setError(null)
     try {
@@ -113,12 +124,16 @@ export default function LookupHistoryPanel({
           search: debouncedSearch.trim() || undefined
         })
       )
+      if (!mountedRef.current || seq !== loadSeqRef.current) return
       setItems(list)
       onCountChange?.(list.length)
     } catch (err) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setLoading(false)
+      if (mountedRef.current && seq === loadSeqRef.current) {
+        setLoading(false)
+      }
     }
   }, [sort, onlyNotSaved, debouncedSearch, onCountChange])
 

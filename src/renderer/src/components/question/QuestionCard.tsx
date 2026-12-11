@@ -226,7 +226,7 @@ export default function QuestionCard({
         return
       }
 
-      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (disabled || event.metaKey || event.ctrlKey || event.altKey) return
 
       const upper = event.key.toUpperCase()
       if (upper === 'A' || upper === 'B' || upper === 'C' || upper === 'D') {
@@ -241,7 +241,7 @@ export default function QuestionCard({
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onPrev, onNext, onSelect, onToggleEliminate])
+  }, [disabled, onPrev, onNext, onSelect, onToggleEliminate])
 
   const typeInfo = resolveSectionInfo(question.type, level, sectionCode)
   const selectedOptIndex = selected
@@ -339,9 +339,12 @@ export default function QuestionCard({
           <IconButton
             label={flagged ? '取消标记本题' : '标记本题，稍后回看'}
             active={flagged}
+            disabled={disabled}
             variant="outline"
             size="sm"
-            onClick={onToggleFlag}
+            onClick={() => {
+              if (!disabled) onToggleFlag()
+            }}
             className={cn('shrink-0', flagged && 'border-warn/40 bg-warn-soft text-warn')}
           >
             <FlagIcon filled={flagged} size="sm" />
@@ -380,6 +383,7 @@ export default function QuestionCard({
             const hasHighlights = highlights.length > 0
 
             const handleChoose = (): void => {
+              if (disabled) return
               const selText = window.getSelection()?.toString().trim()
               if ((selText && selText.length > 0) || isRecentWordLookupInteraction()) {
                 return
@@ -406,14 +410,16 @@ export default function QuestionCard({
                   role="radio"
                   tabIndex={optIdx === activeOptionIndex ? 0 : -1}
                   aria-checked={isSelected}
+                  aria-disabled={disabled || undefined}
                   onClick={handleChoose}
                   onMouseUp={handleOptionMouseUp}
                   onContextMenu={(e) => {
-                    if (!label || !onToggleEliminate) return
+                    if (disabled || !label || !onToggleEliminate) return
                     e.preventDefault()
                     onToggleEliminate(label)
                   }}
                   onKeyDown={(e) => {
+                    if (disabled) return
                     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                       e.preventDefault()
                       e.stopPropagation()

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AnnotationColorLabels,
   TextAnnotationColor,
@@ -85,10 +85,21 @@ export function useTextAnnotations(
     DEFAULT_ANNOTATION_COLOR_LABELS
   )
   const [loading, setLoading] = useState(false)
+  const mountedRef = useRef(true)
+  const loadSeqRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const reload = useCallback(async () => {
+    const seq = ++loadSeqRef.current
     if (disabled || !paperRef || !window.api?.annotation) {
       setAnnotations([])
+      setLoading(false)
       return
     }
     setLoading(true)
@@ -97,42 +108,21 @@ export function useTextAnnotations(
         window.api.annotation.list({ paperRef, targetType }),
         window.api.annotation.getColorLabels().catch(() => DEFAULT_ANNOTATION_COLOR_LABELS)
       ])
+      if (!mountedRef.current || seq !== loadSeqRef.current) return
       setAnnotations(list)
       setColorLabels(labels)
     } catch {
       // 静默回退，避免影响做题主流程
     } finally {
-      setLoading(false)
+      if (mountedRef.current && seq === loadSeqRef.current) {
+        setLoading(false)
+      }
     }
   }, [disabled, paperRef, targetType])
 
   useEffect(() => {
-    if (disabled || !paperRef || !window.api?.annotation) {
-      setAnnotations([])
-      setLoading(false)
-      return
-    }
-    let cancelled = false
-    setLoading(true)
-    Promise.all([
-      window.api.annotation.list({ paperRef, targetType }),
-      window.api.annotation.getColorLabels().catch(() => DEFAULT_ANNOTATION_COLOR_LABELS)
-    ])
-      .then(([list, labels]) => {
-        if (cancelled) return
-        setAnnotations(list)
-        setColorLabels(labels)
-      })
-      .catch(() => {
-        if (cancelled) return
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [disabled, paperRef, targetType])
+    void reload()
+  }, [reload])
 
   const byTargetId = useMemo(() => {
     const grouped: Record<string, TextAnnotationItem[]> = {}

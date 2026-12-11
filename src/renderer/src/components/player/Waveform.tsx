@@ -298,6 +298,7 @@ export default function Waveform({
     if (cursorLineRef.current) {
       cursorLineRef.current.style.left = pct
     }
+    clipViewportRef.current?.setAttribute('aria-valuenow', String(Math.round((ratio * span) / 1000)))
   }, [])
 
   // 切片区间变化时立即按当前播放位置对齐游标
@@ -891,6 +892,7 @@ export default function Waveform({
             aria-label="当前篇章音频进度"
             aria-valuemin={0}
             aria-valuemax={Math.round(windowSpanMs / 1000)}
+            aria-valuenow={0}
             className={cn(
               'relative w-full select-none overflow-hidden',
               phase === 'error' && 'opacity-30',

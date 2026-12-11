@@ -87,6 +87,7 @@ export default function App(): React.JSX.Element {
   const [wtWorkspaceActive, setWtWorkspaceActive] = useState(false)
   const [readingWorkspaceActive, setReadingWorkspaceActive] = useState(false)
   const [readingMockLocked, setReadingMockLocked] = useState(false)
+  const [sectionDrillTimedLocked, setSectionDrillTimedLocked] = useState(false)
   const [mockArenaPayload, setMockArenaPayload] = useState<MockExamPayload | null>(null)
   const [pendingMockReport, setPendingMockReport] = useState<MockScoreReportData | null>(null)
   const [mockReviewWide, setMockReviewWide] = useState(false)
@@ -267,12 +268,15 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const mockLocked =
-    (activeSession?.mode === 'mock' && !sessionSubmitted) || mockArenaActive || readingMockLocked
+    (activeSession?.mode === 'mock' && !sessionSubmitted) ||
+    mockArenaActive ||
+    readingMockLocked ||
+    sectionDrillTimedLocked
 
   const navigateTab = useCallback(
     (next: Tab) => {
       const leavingPlayer = activeSession !== null || activeSectionDrill !== null
-      if (!leavingPlayer && mockLocked) {
+      if (mockLocked) {
         toast.warn('当前处于全真模考锁定状态，请先交卷或退出考场')
         return
       }
@@ -290,6 +294,7 @@ export default function App(): React.JSX.Element {
             setActiveSession(null)
             setSessionSubmitted(false)
             setActiveSectionDrill(null)
+            setSectionDrillTimedLocked(false)
           }
           setTab(next)
           if (next !== 'writing-translation') setWtWorkspaceActive(false)
@@ -336,6 +341,7 @@ export default function App(): React.JSX.Element {
       kind: 'leave-paper',
       update: () => {
         setActiveSectionDrill(null)
+        setSectionDrillTimedLocked(false)
         setSectionDrillRefreshToken((n) => n + 1)
       },
       onFinish: focusMainHeading
@@ -542,6 +548,7 @@ export default function App(): React.JSX.Element {
               payload={activeSectionDrill}
               onExit={exitSectionDrill}
               onStartNext={handleStartNextSectionDrill}
+              onTimedLockedChange={setSectionDrillTimedLocked}
             />
           </Suspense>
         </ErrorBoundary>

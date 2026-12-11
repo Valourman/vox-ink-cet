@@ -134,15 +134,41 @@ export default function ResultPage({
   } | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const stopEndSecRef = useRef<number | null>(null)
+  const pendingReplayRef = useRef<{ questionId: number; startMs: number; endMs: number } | null>(
+    null
+  )
   const scoreRef = useRef<HTMLSpanElement | null>(null)
   const reduceMotion = prefersReducedMotion()
 
   const stopReplay = useCallback(() => {
     const audio = audioRef.current
     if (audio) audio.pause()
+    pendingReplayRef.current = null
     stopEndSecRef.current = null
     setPlayingWindow(null)
   }, [])
+
+  const startAudioWindow = useCallback(
+    (audio: HTMLAudioElement, target: { questionId: number; startMs: number; endMs: number }) => {
+      const startSec = Math.max(0, target.startMs / 1000)
+      const endSec = target.endMs > target.startMs ? target.endMs / 1000 : null
+      stopEndSecRef.current = endSec
+      try {
+        audio.currentTime = startSec
+        setPlayingWindow(target)
+        void audio.play().catch((err: unknown) => {
+          stopEndSecRef.current = null
+          setPlayingWindow(null)
+          toast.error(`音频播放失败：${err instanceof Error ? err.message : String(err)}`)
+        })
+      } catch (err) {
+        stopEndSecRef.current = null
+        setPlayingWindow(null)
+        toast.error(`音频定位失败：${err instanceof Error ? err.message : String(err)}`)
+      }
+    },
+    []
+  )
 
   useEffect(() => {
     const audio = new Audio()
@@ -161,55 +187,65 @@ export default function ResultPage({
       stopEndSecRef.current = null
       setPlayingWindow(null)
     }
+    const onLoadedMetadata = (): void => {
+      const pending = pendingReplayRef.current
+      if (!pending) return
+      pendingReplayRef.current = null
+      startAudioWindow(audio, pending)
+    }
+    const onError = (): void => {
+      const hadIntent = pendingReplayRef.current !== null || stopEndSecRef.current !== null
+      pendingReplayRef.current = null
+      stopEndSecRef.current = null
+      setPlayingWindow(null)
+      if (hadIntent) {
+        toast.error('音频加载失败，请确认音频文件完整')
+      }
+    }
+
     audio.addEventListener('timeupdate', onTimeUpdate)
     audio.addEventListener('ended', onEnded)
+    audio.addEventListener('loadedmetadata', onLoadedMetadata)
+    audio.addEventListener('error', onError)
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate)
       audio.removeEventListener('ended', onEnded)
+      audio.removeEventListener('loadedmetadata', onLoadedMetadata)
+      audio.removeEventListener('error', onError)
+      pendingReplayRef.current = null
+      stopEndSecRef.current = null
       audio.pause()
       audio.src = ''
       audioRef.current = null
     }
-  }, [])
+  }, [startAudioWindow])
 
   const playReplayWindow = useCallback(
     (questionId: number, startMs: number, endMs: number) => {
       if (!audioUrl) return
       const audio = audioRef.current
       if (!audio) return
-      const startSec = Math.max(0, startMs / 1000)
-      const endSec = endMs > startMs ? endMs / 1000 : null
-      stopEndSecRef.current = endSec
-
-      const startPlay = (): void => {
-        try {
-          audio.currentTime = startSec
-          setPlayingWindow({ questionId, startMs, endMs })
-          void audio.play().catch((err: unknown) => {
-            stopEndSecRef.current = null
-            setPlayingWindow(null)
-            toast.error(`音频播放失败：${err instanceof Error ? err.message : String(err)}`)
-          })
-        } catch (err) {
-          stopEndSecRef.current = null
-          setPlayingWindow(null)
-          toast.error(`音频定位失败：${err instanceof Error ? err.message : String(err)}`)
-        }
-      }
+      const target = { questionId, startMs, endMs }
 
       if (audio.src !== audioUrl) {
         audio.pause()
+        pendingReplayRef.current = target
+        stopEndSecRef.current = null
+        setPlayingWindow(null)
         audio.src = audioUrl
-        audio.onloadedmetadata = () => {
-          audio.onloadedmetadata = null
-          startPlay()
-        }
         audio.load()
-      } else {
-        startPlay()
+        return
       }
+
+      if (audio.readyState < 1) {
+        pendingReplayRef.current = target
+        return
+      }
+
+      pendingReplayRef.current = null
+      startAudioWindow(audio, target)
     },
-    [audioUrl]
+    [audioUrl, startAudioWindow]
   )
 
   useEffect(() => {

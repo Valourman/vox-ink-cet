@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AnnotationColorLabels,
   TextAnnotationColor,
@@ -225,7 +225,18 @@ export function AnnotationNotesPanel({
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
   const [deletingIds, setDeletingIds] = useState<Set<number>>(() => new Set())
 
+  const mountedRef = useRef(true)
+  const loadSeqRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
   const loadData = useCallback(async (isRefresh = false) => {
+    const seq = ++loadSeqRef.current
     if (isRefresh) {
       setRefreshing(true)
     } else {
@@ -239,13 +250,17 @@ export function AnnotationNotesPanel({
           () => DEFAULT_ANNOTATION_COLOR_LABELS
         )
       ])
+      if (!mountedRef.current || seq !== loadSeqRef.current) return
       setItems(listRes)
       setColorLabels(labelsRes)
     } catch (e) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return
       setError(toIpcError(e).message)
     } finally {
-      setLoading(false)
-      setRefreshing(false)
+      if (mountedRef.current && seq === loadSeqRef.current) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
   }, [])
 

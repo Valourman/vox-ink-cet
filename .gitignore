@@ -68,7 +68,7 @@ docs/design/screens/
 # 宣传片工程重型产物与临时采集目录（源码、脚本与轻量化音频可入库）
 promo-video/node_modules/
 promo-video/out/
-promo-video/.tmp-userdata/
+promo-video/.tmp-userdata*/
 promo-video/.capture-tools/
 promo-video/public/textures/
 

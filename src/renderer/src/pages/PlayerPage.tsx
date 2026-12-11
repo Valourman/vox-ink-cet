@@ -1145,7 +1145,7 @@ export default function PlayerPage({
             )}
 
             {!rules.isMock && !isReadonlyMode && detail && (
-              <div className="hidden @[1060px]/player:block min-[1060px]:block">
+              <div className="hidden min-[1060px]:block">
                 <Segmented<'split' | 'transcript-only' | 'questions-only'>
                   size="sm"
                   aria-label="面板折叠布局"
@@ -1276,12 +1276,10 @@ export default function PlayerPage({
                   'flex min-w-0 flex-col gap-3.5',
                   effectivePaneLayout !== 'questions-only' &&
                     '@[1060px]/player:h-full @[1060px]/player:min-h-0',
-                  (isReadonlyMode ||
-                    narrowTab === 'transcript' ||
-                    effectivePaneLayout === 'transcript-only') &&
-                    effectivePaneLayout !== 'questions-only' &&
-                    'min-h-0 flex-1',
-                  effectivePaneLayout === 'questions-only' && 'shrink-0'
+                  (isReadonlyMode || narrowTab === 'transcript') && 'min-h-0 flex-1',
+                  effectivePaneLayout === 'transcript-only' &&
+                    '@[1060px]/player:min-h-0 @[1060px]/player:flex-1',
+                  effectivePaneLayout === 'questions-only' && '@[1060px]/player:flex-none @[1060px]/player:shrink-0'
                 )}
               >
                 <div className="shrink-0">
@@ -1290,13 +1288,15 @@ export default function PlayerPage({
                 <div
                   className={cn(
                     'min-h-0 flex-1 flex-col',
-                    effectivePaneLayout === 'questions-only'
-                      ? 'hidden'
-                      : isReadonlyMode ||
-                          narrowTab === 'transcript' ||
-                          effectivePaneLayout === 'transcript-only'
-                        ? 'flex'
-                        : 'hidden @[1060px]/player:flex'
+                    isReadonlyMode
+                      ? 'flex'
+                      : effectivePaneLayout === 'questions-only'
+                        ? narrowTab === 'transcript'
+                          ? 'flex @[1060px]/player:hidden'
+                          : 'hidden'
+                        : narrowTab === 'transcript'
+                          ? 'flex'
+                          : 'hidden @[1060px]/player:flex'
                   )}
                 >
                   <TranscriptPanel
@@ -1313,12 +1313,14 @@ export default function PlayerPage({
                     onEvidenceBadgeClick={(questionId) => {
                       if (paneLayout === 'transcript-only') setPaneLayout('split')
                       setNarrowTab('questions')
-                      rightColRef.current
-                        ?.querySelector<HTMLElement>(`[data-player-analysis-q-id="${questionId}"]`)
-                        ?.scrollIntoView({
-                          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-                          block: 'nearest'
-                        })
+                      requestAnimationFrame(() => {
+                        rightColRef.current
+                          ?.querySelector<HTMLElement>(`[data-player-analysis-q-id="${questionId}"]`)
+                          ?.scrollIntoView({
+                            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+                            block: 'nearest'
+                          })
+                      })
                     }}
                   />
                 </div>
@@ -1332,9 +1334,13 @@ export default function PlayerPage({
                     effectivePaneLayout === 'split' &&
                       '@[1060px]/player:h-full @[1060px]/player:min-h-0',
                     effectivePaneLayout === 'transcript-only'
-                      ? 'hidden'
+                      ? narrowTab === 'questions'
+                        ? 'flex min-h-0 flex-1 @[1060px]/player:hidden'
+                        : 'hidden'
                       : effectivePaneLayout === 'questions-only'
-                        ? 'flex min-h-0 flex-1'
+                        ? narrowTab === 'questions'
+                          ? 'flex min-h-0 flex-1'
+                          : 'hidden @[1060px]/player:flex @[1060px]/player:min-h-0 @[1060px]/player:flex-1'
                         : narrowTab === 'questions'
                           ? 'flex min-h-0 flex-1'
                           : 'hidden @[1060px]/player:flex'

@@ -87,6 +87,8 @@ export default function WordLookupPopover({
   }, [abortPendingAi])
 
   const [loading, setLoading] = useState(true)
+  const [lookupError, setLookupError] = useState<string | null>(null)
+  const [lookupRetryNonce, setLookupRetryNonce] = useState(0)
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
   const [result, setResult] = useState<VocabLookupResult | null>(null)
@@ -201,6 +203,8 @@ export default function WordLookupPopover({
     addSeqRef.current += 1
     abortPendingAi()
     setLoading(true)
+    setLookupError(null)
+    setResult(null)
     setAiLoading(false)
     setAiError(null)
     setAdding(false)
@@ -223,7 +227,8 @@ export default function WordLookupPopover({
         }
       })
       .catch((err) => {
-        console.error('查词失败', err)
+        if (!active) return
+        setLookupError(err instanceof Error ? err.message : String(err))
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -233,7 +238,7 @@ export default function WordLookupPopover({
       active = false
       abortPendingAi()
     }
-  }, [word, sourceType, sourceQuestionId, sourceContext, sourceContextZh, abortPendingAi, runAiLookup])
+  }, [word, sourceType, sourceQuestionId, sourceContext, sourceContextZh, lookupRetryNonce, abortPendingAi, runAiLookup])
 
   const requestClose = useCallback(() => {
     const el = popoverRef.current as (HTMLDivElement & { hidePopover?: () => void }) | null
@@ -408,6 +413,17 @@ export default function WordLookupPopover({
             <div className="flex items-center justify-center gap-1.5 py-3 text-fine text-ink-3">
               <Spinner size="sm" />
               正在查询词典…
+            </div>
+          ) : lookupError ? (
+            <div className="flex items-center justify-between gap-2 rounded-ctl border border-bad/30 bg-bad-soft px-3 py-2.5 text-fine text-bad">
+              <span className="min-w-0 flex-1">查词失败：{lookupError}</span>
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => setLookupRetryNonce((n) => n + 1)}
+              >
+                重试
+              </Button>
             </div>
           ) : aiLoading ? (
             <div className="flex items-center justify-between gap-2 rounded-ctl border border-line bg-surface-sunken/70 px-3 py-2.5 text-fine text-ink-2">

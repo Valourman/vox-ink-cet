@@ -1255,7 +1255,7 @@ export default function VocabSessionPlayer({
                         type="button"
                         onClick={() => speakWord(currentCard.word)}
                         aria-label="播放单词发音"
-                        className="group flex h-20 w-20 items-center justify-center rounded-pill border-2 border-accent/40 bg-accent-soft text-accent shadow-sm transition-all hover:scale-105 hover:border-accent hover:bg-accent hover:text-accent-ink active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/40"
+                        className="group flex h-20 w-20 items-center justify-center rounded-pill border-2 border-accent/40 bg-accent-soft text-accent shadow-sm transition-[transform,background-color,border-color,color] motion-safe:hover:scale-105 hover:border-accent hover:bg-accent hover:text-accent-ink motion-safe:active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/40"
                       >
                         <VolumeIcon size="lg" />
                       </button>

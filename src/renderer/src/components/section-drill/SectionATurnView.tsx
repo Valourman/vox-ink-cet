@@ -122,36 +122,32 @@ export function PreReadBanner({
 }: PreReadBannerProps): React.JSX.Element {
   const [remainingSec, setRemainingSec] = useState(durationSec)
   const completedRef = useRef(false)
+  const prevVersionRef = useRef(version)
   const prevDurationRef = useRef(durationSec)
   const onCompleteRef = useRef(onComplete)
   onCompleteRef.current = onComplete
 
-  // 新篇/重置时恢复初始时长
+  // 新篇/重置时恢复初始时长；用户点 +15s 时顺延剩余秒数
   useEffect(() => {
-    completedRef.current = false
-    prevDurationRef.current = durationSec
-    setRemainingSec(durationSec)
-  }, [version]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // 用户点 +15s 时顺延剩余秒数
-  useEffect(() => {
+    if (prevVersionRef.current !== version) {
+      prevVersionRef.current = version
+      prevDurationRef.current = durationSec
+      completedRef.current = false
+      setRemainingSec(durationSec)
+      return
+    }
     const diff = durationSec - prevDurationRef.current
     prevDurationRef.current = durationSec
     if (diff > 0) {
       setRemainingSec((prev) => prev + diff)
     }
-  }, [durationSec])
+  }, [version, durationSec])
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       setRemainingSec((prev) => {
         if (prev <= 1) {
           window.clearInterval(timer)
-          if (!completedRef.current) {
-            completedRef.current = true
-            playGentleChime()
-            window.setTimeout(() => onCompleteRef.current(), 0)
-          }
           return 0
         }
         return prev - 1
@@ -159,6 +155,16 @@ export function PreReadBanner({
     }, 1000)
     return () => window.clearInterval(timer)
   }, [version])
+
+  useEffect(() => {
+    if (remainingSec > 0 || completedRef.current) return
+    completedRef.current = true
+    playGentleChime()
+    const tid = window.setTimeout(() => {
+      onCompleteRef.current()
+    }, 0)
+    return () => window.clearTimeout(tid)
+  }, [remainingSec])
 
   const pct = durationSec > 0 ? Math.max(0, Math.min(100, (remainingSec / durationSec) * 100)) : 0
 

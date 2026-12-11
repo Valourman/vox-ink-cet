@@ -377,15 +377,22 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
       })
   }, [filter, debouncedSearch])
 
-  const loadBooks = useCallback(() => {
+  const booksSeqRef = useRef(0)
+
+  const loadBooks = useCallback((preferredBookId?: WordbookId) => {
+    const seq = ++booksSeqRef.current
     setBooksLoading(true)
     Promise.all([
       call(() => window.api.vocab.listBooks()),
       call(() => window.api.settings.get('vocab.activeBook')).catch(() => null)
     ])
       .then(([bookList, savedBook]) => {
+        if (!mountedRef.current || seq !== booksSeqRef.current) return
         setBooks(bookList)
         setActiveBookId((prev) => {
+          if (preferredBookId && bookList.some((b) => b.id === preferredBookId)) {
+            return preferredBookId
+          }
           if (savedBook && bookList.some((b) => b.id === savedBook)) {
             return savedBook
           }
@@ -396,9 +403,12 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
         })
       })
       .catch((e) => {
+        if (!mountedRef.current || seq !== booksSeqRef.current) return
         toast.error(`加载词书失败：${e instanceof Error ? e.message : String(e)}`)
       })
-      .finally(() => setBooksLoading(false))
+      .finally(() => {
+        if (mountedRef.current && seq === booksSeqRef.current) setBooksLoading(false)
+      })
   }, [])
 
   useEffect(() => {
@@ -1637,8 +1647,8 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
         existingCustomBooks={customBooks}
         initialImportSource={customModalInitialSource}
         onSuccess={(bookId) => {
-          loadBooks()
           handleSelectBook(bookId)
+          loadBooks(bookId)
           setViewTab('wordbooks')
         }}
       />
@@ -1652,7 +1662,7 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
           setCustomModalInitialSource('text')
           setCustomModalOpen(true)
         }}
-        onBookUpdated={loadBooks}
+        onBookUpdated={() => loadBooks()}
         onBookDeleted={() => {
           setManagingBookId(null)
           loadBooks()

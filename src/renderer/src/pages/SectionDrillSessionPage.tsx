@@ -74,6 +74,7 @@ export interface SectionDrillSessionPageProps {
   payload: SectionDrillStartPayload
   onExit: () => void
   onStartNext?: (input: SectionDrillStartInput) => void | Promise<void>
+  onTimedLockedChange?: (locked: boolean) => void
 }
 
 type RightPaneTab = 'questions' | 'notes'
@@ -110,7 +111,8 @@ function getPreReadHint(questionType: ReturnType<typeof getSectionQuestionType>)
 export default function SectionDrillSessionPage({
   payload,
   onExit,
-  onStartNext
+  onStartNext,
+  onTimedLockedChange
 }: SectionDrillSessionPageProps): React.JSX.Element {
   const [surfaceMode, setSurfaceMode] = useState<'studio' | undefined>('studio')
   const [audioError, setAudioError] = useState<string | null>(null)
@@ -196,6 +198,13 @@ export default function SectionDrillSessionPage({
   const isLongConversation = questionType === 'long_conversation'
   const isPostReviewStudio = phase === 'post_review_studio'
   const isTimedLocked = payload.mode === 'timed' && phase === 'session'
+
+  useEffect(() => {
+    onTimedLockedChange?.(isTimedLocked)
+    return () => {
+      onTimedLockedChange?.(false)
+    }
+  }, [isTimedLocked, onTimedLockedChange])
   const canSeek = !isTimedLocked
   const canChangeRate = !isTimedLocked
   const effectiveMask: TranscriptMaskLevel = isTimedLocked ? 'blind' : transcriptMaskLevel
@@ -1035,7 +1044,7 @@ export default function SectionDrillSessionPage({
 
           <div className="app-no-drag ml-auto flex shrink-0 items-center gap-2">
             {!isTimedLocked && (
-              <div className="hidden @[1060px]/studio:block min-[1180px]:block">
+              <div className="hidden min-[1060px]:block">
                 <Segmented<'both' | 'transcript-only' | 'questions-only'>
                   size="sm"
                   aria-label="面板折叠布局"
@@ -1056,7 +1065,7 @@ export default function SectionDrillSessionPage({
                 aria-expanded={!notesCollapsed}
                 leftIcon={<PenLineIcon size="xs" />}
                 onClick={() => setNotesCollapsed((v) => !v)}
-                className="hidden min-[1560px]:inline-flex"
+                className="hidden min-[1520px]:inline-flex"
               >
                 {notesCollapsed ? '展开速记栏' : '收起速记栏'}
               </Button>
@@ -1181,9 +1190,9 @@ export default function SectionDrillSessionPage({
             effectivePaneFocus === 'questions-only'
               ? isLecture
                 ? notesCollapsed
-                  ? '@[1060px]/studio:grid-cols-1 @[1520px]/studio:grid-cols-[minmax(0,1fr)_44px]'
-                  : '@[1060px]/studio:grid-cols-1 @[1520px]/studio:grid-cols-[minmax(0,1fr)_320px]'
-                : '@[1060px]/studio:grid-cols-1'
+                  ? '@[1060px]/studio:grid-cols-1 @[1060px]/studio:grid-rows-[auto_minmax(0,1fr)] @[1520px]/studio:grid-cols-[minmax(0,1fr)_44px]'
+                  : '@[1060px]/studio:grid-cols-1 @[1060px]/studio:grid-rows-[auto_minmax(0,1fr)] @[1520px]/studio:grid-cols-[minmax(0,1fr)_320px]'
+                : '@[1060px]/studio:grid-cols-1 @[1060px]/studio:grid-rows-[auto_minmax(0,1fr)]'
               : effectivePaneFocus === 'transcript-only'
                 ? isLecture
                   ? notesCollapsed
@@ -1253,12 +1262,14 @@ export default function SectionDrillSessionPage({
               </Surface>
             )}
 
-            {/* 原文区：桌面常驻，窄屏仅 narrowTab === 'transcript' 时展示；收起原文态隐藏 */}
+            {/* 原文区：桌面常驻，窄屏仅 narrowTab === 'transcript' 时展示；桌面收起原文态隐藏 */}
             <div
               className={cn(
                 'min-h-0 flex-1 flex-col overflow-hidden',
                 effectivePaneFocus === 'questions-only'
-                  ? 'hidden'
+                  ? narrowTab === 'transcript'
+                    ? 'flex @[1060px]/studio:hidden'
+                    : 'hidden'
                   : narrowTab === 'transcript'
                     ? 'flex'
                     : 'hidden @[1060px]/studio:flex'

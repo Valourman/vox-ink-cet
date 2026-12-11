@@ -84,6 +84,7 @@ export function useClipPlayer({
   const prevAudioUrlRef = useRef<string | null>(null)
   const clipEndHandledRef = useRef(false)
   const isReadyRef = useRef(false)
+  const pendingAutoPlayRef = useRef(false)
 
   clipStartRef.current = clipStartMs
   clipEndRef.current = clipEndMs
@@ -148,6 +149,7 @@ export function useClipPlayer({
   // 切音频 URL 时重置 ready；同卷切下一单元时免重载波形，直接暂停并定位到新单元起点
   useEffect(() => {
     clipEndHandledRef.current = false
+    pendingAutoPlayRef.current = false
     const sameAudio = prevAudioUrlRef.current !== null && prevAudioUrlRef.current === audioUrl
     prevAudioUrlRef.current = audioUrl
 
@@ -183,6 +185,7 @@ export function useClipPlayer({
   // 卸载清理播放状态
   useEffect(() => {
     return () => {
+      pendingAutoPlayRef.current = false
       playerEngine.pause()
       usePlayerStore.getState().clearLoop()
     }
@@ -197,6 +200,10 @@ export function useClipPlayer({
       store.setRate(lockedRateRef.current)
     }
     store.seek(clipStartRef.current)
+    if (pendingAutoPlayRef.current) {
+      pendingAutoPlayRef.current = false
+      playerEngine.play()
+    }
   }, [])
 
   // 非响应式订阅 currentTimeMs：实现单元到点自动停播与越界保护
@@ -248,7 +255,14 @@ export function useClipPlayer({
         if (line) applySentenceLoopForLine(line)
       }
       if (options?.autoPlay) {
-        playerEngine.play()
+        if (isReadyRef.current && playerEngine.ready) {
+          pendingAutoPlayRef.current = false
+          playerEngine.play()
+        } else {
+          pendingAutoPlayRef.current = true
+        }
+      } else {
+        pendingAutoPlayRef.current = false
       }
     },
     [findSentenceAtMs, applySentenceLoopForLine]
