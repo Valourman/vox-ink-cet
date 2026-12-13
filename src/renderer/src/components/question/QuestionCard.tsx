@@ -37,10 +37,7 @@ import LookupableText, {
 } from '../vocab/LookupableText'
 import OptionPreviewBulb from './OptionPreviewBulb'
 import type { OfflineOptionInput } from '@shared/option-preview-heuristics'
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
+import { escapeRegExp } from '@shared/text'
 
 function renderHighlightedOptionText(text: string, highlights: readonly string[]): ReactNode {
   const clean = highlights.map((h) => h.trim()).filter(Boolean)

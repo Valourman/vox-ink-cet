@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WrongBookItem } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import { cn } from '../../lib/cn'
 import { setForegroundAudioActive } from '../../lib/audio-ducking'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import {
   getEffectiveShortcutLabel,
   hasOpenModal,
@@ -88,7 +89,7 @@ export function ReviewMode({
         correctCount: rightCount,
         durationMs
       })
-      .catch(() => {})
+      .catch(swallow('wrongbook.recordListeningReview'))
   }, [finished, results])
 
   const total = questions.length
@@ -323,7 +324,7 @@ export function ReviewMode({
                   current.audioStartMs != null &&
                   current.audioEndMs != null &&
                   current.audioEndMs > current.audioStartMs
-                    ? `原音区间 ${formatClock(current.audioStartMs)}–${formatClock(current.audioEndMs)}`
+                    ? `原音区间 ${formatClockMs(current.audioStartMs)}–${formatClockMs(current.audioEndMs)}`
                     : '播放所属原音'
                 }
               >
@@ -332,7 +333,7 @@ export function ReviewMode({
                   current.audioEndMs != null &&
                   current.audioEndMs > current.audioStartMs && (
                     <span className="tnum ml-1 font-mono opacity-80">
-                      {formatClock(current.audioStartMs)}–{formatClock(current.audioEndMs)}
+                      {formatClockMs(current.audioStartMs)}–{formatClockMs(current.audioEndMs)}
                     </span>
                   )}
               </Button>

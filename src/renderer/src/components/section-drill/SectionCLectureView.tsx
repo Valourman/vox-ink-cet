@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { SectionCode, TranscriptLine } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import type { ListeningUnitDetail, TranscriptParagraph } from '@shared/types/section-drill'
 import type { TranscriptMaskLevel } from '../../stores/settings.store'
 import type { LectureNoteItem } from '../../stores/section-drill.store'
 import { MIN_LOOP_MS, usePlayerStore } from '../../stores/player.store'
 import { playerEngine } from '../../lib/player-engine'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import { isImeComposing } from '../../lib/shortcuts'
 import { diffDictation, type DictationResult } from '../../lib/dictation'
 import {
@@ -90,7 +91,7 @@ export function LectureMarkerBar({
       .map((line) => ({
         id: line.id,
         startMs: line.startMs,
-        relLabel: formatClock(Math.max(0, line.startMs - unit.audioStartMs))
+        relLabel: formatClockMs(Math.max(0, line.startMs - unit.audioStartMs))
       }))
   }, [unit.transcripts, unit.audioStartMs, bookmarkedSentenceIds])
 
@@ -104,7 +105,7 @@ export function LectureMarkerBar({
           onClick={() => {
             if (canSeek) onJumpMs(pill.startMs, pill.questionId)
           }}
-          title={`跳转至 Q${pill.qNo} 原文证据起点 (${formatClock(Math.max(0, pill.startMs - unit.audioStartMs))})`}
+          title={`跳转至 Q${pill.qNo} 原文证据起点 (${formatClockMs(Math.max(0, pill.startMs - unit.audioStartMs))})`}
           className={cn(
             'inline-flex items-center gap-1 rounded-pill border border-accent/40 bg-accent-soft/75 px-2 py-0.5 font-mono text-micro font-medium text-accent transition-colors tnum',
             canSeek ? 'cursor-pointer hover:bg-accent hover:text-accent-ink' : 'opacity-60'
@@ -112,7 +113,7 @@ export function LectureMarkerBar({
         >
           <span>Q{String(pill.qNo).padStart(2, '0')}</span>
           <span className="opacity-75">
-            {formatClock(Math.max(0, pill.startMs - unit.audioStartMs))}
+            {formatClockMs(Math.max(0, pill.startMs - unit.audioStartMs))}
           </span>
         </button>
       ))}
@@ -272,7 +273,7 @@ export function LectureNotesPanel({
           <Collapsible open={outlineOpen}>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {unit.paragraphs.map((para, idx) => {
-                const rel = formatClock(Math.max(0, para.startMs - unit.audioStartMs))
+                const rel = formatClockMs(Math.max(0, para.startMs - unit.audioStartMs))
                 return (
                   <button
                     key={para.index}
@@ -311,7 +312,7 @@ export function LectureNotesPanel({
         ) : (
           <ul className="space-y-2">
             {notes.map((item) => {
-              const relTime = formatClock(Math.max(0, item.timeMs - unit.audioStartMs))
+              const relTime = formatClockMs(Math.max(0, item.timeMs - unit.audioStartMs))
               return (
                 <li
                   key={item.id}
@@ -739,7 +740,7 @@ export default function SectionCLectureView({
           score: res.score,
           passed: res.passed
         })
-        .catch(() => {})
+        .catch(swallow('sectionC.submitDictation'))
     }
 
     const idx = sorted.findIndex((l) => l.id === line.id)
@@ -897,8 +898,8 @@ export default function SectionCLectureView({
           <div className="max-w-[68ch] space-y-3">
             {parts.map((part) => {
               const isCollapsed = collapsedSet.has(part.index)
-              const relStart = formatClock(Math.max(0, part.startMs - unit.audioStartMs))
-              const relEnd = formatClock(Math.max(0, part.endMs - unit.audioStartMs))
+              const relStart = formatClockMs(Math.max(0, part.startMs - unit.audioStartMs))
+              const relEnd = formatClockMs(Math.max(0, part.endMs - unit.audioStartMs))
 
               return (
                 <section

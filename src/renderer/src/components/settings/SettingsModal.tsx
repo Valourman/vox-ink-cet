@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { AiCacheStats, AiPublicConfig, UpdateStatus } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import { call } from '../../lib/ipc'
 import { cn } from '../../lib/cn'
 import { setShortcutRecording } from '../../lib/shortcuts'
@@ -199,7 +200,7 @@ export default function SettingsModal({
       .then((stats) => {
         if (!cancelled) setAiCacheStats(stats)
       })
-      .catch(() => {})
+      .catch(swallow('settings.loadAiCacheStats'))
     return () => {
       cancelled = true
     }

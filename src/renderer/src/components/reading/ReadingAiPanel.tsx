@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReadingAiMode } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import { call, isMissingApiKey } from '../../lib/ipc'
 import { subscribeAiRequest } from '../../lib/ai-stream'
 import { nextAiRequestId } from '../../lib/ai-request-id'
@@ -76,7 +77,7 @@ export default function ReadingAiPanel({
           copyTimerRef.current = null
         }, 1600)
       })
-      .catch(() => {})
+      .catch(swallow('clipboard.writeText'))
   }
 
   const runRequest = useCallback(async (t: ReadingAiTrigger, forceRefresh = false): Promise<void> => {
@@ -122,7 +123,7 @@ export default function ReadingAiPanel({
       if (cleanupRef.current === cleanup) {
         cleanupRef.current = null
       }
-      void window.api.ai.abort(requestId).catch(() => {})
+      void window.api.ai.abort(requestId).catch(swallow('readingAi.abort'))
     }
     cleanupRef.current = cleanup
 

@@ -10,8 +10,9 @@ import type {
   TranscriptLine
 } from '@shared/types/domain'
 import { call } from '../lib/ipc'
+import { swallow } from '@shared/swallow'
 import { cn } from '../lib/cn'
-import { formatClock } from '../lib/format'
+import { formatClockMs } from '../lib/format'
 import { playerEngine } from '../lib/player-engine'
 import {
   prefersReducedMotion,
@@ -202,7 +203,7 @@ export default function PlayerPage({
     const id = attemptIdRef.current
     if (id === null || submittedRef.current) return
     attemptIdRef.current = null
-    void call(() => window.api.attempt.abandon(id)).catch(() => {})
+    void call(() => window.api.attempt.abandon(id)).catch(swallow('player.abandonUnmount'))
   }, [])
 
   useEffect(() => {
@@ -367,7 +368,7 @@ export default function PlayerPage({
         window.api.attempt.start({ paperId, mode: effectiveMode })
       )
       if (!mountedRef.current || paperIdRef.current !== paperId) {
-        void call(() => window.api.attempt.abandon(attemptId)).catch(() => {})
+        void call(() => window.api.attempt.abandon(attemptId)).catch(swallow('player.abandonStale'))
         return
       }
       attemptIdRef.current = attemptId
@@ -498,7 +499,7 @@ export default function PlayerPage({
         fallbackLine
           .map((l) => l.textEn.trim())
           .filter(Boolean)
-          .join(' ') || `音频片段 ${formatClock(startMs)}–${formatClock(endMs)}`
+          .join(' ') || `音频片段 ${formatClockMs(startMs)}–${formatClockMs(endMs)}`
       const excerptZhJoined = fallbackLine
         .map((l) => (l.textZh ?? '').trim())
         .filter(Boolean)
@@ -524,7 +525,7 @@ export default function PlayerPage({
           excerptEn,
           excerptZh
         })
-        .catch(() => {})
+        .catch(swallow('player.recordLoop'))
     })
 
     return () => unsubscribe()

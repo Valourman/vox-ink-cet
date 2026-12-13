@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { WtSetDetail, WtTaskType } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import { useSettingsStore } from '../../stores/settings.store'
 import LookupableText from '../vocab/LookupableText'
 import { Badge, Button, CheckIcon, CopyIcon, EyeIcon, Surface, toast } from '../ui'
@@ -43,7 +44,7 @@ export default function WtReferencePanel({
           setCopied(false)
         }, 1600)
       })
-      .catch(() => {})
+      .catch(swallow('clipboard.writeText'))
   }
 
   if (!revealed) {

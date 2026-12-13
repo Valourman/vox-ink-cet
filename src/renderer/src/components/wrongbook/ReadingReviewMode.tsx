@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReadingSectionCode } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import type { ReadingWrongBookItem, ReadingWrongBookUpdate } from '@shared/types/wrongbook'
 import { cn } from '../../lib/cn'
 import {
@@ -73,7 +74,7 @@ export function ReadingReviewMode({
         correctCount: rightCount,
         durationMs
       })
-      .catch(() => {})
+      .catch(swallow('wrongbook.recordReadingReview'))
   }, [finished, results])
 
   const total = questions.length

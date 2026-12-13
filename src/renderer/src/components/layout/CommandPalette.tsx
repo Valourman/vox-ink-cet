@@ -7,6 +7,7 @@ import type {
   WtSetSummary
 } from '@shared/types/domain'
 import { cn } from '../../lib/cn'
+import { swallow } from '@shared/swallow'
 import { call, IpcError } from '../../lib/ipc'
 import { getEffectiveShortcutLabel } from '../../lib/shortcuts'
 import type { ResolvedThemeEntry } from '../../lib/theme-presets'
@@ -238,7 +239,7 @@ export function CommandPalette({
     const reqId = quickAiReqIdRef.current
     if (!reqId) return
     quickAiReqIdRef.current = null
-    void window.api.ai.abort(reqId).catch(() => {})
+    void window.api.ai.abort(reqId).catch(swallow('commandPalette.abortWordAi'))
   }, [])
 
   useEffect(() => {
@@ -260,7 +261,7 @@ export function CommandPalette({
         .then((list) => {
           if (mountedRef.current) setReadingPapers(list)
         })
-        .catch(() => {})
+        .catch(swallow('commandPalette.loadReadingPapers'))
         .finally(() => {
           readingLoadingRef.current = false
         })
@@ -271,7 +272,7 @@ export function CommandPalette({
         .then((list) => {
           if (mountedRef.current) setWtSets(list)
         })
-        .catch(() => {})
+        .catch(swallow('commandPalette.loadWtSets'))
         .finally(() => {
           wtLoadingRef.current = false
         })

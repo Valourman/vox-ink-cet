@@ -1,3 +1,4 @@
+import { shuffleInPlace } from '../../../shared/shuffle'
 import type { TopicCode } from '../../../shared/topics'
 import type {
   DrillFilter,
@@ -46,17 +47,7 @@ export function createPrng(seedStr: string): () => number {
   }
 }
 
-/**
- * 确定性 Fisher-Yates 洗牌
- */
-export function shuffleInPlace<T>(array: T[], random: () => number): void {
-  for (let i = array.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1))
-    const temp = array[i]
-    array[i] = array[j]
-    array[j] = temp
-  }
-}
+export { shuffleInPlace }
 
 /**
  * 排序比较器：

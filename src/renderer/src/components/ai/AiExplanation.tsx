@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { swallow } from '@shared/swallow'
 import { call, isMissingApiKey } from '../../lib/ipc'
 import { subscribeAiRequest } from '../../lib/ai-stream'
 import { nextAiRequestId } from '../../lib/ai-request-id'
@@ -77,7 +78,7 @@ export default function AiExplanation({
       if (activeReqIdRef.current) {
         const reqId = activeReqIdRef.current
         activeReqIdRef.current = null
-        void window.api.ai.abort(reqId).catch(() => {})
+        void window.api.ai.abort(reqId).catch(swallow('aiExplain.abort'))
       }
     }
   }, [questionId, selectedLabel, cleanupStream])
@@ -87,7 +88,7 @@ export default function AiExplanation({
     if (activeReqIdRef.current) {
       const prevId = activeReqIdRef.current
       activeReqIdRef.current = null
-      void window.api.ai.abort(prevId).catch(() => {})
+      void window.api.ai.abort(prevId).catch(swallow('aiExplain.abortPrev'))
     }
 
     lastForceRefreshRef.current = forceRefresh
@@ -157,7 +158,7 @@ export default function AiExplanation({
     activeReqIdRef.current = null
     cleanupStream()
     setStatus(contentRef.current.trim() ? 'done' : 'idle')
-    await call(() => window.api.ai.abort(reqId)).catch(() => {})
+    await call(() => window.api.ai.abort(reqId)).catch(swallow('aiExplain.abort'))
   }
 
   const handleCopy = (): void => {
@@ -173,7 +174,7 @@ export default function AiExplanation({
           copyTimerRef.current = null
         }, 2000)
       })
-      .catch(() => {})
+      .catch(swallow('clipboard.writeText'))
   }
 
   if (status === 'idle') {

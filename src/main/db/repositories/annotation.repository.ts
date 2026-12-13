@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import { getDb, getDbGeneration } from '../index'
 import { ipcFail } from '../../utils/errors'
+import { escapeLike } from './common'
 import type {
   AnnotationColorLabels,
   TextAnnotationColor,
@@ -66,10 +67,6 @@ function mapRow(row: AnnotationRow): TextAnnotationItem {
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }
-}
-
-function escapeLike(raw: string): string {
-  return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`)
 }
 
 function normalizeColorLabels(raw?: Partial<Record<TextAnnotationColor, unknown>>): AnnotationColorLabels {

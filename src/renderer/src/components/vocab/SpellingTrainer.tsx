@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { WordbookWordCard } from '@shared/types/domain'
+import { escapeRegExp } from '@shared/text'
 import { cn } from '../../lib/cn'
 import { speakWord } from '../../lib/pronounce'
 import {
@@ -245,10 +246,6 @@ const SPELLING_VARIANT_PAIRS: readonly (readonly [string, string])[] = [
   ['hotdog', 'hot dog'],
   ['influenza', 'flu']
 ]
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
 
 function getSpellingVariants(word: string): string[] {
   const lower = word.toLowerCase()

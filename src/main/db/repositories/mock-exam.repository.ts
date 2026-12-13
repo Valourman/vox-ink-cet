@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
+import { round1 } from '../../utils/numbers'
 import type {
   MockDraftPayload,
   MockExamMode,
@@ -61,10 +62,6 @@ interface MockSessionRow {
   started_at: string
   finished_at: string | null
   total_duration_ms: number | null
-}
-
-function round1(val: number): number {
-  return Math.round(val * 10) / 10
 }
 
 function toLevel(raw: string): 'CET4' | 'CET6' {

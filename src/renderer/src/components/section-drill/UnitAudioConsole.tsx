@@ -3,7 +3,7 @@ import type { PeaksPayload, TranscriptLine } from '@shared/types/domain'
 import { usePlayerStore } from '../../stores/player.store'
 import { useSettingsStore, type TranscriptMaskLevel } from '../../stores/settings.store'
 import { playerEngine } from '../../lib/player-engine'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import { getEffectiveShortcutLabel } from '../../lib/shortcuts'
 import { SECTION_DRILL_RATES } from '../../hooks/useClipPlayer'
 import Waveform, { type WaveformMarker } from '../player/Waveform'
@@ -52,9 +52,9 @@ function ClipTimeCode({
 
   return (
     <div className="flex shrink-0 items-baseline gap-1 font-mono text-body font-semibold tnum">
-      <span className="text-ink">{formatClock(relativeMs)}</span>
+      <span className="text-ink">{formatClockMs(relativeMs)}</span>
       <span className="font-normal text-ink-4">/</span>
-      <span className="font-normal text-ink-3">{formatClock(clipDurationMs)}</span>
+      <span className="font-normal text-ink-3">{formatClockMs(clipDurationMs)}</span>
     </div>
   )
 }

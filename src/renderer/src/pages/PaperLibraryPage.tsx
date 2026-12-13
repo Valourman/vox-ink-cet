@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatLocalDate } from '@shared/date'
+import { swallow } from '@shared/swallow'
 import { getListeningDifficultyInfo } from '@shared/listening-difficulty'
 import type {
   AppHealth,
@@ -489,7 +490,7 @@ export default function PaperLibraryPage({
       .then((health) => {
         if (!cancelled) setAppHealth(health)
       })
-      .catch(() => {})
+      .catch(swallow('paperLibrary.loadAppHealth'))
     return () => {
       cancelled = true
     }

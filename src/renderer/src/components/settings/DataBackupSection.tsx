@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { UpdateStatus } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import { call } from '../../lib/ipc'
 import { Button, Divider, InlineAlert, SectionLabel } from '../ui'
 
@@ -56,7 +57,7 @@ export function DataBackupSection({
           setAppVersion(health.appVersion)
         }
       })
-      .catch(() => {})
+      .catch(swallow('dataBackup.loadAppHealth'))
     return () => {
       cancelled = true
     }

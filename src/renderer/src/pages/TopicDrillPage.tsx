@@ -29,7 +29,7 @@ import type {
 } from '@shared/types/section-drill'
 import { call, toIpcError } from '../lib/ipc'
 import { cn } from '../lib/cn'
-import { formatClock } from '../lib/format'
+import { formatClockMs } from '../lib/format'
 import { runViewTransition } from '../lib/view-transition'
 import { useSettingsStore } from '../stores/settings.store'
 import { PageErrorState, PageHeader, PageLoadingState } from '../components/layout'
@@ -950,7 +950,7 @@ export default function TopicDrillPage({
                             <span aria-hidden="true">·</span>
                             <span className="inline-flex items-center gap-0.5">
                               <ClockIcon size={10} />
-                              {formatClock(item.durationMs)}
+                              {formatClockMs(item.durationMs)}
                             </span>
                           </div>
                         </div>
@@ -1018,7 +1018,7 @@ export default function TopicDrillPage({
                                   <span aria-hidden="true">·</span>
                                   <span className="inline-flex items-center gap-0.5">
                                     <ClockIcon size={10} />
-                                    {formatClock(item.durationMs)}
+                                    {formatClockMs(item.durationMs)}
                                   </span>
                                 </div>
                               </div>

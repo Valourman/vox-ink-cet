@@ -8,6 +8,7 @@ import {
 import { mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { buildAudioUrl } from '../../../shared/audio-url'
+import { swallow } from '../../../shared/swallow'
 import type {
   PronounceAccent,
   PronounceCacheStats,
@@ -147,7 +148,7 @@ async function isCacheFileValidAsync(filePath: string): Promise<boolean> {
     return false
   } finally {
     if (fh) {
-      await fh.close().catch(() => {})
+      await fh.close().catch(swallow('pronounce.closeHandle'))
     }
   }
 }
@@ -328,7 +329,7 @@ async function synthesizeAndCache(
       provider: synthesized.provider
     }
   } catch {
-    await unlink(tmpPath).catch(() => {})
+    await unlink(tmpPath).catch(swallow('pronounce.unlinkTmp'))
     markNegativeCache(cacheKey)
     return { audioUrl: null, cached: false, source: 'unavailable' }
   }
@@ -367,7 +368,7 @@ export async function resolvePronunciation(
 
     // 清理损坏的 v2 缓存文件
     if (existsSync(filePath)) {
-      await unlink(filePath).catch(() => {})
+      await unlink(filePath).catch(swallow('pronounce.unlinkCache'))
     }
 
     // 单词向后兼容复用旧版有道真人缓存，避免重复拉取

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { VocabLevel, VocabLookupResult } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import { call, IpcError } from '../../lib/ipc'
 import { isImeComposing } from '../../lib/shortcuts'
 import { SentencePronounceButton, USPronounceButton } from './PronounceControls'
@@ -74,7 +75,7 @@ export default function WordLookupPopover({
     const reqId = aiReqIdRef.current
     if (!reqId) return
     aiReqIdRef.current = null
-    void window.api.ai.abort(reqId).catch(() => {})
+    void window.api.ai.abort(reqId).catch(swallow('wordLookup.abortAi'))
   }, [])
 
   useEffect(() => {

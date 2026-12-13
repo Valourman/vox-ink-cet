@@ -4,7 +4,7 @@ import { ipcFail } from '../../utils/errors'
 import { clampInt } from '../../utils/numbers'
 import { lookupWord } from '../../services/vocab/dict.service'
 import { getWtSetById } from '../../services/writing-translation/dataset.service'
-import { parseTags, toMastered, toSection } from './common'
+import { extractPosBrief, parseJsonSafe, parseTags, tableExists, toMastered, toSection } from './common'
 import {
   LEGACY_WRONGBOOK_TAG_ALIAS,
   normalizeWrongBookTag,
@@ -203,23 +203,6 @@ function expandTagFilterAliases(tag: string): string[] {
   return Array.from(candidates).filter((t) => t.length > 0)
 }
 
-function parseJsonSafe<T>(raw: string | null, fallback: T): T {
-  if (!raw) return fallback
-  try {
-    return JSON.parse(raw) as T
-  } catch {
-    return fallback
-  }
-}
-
-function extractPosBrief(definition: string | null | undefined): string | undefined {
-  if (!definition) return undefined
-  const m = definition.match(/\b(n|v|vt|vi|adj|adv|prep|conj|pron)\./i)
-  if (!m) return undefined
-  const p = m[1]!.toLowerCase()
-  return p === 'vt' || p === 'vi' ? 'v.' : `${p}.`
-}
-
 function clampPaging(value: number | undefined, fallback: number): number {
   if (value === undefined || !Number.isFinite(value)) return fallback
   const n = Math.floor(value)
@@ -262,15 +245,6 @@ function parseSetKeyFallback(setKey: string): {
       ? `${isCet4 ? 'CET-4' : 'CET-6'} ${year}年${month}月 第${setNo}套`
       : setKey
   return { level, year, month, setNo, title }
-}
-
-function tableExists(db: Database.Database, tableName: string): boolean {
-  const row = db
-    .prepare<[string], { name: string }>(
-      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`
-    )
-    .get(tableName)
-  return Boolean(row)
 }
 
 /** 读取错题本「严格清零」设置（默认 false） */

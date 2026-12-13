@@ -11,6 +11,7 @@ import type {
 import type { SectionDrillMode } from '@shared/types/section-drill'
 import type { ListeningWrongBookItem, WrongBookSummary } from '@shared/types/wrongbook'
 import { call, IpcError, toIpcError } from '../lib/ipc'
+import { swallow } from '@shared/swallow'
 import { runViewTransition } from '../lib/view-transition'
 import { PageErrorState, PageHeader, PageLoadingState } from '../components/layout'
 import {
@@ -160,7 +161,7 @@ export default function WrongBookPage({
       .then((raw) => {
         if (!cancelled) setStrictClearMode(raw === 'true')
       })
-      .catch(() => {})
+      .catch(swallow('wrongbook.loadStrictClearMode'))
     return () => {
       cancelled = true
     }

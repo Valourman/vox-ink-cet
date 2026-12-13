@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SectionCode, TranscriptLine } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import type { ListeningUnitDetail } from '@shared/types/section-drill'
 import type { TranscriptMaskLevel } from '../../stores/settings.store'
 import { MIN_LOOP_MS, usePlayerStore } from '../../stores/player.store'
 import { playerEngine } from '../../lib/player-engine'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import { diffDictation, type DictationResult } from '../../lib/dictation'
 import { pickActiveSentenceId } from '../transcript/pickActiveSentence'
 import { resolveSpeaker, type ResolvedSpeaker, type SpeakerRole } from '../transcript/speaker'
@@ -92,7 +93,7 @@ function playGentleChime(): void {
     osc.start()
     osc.stop(ctx.currentTime + 0.26)
     window.setTimeout(() => {
-      void ctx.close().catch(() => {})
+      void ctx.close().catch(swallow('sectionA.closeAudioContext'))
     }, 400)
   } catch {
     // 忽略音频上下文策略拦截
@@ -174,7 +175,7 @@ export function PreReadBanner({
         <div className="flex items-center gap-2">
           <ClockIcon size="sm" className="shrink-0 text-accent" />
           <span className="font-mono text-body font-semibold text-accent tnum">
-            预读审题 {formatClock(remainingSec * 1000)}
+            预读审题 {formatClockMs(remainingSec * 1000)}
           </span>
         </div>
         <p className="min-w-0 flex-1 text-fine text-ink-2">{sectionHint}</p>
@@ -266,7 +267,7 @@ export function TurnRhythmBar({
               }}
               title={`Turn ${String(turn.turnNo ?? idx + 1).padStart(2, '0')} · ${
                 turn.speaker?.label ?? '说话人'
-              } (${formatClock(Math.max(0, turn.startMs - clipStartMs))})`}
+              } (${formatClockMs(Math.max(0, turn.startMs - clipStartMs))})`}
               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
               className={cn(
                 'absolute inset-y-0 transition-opacity duration-150',
@@ -546,7 +547,7 @@ export default function SectionATurnView({
           score: res.score,
           passed: res.passed
         })
-        .catch(() => {})
+        .catch(swallow('sectionA.submitDictation'))
     }
 
     const idx = sorted.findIndex((l) => l.id === line.id)
@@ -768,7 +769,7 @@ export default function SectionATurnView({
                       </span>
                       <SpeakerBadge speaker={turn.speaker} className="mr-0" />
                       <span className="ml-auto font-mono text-micro text-ink-4 tnum">
-                        {formatClock(Math.max(0, turn.startMs - unit.audioStartMs))}
+                        {formatClockMs(Math.max(0, turn.startMs - unit.audioStartMs))}
                       </span>
                     </div>
 

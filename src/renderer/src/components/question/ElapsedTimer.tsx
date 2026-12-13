@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 
 interface ElapsedTimerProps {
   /** 开考时刻（毫秒时间戳） */
@@ -24,7 +24,7 @@ export default function ElapsedTimer({ startedAt }: ElapsedTimerProps): React.JS
   return (
     <span className="inline-flex shrink-0 items-center gap-2 rounded-ctl border border-line-strong bg-surface-sunken px-3 py-1 font-mono text-fine font-semibold text-ink tnum">
       <span className="text-caption font-normal text-ink-3">用时</span>
-      <span>{formatClock(elapsed)}</span>
+      <span>{formatClockMs(elapsed)}</span>
     </span>
   )
 }

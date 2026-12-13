@@ -1,3 +1,5 @@
+import { swallow } from '@shared/swallow'
+
 export interface AmbientEngineTrackInput {
   id: string
   name: string
@@ -293,7 +295,7 @@ class AmbientAudioEngine {
     this.inFlightDecodes.clear()
     this.latestState = null
     if (this.ctx) {
-      void this.ctx.close().catch(() => {})
+      void this.ctx.close().catch(swallow('ambientEngine.closeAudioContext'))
       this.ctx = null
       this.masterGain = null
       this.duckGain = null

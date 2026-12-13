@@ -1,3 +1,5 @@
+import { escapeRegExp } from './text'
+
 export type OptionHeuristicTagKind =
   | 'extreme'
   | 'attitude_positive'
@@ -257,10 +259,6 @@ const STOP_WORDS = new Set([
   'men',
   'women'
 ])
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
 
 function matchLexicon(text: string, entries: readonly string[]): string[] {
   const matched: string[] = []

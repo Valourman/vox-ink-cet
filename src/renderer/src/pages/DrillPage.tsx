@@ -9,7 +9,7 @@ import type {
 } from '@shared/types/domain'
 import { call } from '../lib/ipc'
 import { cn } from '../lib/cn'
-import { formatClock } from '../lib/format'
+import { formatClockMs } from '../lib/format'
 import { playerEngine } from '../lib/player-engine'
 import {
   getEffectiveShortcutLabel,
@@ -82,9 +82,9 @@ function DrillTimeCode(): React.JSX.Element {
 
   return (
     <span className="tnum font-mono text-fine text-ink-2">
-      <span>{formatClock(currentTimeMs)}</span>
+      <span>{formatClockMs(currentTimeMs)}</span>
       <span className="mx-1 text-ink-3">/</span>
-      <span className="text-ink-3">{formatClock(durationMs)}</span>
+      <span className="text-ink-3">{formatClockMs(durationMs)}</span>
     </span>
   )
 }

@@ -26,3 +26,12 @@ export function clampInt(
   if (rounded > max) return max
   return rounded
 }
+
+export function round1(val: number): number {
+  return Math.round(val * 10) / 10
+}
+
+export function round1Nullable(val: number | null): number | null {
+  if (val === null || !Number.isFinite(val)) return null
+  return Math.round(val * 10) / 10
+}

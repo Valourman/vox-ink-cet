@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EChartsOption } from '../../lib/echarts-setup'
 import type { MockScoreReportData } from '@shared/types/domain'
 import { stripGradingMetaBlock } from '@shared/grading-meta-strip'
+import { swallow } from '@shared/swallow'
 import { call, isMissingApiKey } from '../../lib/ipc'
 import { useThemeScopeVersion } from '../../lib/css-color'
 import { PageHeader } from '../layout'
@@ -77,7 +78,7 @@ export default function MockScoreReport({
       const pendingReqId = aiReqIdRef.current
       if (pendingReqId) {
         aiReqIdRef.current = null
-        void window.api.ai.abort(pendingReqId).catch(() => {})
+        void window.api.ai.abort(pendingReqId).catch(swallow('mockScoreReport.abort'))
       }
     }
   }, [])

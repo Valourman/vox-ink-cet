@@ -3,7 +3,7 @@ import { useSettingsStore } from '../../stores/settings.store'
 import { playerEngine } from '../../lib/player-engine'
 import { getEffectiveShortcutLabel } from '../../lib/shortcuts'
 import { findNextStart, findPrevStart } from '../../lib/sentences'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import {
   Button,
   IconButton,
@@ -23,9 +23,9 @@ function TimeCode(): React.JSX.Element {
 
   return (
     <div className="flex shrink-0 items-baseline gap-1 font-mono text-body font-semibold tnum">
-      <span className="text-ink">{formatClock(currentTimeMs)}</span>
+      <span className="text-ink">{formatClockMs(currentTimeMs)}</span>
       <span className="font-normal text-ink-4">/</span>
-      <span className="font-normal text-ink-3">{formatClock(durationMs)}</span>
+      <span className="font-normal text-ink-3">{formatClockMs(durationMs)}</span>
     </div>
   )
 }

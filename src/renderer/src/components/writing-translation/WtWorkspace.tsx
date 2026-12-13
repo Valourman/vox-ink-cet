@@ -7,6 +7,7 @@ import type {
 } from '@shared/types/domain'
 import { call } from '../../lib/ipc'
 import { cn } from '../../lib/cn'
+import { formatCountdownSec } from '../../lib/format'
 import { useAnnotationContext } from '../../hooks/useAnnotationContext'
 import { PageErrorState, PageLoadingState } from '../layout'
 import {
@@ -66,12 +67,6 @@ function countSentences(text: string): number {
   const trimmed = text.trim()
   if (!trimmed) return 0
   return trimmed.split(/[.!?]+/).filter((s) => s.trim().length > 0).length
-}
-
-function formatClock(sec: number): string {
-  const m = Math.floor(sec / 60)
-  const s = sec % 60
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
 function formatDateTime(iso: string): string {
@@ -151,13 +146,13 @@ function WtCountdownTimer({
         <ClockIcon size="xs" className="shrink-0 text-ink-3" />
       )}
       <span
-        aria-label={`剩余时间 ${formatClock(remainingSec)}`}
+        aria-label={`剩余时间 ${formatCountdownSec(remainingSec)}`}
         className={cn(
           'tnum font-mono text-body font-semibold',
           isFinalFiveMinutes ? 'text-bad' : 'text-ink'
         )}
       >
-        {formatClock(remainingSec)}
+        {formatCountdownSec(remainingSec)}
       </span>
       {isFinalFiveMinutes && (
         <span className="text-micro font-semibold text-bad">不足 5 分钟</span>

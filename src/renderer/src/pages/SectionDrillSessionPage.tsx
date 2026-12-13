@@ -14,7 +14,7 @@ import type {
 } from '@shared/types/section-drill'
 import { call } from '../lib/ipc'
 import { cn } from '../lib/cn'
-import { formatClock } from '../lib/format'
+import { formatClockMs } from '../lib/format'
 import { playerEngine } from '../lib/player-engine'
 import { runCircularThemeTransition, runViewTransition } from '../lib/view-transition'
 import {
@@ -350,7 +350,7 @@ export default function SectionDrillSessionPage({
       list.push({
         id: `bm-${line.id}`,
         timeMs: line.startMs,
-        label: formatClock(Math.max(0, line.startMs - currentUnit.audioStartMs)),
+        label: formatClockMs(Math.max(0, line.startMs - currentUnit.audioStartMs)),
         kind: 'bookmark'
       })
     }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import { usePlayerStore } from '../../stores/player.store'
 import { cn } from '../../lib/cn'
 
@@ -59,7 +59,7 @@ export default function CountdownTimer({
       )}
     >
       <span className="text-caption font-normal text-ink-3">倒计时</span>
-      <span>{formatClock(remainingMs)}</span>
+      <span>{formatClockMs(remainingMs)}</span>
     </span>
   )
 }

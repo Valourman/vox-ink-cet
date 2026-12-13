@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { extractPosBrief, parseJsonSafe } from './common'
 import type {
   OptionItem,
   ReadingAttemptResult,
@@ -128,23 +129,6 @@ function toPassageType(raw: string): ReadingPassageType {
 function toScope(raw: string): ReadingScope {
   if (raw === 'full' || raw === 'A' || raw === 'B' || raw === 'C1' || raw === 'C2') return raw
   return 'full'
-}
-
-function parseJsonSafe<T>(raw: string | null, fallback: T): T {
-  if (!raw) return fallback
-  try {
-    return JSON.parse(raw) as T
-  } catch {
-    return fallback
-  }
-}
-
-function extractPosBrief(definition: string | null | undefined): string | undefined {
-  if (!definition) return undefined
-  const m = definition.match(/\b(n|v|vt|vi|adj|adv|prep|conj|pron)\./i)
-  if (!m) return undefined
-  const p = m[1]!.toLowerCase()
-  return p === 'vt' || p === 'vi' ? 'v.' : `${p}.`
 }
 
 export function createReadingRepository(

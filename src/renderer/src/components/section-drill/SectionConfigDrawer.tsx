@@ -11,7 +11,7 @@ import {
   type UnitPracticeStatus
 } from '@shared/types/section-drill'
 import { cn } from '../../lib/cn'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import {
   Badge,
   Button,
@@ -479,7 +479,7 @@ export function SectionConfigDrawer({
                                 Q{unit.questionNos[0]}–Q{unit.questionNos[unit.questionNos.length - 1]} ({unit.questionCount} 题)
                               </span>
                               <span className="tnum font-mono text-micro text-ink-3">
-                                {formatClock(unit.durationMs)}
+                                {formatClockMs(unit.durationMs)}
                                 {unit.avgWpm ? ` · ${unit.avgWpm} WPM` : ''}
                               </span>
                             </div>

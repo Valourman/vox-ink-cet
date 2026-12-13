@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { hasOpenModal } from './shortcuts'
+import { swallow } from '@shared/swallow'
 
 export type ViewTransitionKind =
   | 'tab'
@@ -198,12 +199,12 @@ export function runViewTransition({
             onReady(token)
           }
         })
-        .catch(() => {})
+        .catch(swallow('viewTransition.onReady'))
     } else {
-      void transition.ready.catch(() => {})
+      void transition.ready.catch(swallow('viewTransition.ready'))
     }
 
-    void transition.updateCallbackDone.catch(() => {})
+    void transition.updateCallbackDone.catch(swallow('viewTransition.updateCallbackDone'))
     void transition.finished.then(cleanup, cleanup)
   } catch {
     releaseVtNodesByToken(token)

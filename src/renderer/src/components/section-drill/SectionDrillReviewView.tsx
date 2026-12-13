@@ -13,7 +13,7 @@ import type {
 } from '@shared/types/section-drill'
 import type { LectureNoteItem, ReviewJumpTarget } from '../../stores/section-drill.store'
 import { call } from '../../lib/ipc'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import { resolveSpeaker } from '../transcript/speaker'
 import SpeakerBadge from '../transcript/SpeakerBadge'
@@ -224,7 +224,7 @@ export default function SectionDrillReviewView({
         out.push({
           unit,
           line,
-          relTimeLabel: formatClock(Math.max(0, line.startMs - unit.audioStartMs))
+          relTimeLabel: formatClockMs(Math.max(0, line.startMs - unit.audioStartMs))
         })
       }
     }
@@ -241,7 +241,7 @@ export default function SectionDrillReviewView({
         out.push({
           unit,
           note,
-          relTimeLabel: formatClock(Math.max(0, note.timeMs - unit.audioStartMs))
+          relTimeLabel: formatClockMs(Math.max(0, note.timeMs - unit.audioStartMs))
         })
       }
     }
@@ -473,7 +473,7 @@ export default function SectionDrillReviewView({
                 </div>
                 <div className="flex items-center gap-3 normal-case">
                   <span className="tnum">
-                    {sectionTitle} · {MODE_LABELS[result.mode]} · 用时 {formatClock(result.durationMs)}
+                    {sectionTitle} · {MODE_LABELS[result.mode]} · 用时 {formatClockMs(result.durationMs)}
                   </span>
                   <Button
                     size="xs"
@@ -637,7 +637,7 @@ export default function SectionDrillReviewView({
                       ? Math.min(unit.audioEndMs, unit.audioStartMs + 25000)
                       : 0
                   const unitBaseMs = unit?.audioStartMs ?? 0
-                  const relRangeLabel = `${formatClock(Math.max(0, clipStartMs - unitBaseMs))}–${formatClock(Math.max(0, clipEndMs - unitBaseMs))}`
+                  const relRangeLabel = `${formatClockMs(Math.max(0, clipStartMs - unitBaseMs))}–${formatClockMs(Math.max(0, clipEndMs - unitBaseMs))}`
 
                   const clipKey = `q-${item.questionId}`
                   const granularKey = `q-granular-${item.questionId}`

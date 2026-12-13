@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { MIN_LOOP_MS, usePlayerStore } from '../../stores/player.store'
 import { useSettingsStore } from '../../stores/settings.store'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import { getEffectiveShortcutLabel } from '../../lib/shortcuts'
 import { Button, Kbd, RepeatIcon } from '../ui'
 import { cn } from '../../lib/cn'
@@ -108,8 +108,8 @@ export default function LoopControls(): React.JSX.Element {
           />
         )}
         <span>
-          A {anchorMs === null ? '—' : formatClock(anchorMs)} → B{' '}
-          {loopRegion ? formatClock(loopRegion.endMs) : '—'}
+          A {anchorMs === null ? '—' : formatClockMs(anchorMs)} → B{' '}
+          {loopRegion ? formatClockMs(loopRegion.endMs) : '—'}
         </span>
         {loopRegion && (
           <span className="rounded-xs border border-accent/40 bg-accent-soft px-1.5 py-0.5 text-micro font-semibold text-accent">

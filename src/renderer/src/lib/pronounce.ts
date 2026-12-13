@@ -8,6 +8,7 @@
  * 2. 若离线、超时或 `<audio>` 报错，无缝降级为 Web Speech API，并在 playback 状态中标明 `source: 'offline'`；
  * 3. 支持 1/2/3 遍连播（遍间 420ms）、请求序号（requestSeq）防串音中断、以及超时守卫确保白噪音闪避必归位。
  */
+import { swallow } from '@shared/swallow'
 import type {
   PronounceAccent,
   PronounceEngineMode,
@@ -980,7 +981,9 @@ export function prefetchWords(words: string[], accent?: PronounceAccent): void {
   }
 
   if (pending.length === 0) return
-  void prefetcher({ texts: pending, accent: targetAccent, kind: 'word' }).catch(() => {})
+  void prefetcher({ texts: pending, accent: targetAccent, kind: 'word' }).catch(
+    swallow('pronounce.prefetchWords')
+  )
 }
 
 /** 静默预取当前与下张卡片的英文例句音频（仅 hybrid 模式生效，最多 4 条），实现点击秒播 */
@@ -1014,7 +1017,7 @@ export function prefetchSentences(sentences: string[], accent?: PronounceAccent)
     kind: 'sentence',
     provider,
     voice
-  }).catch(() => {})
+  }).catch(swallow('pronounce.prefetchSentences'))
 }
 
 /** 提前预热 voices 列表（可在进入词汇页面时调用，减少首次播报延迟） */

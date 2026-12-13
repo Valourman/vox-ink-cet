@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type Database from 'better-sqlite3'
+import { shuffleInPlace } from '../../../shared/shuffle'
+import { escapeLike, tableExists } from './common'
 import type {
   CustomWordbookCreateInput,
   CustomWordbookEntryInput,
@@ -93,29 +95,6 @@ function toStatus(raw: string): WordbookStatus {
 function toWordbookLevel(raw: string | undefined): WordbookLevel {
   if (raw === 'CET4' || raw === 'CET6' || raw === 'ALL' || raw === 'CUSTOM') return raw
   return 'CUSTOM'
-}
-
-function tableExists(db: Database.Database, tableName: string): boolean {
-  const row = db
-    .prepare<[string], { name: string }>(
-      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`
-    )
-    .get(tableName)
-  return Boolean(row)
-}
-
-function escapeLike(raw: string): string {
-  return raw.replace(/[\\%_]/g, '\\$&')
-}
-
-function shuffleInPlace<T>(arr: T[]): T[] {
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const tmp = arr[i]!
-    arr[i] = arr[j]!
-    arr[j] = tmp
-  }
-  return arr
 }
 
 function extractPosFromDef(definition: string): string {

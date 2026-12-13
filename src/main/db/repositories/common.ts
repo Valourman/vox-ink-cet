@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3'
 import type { MasteredLevel, QuestionType, SectionCode } from '../../../shared/types/domain'
 
 /**
@@ -38,4 +39,46 @@ export function parseTags(raw: string | null): string[] {
   } catch {
     return []
   }
+}
+
+/**
+ * 转义 SQL LIKE 模式中的通配符与转义符。
+ */
+export function escapeLike(raw: string): string {
+  return raw.replace(/[\\%_]/g, '\\$&')
+}
+
+/**
+ * 检查 SQLite 中指定表是否存在。
+ */
+export function tableExists(db: Database.Database, tableName: string): boolean {
+  const row = db
+    .prepare<[string], { name: string }>(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`
+    )
+    .get(tableName)
+  return Boolean(row)
+}
+
+/**
+ * 安全解析 JSON 字符串，空串或损坏 JSON 返回 fallback。
+ */
+export function parseJsonSafe<T>(raw: string | null, fallback: T): T {
+  if (!raw) return fallback
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+/**
+ * 从词典释义提取简短词性标签（如 `n.` / `v.` / `adj.`）。
+ */
+export function extractPosBrief(definition: string | null | undefined): string | undefined {
+  if (!definition) return undefined
+  const m = definition.match(/\b(n|v|vt|vi|adj|adv|prep|conj|pron)\./i)
+  if (!m) return undefined
+  const p = m[1]!.toLowerCase()
+  return p === 'vt' || p === 'vi' ? 'v.' : `${p}.`
 }

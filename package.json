@@ -36,9 +36,7 @@
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
-    "drizzle-orm": "^0.45.4",
-    "electron-updater": "^6.6.2",
-    "zod": "^4.6.7"
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -50,6 +48,7 @@
     "@vitejs/plugin-react": "^6.2.1",
     "cheerio": "^1.2.0",
     "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
     "echarts": "^6.1.0",
     "electron": "45.2.3",
     "electron-builder": "^26.18.0",
@@ -67,6 +66,7 @@
     "vite": "^8.3.6",
     "vitest": "^5.1.0",
     "wavesurfer.js": "^8.0.5",
+    "zod": "^4.6.7",
     "zustand": "^5.0.16"
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { diffCalendarDays, formatLocalDate } from '@shared/date'
+import { swallow } from '@shared/swallow'
 import type {
   DrillComposeResult,
   DrillFilter,
@@ -61,7 +62,7 @@ export function TodayDashboardBar({
       .then((res) => {
         if (!cancelled) setWbSummary(res)
       })
-      .catch(() => {})
+      .catch(swallow('todayDashboard.loadWrongbookSummary'))
     return () => {
       cancelled = true
     }

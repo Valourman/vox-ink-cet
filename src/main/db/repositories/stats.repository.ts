@@ -2,7 +2,8 @@ import type Database from 'better-sqlite3'
 import { getDb } from '../index'
 import { addLocalDays, formatLocalDate } from '../../../shared/date'
 import { getWordbooksDataset } from '../../services/vocab/wordbook.service'
-import { toQuestionType, toSection } from './common'
+import { round1Nullable as round1 } from '../../utils/numbers'
+import { tableExists, toQuestionType, toSection } from './common'
 import type {
   AttemptMode,
   BuiltinWordbookId,
@@ -57,22 +58,8 @@ function rangeStart(range: StatsRange, now: Date): string {
   return new Date(now.getTime() - days * DAY_MS).toISOString()
 }
 
-function tableExists(db: Database.Database, tableName: string): boolean {
-  const row = db
-    .prepare<[string], { name: string }>(
-      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`
-    )
-    .get(tableName)
-  return Boolean(row)
-}
-
 function dateStr(d: Date): string {
   return formatLocalDate(d)
-}
-
-function round1(val: number | null): number | null {
-  if (val === null || !Number.isFinite(val)) return null
-  return Math.round(val * 10) / 10
 }
 
 function roundInt(val: number | null): number | null {

@@ -8,7 +8,7 @@ import type { ListeningWrongBookItem } from '@shared/types/wrongbook'
 import { cn } from '../../lib/cn'
 import { call } from '../../lib/ipc'
 import { setForegroundAudioActive } from '../../lib/audio-ducking'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import {
   Badge,
   Button,
@@ -262,7 +262,7 @@ export function WrongItemCard({
 
   const clipRangeLabel =
     item.audioStartMs != null && item.audioEndMs != null && item.audioEndMs > item.audioStartMs
-      ? `${formatClock(item.audioStartMs)}–${formatClock(item.audioEndMs)}`
+      ? `${formatClockMs(item.audioStartMs)}–${formatClockMs(item.audioEndMs)}`
       : null
 
   // 折叠态：只显示一行摘要，点击展开

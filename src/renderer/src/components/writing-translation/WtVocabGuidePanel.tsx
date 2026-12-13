@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { WtVocabGuide } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import { call } from '../../lib/ipc'
 import { cn } from '../../lib/cn'
 import {
@@ -80,7 +81,7 @@ export default function WtVocabGuidePanel({
           setCopiedKey((curr) => (curr === key ? null : curr))
         }, 1500)
       })
-      .catch(() => {})
+      .catch(swallow('clipboard.writeText'))
   }
 
   const handleAddVocab = async (key: string, wordRaw: string, definition: string): Promise<void> => {

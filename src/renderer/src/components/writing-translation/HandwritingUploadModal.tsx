@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import type { WtLanUploadSession, WtOcrImageResult, WtTaskType } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import { call } from '../../lib/ipc'
 import { nextAiRequestId } from '../../lib/ai-request-id'
 import { cn } from '../../lib/cn'
@@ -186,7 +187,7 @@ export default function HandwritingUploadModal({
     if (!reqId) return
     activeOcrReqIdRef.current = null
     setOcrLoading(false)
-    void window.api.ai.abort(reqId).catch(() => {})
+    void window.api.ai.abort(reqId).catch(swallow('handwritingUpload.abortOcr'))
   }, [])
 
   const resetImageAndOcr = useCallback(() => {
@@ -208,7 +209,7 @@ export default function HandwritingUploadModal({
     activeSessionIdRef.current = null
     setLanSession(null)
     if (!sid) return
-    void window.api.writingTranslation.stopLanUpload(sid).catch(() => {})
+    void window.api.writingTranslation.stopLanUpload(sid).catch(swallow('handwritingUpload.stopLan'))
   }, [])
 
   // 切换套卷或题型时彻底清空旧图与 OCR 结果，防止跨题误填入
@@ -335,7 +336,7 @@ export default function HandwritingUploadModal({
     try {
       const session = await call(() => window.api.writingTranslation.startLanUpload())
       if (!openRef.current) {
-        void window.api.writingTranslation.stopLanUpload(session.sessionId).catch(() => {})
+        void window.api.writingTranslation.stopLanUpload(session.sessionId).catch(swallow('handwritingUpload.stopLan'))
         return
       }
       activeSessionIdRef.current = session.sessionId

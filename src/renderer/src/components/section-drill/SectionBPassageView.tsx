@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SectionCode, TranscriptLine } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import type { ListeningUnitDetail, TranscriptParagraph } from '@shared/types/section-drill'
 import type { TranscriptMaskLevel } from '../../stores/settings.store'
 import { MIN_LOOP_MS, usePlayerStore } from '../../stores/player.store'
 import { playerEngine } from '../../lib/player-engine'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import { diffDictation, type DictationResult } from '../../lib/dictation'
 import {
   getSignalCategoriesForMode,
@@ -410,7 +411,7 @@ export default function SectionBPassageView({
           score: res.score,
           passed: res.passed
         })
-        .catch(() => {})
+        .catch(swallow('sectionB.submitDictation'))
     }
 
     const idx = sorted.findIndex((l) => l.id === line.id)
@@ -489,7 +490,7 @@ export default function SectionBPassageView({
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line bg-surface-sunken/50 px-4 py-2">
           {blocks.map((block) => {
             const isActivePara = activeParaIndex === block.index
-            const relStart = formatClock(Math.max(0, block.startMs - unit.audioStartMs))
+            const relStart = formatClockMs(Math.max(0, block.startMs - unit.audioStartMs))
             return (
               <button
                 key={block.index}
@@ -618,8 +619,8 @@ export default function SectionBPassageView({
             {blocks.map((block) => {
               const isCollapsed = collapsedSet.has(block.index)
               const isActivePara = activeParaIndex === block.index
-              const relStart = formatClock(Math.max(0, block.startMs - unit.audioStartMs))
-              const relEnd = formatClock(Math.max(0, block.endMs - unit.audioStartMs))
+              const relStart = formatClockMs(Math.max(0, block.startMs - unit.audioStartMs))
+              const relEnd = formatClockMs(Math.max(0, block.endMs - unit.audioStartMs))
 
               return (
                 <section

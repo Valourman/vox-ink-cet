@@ -8,6 +8,7 @@ import type {
   WordbookWordCard
 } from '@shared/types/domain'
 import { call, IpcError } from '../../lib/ipc'
+import { swallow } from '@shared/swallow'
 import { cn } from '../../lib/cn'
 import {
   prefetchSentences,
@@ -178,7 +179,7 @@ export default function VocabSessionPlayer({
     const reqId = translateReqIdRef.current
     if (!reqId) return
     translateReqIdRef.current = null
-    void window.api.ai.abort(reqId).catch(() => {})
+    void window.api.ai.abort(reqId).catch(swallow('vocabSession.abortTranslate'))
   }, [])
 
   const clearAutoAdvanceTimer = useCallback(() => {

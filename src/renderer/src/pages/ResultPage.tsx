@@ -10,7 +10,7 @@ import {
 } from '@shared/types/domain'
 import type { SectionDrillMode } from '@shared/types/section-drill'
 import { call } from '../lib/ipc'
-import { formatClock } from '../lib/format'
+import { formatClockMs } from '../lib/format'
 import { cn } from '../lib/cn'
 import { prefersReducedMotion } from '../lib/view-transition'
 import {
@@ -443,7 +443,7 @@ export default function ResultPage({
                 </div>
                 <div className="flex items-center gap-3 normal-case">
                   <span className="tnum">
-                    {paperLabel} · 用时 {formatClock(result.durationMs)}
+                    {paperLabel} · 用时 {formatClockMs(result.durationMs)}
                   </span>
                   <Button
                     size="xs"
@@ -529,7 +529,7 @@ export default function ResultPage({
                 >
                   <dt className="text-caption text-ink-3">作答用时</dt>
                   <dd className="tnum mt-1 font-mono text-heading font-semibold text-ink">
-                    {formatClock(result.durationMs)}
+                    {formatClockMs(result.durationMs)}
                   </dd>
                 </div>
               </dl>

@@ -1,13 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-  type Ref,
-  type RefObject
-} from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from 'react'
+import { swallow } from '@shared/swallow'
 import type {
   MockDraftPayload,
   MockExamPayload,
@@ -21,6 +13,7 @@ import { setForegroundAudioActive } from '../../lib/audio-ducking'
 import { prefersReducedMotion } from '../../lib/view-transition'
 import { useAnnotationContext } from '../../hooks/useAnnotationContext'
 import { AmbientMixerPopover } from '../layout'
+import { formatCountdownSec } from '../../lib/format'
 import { AnnotationPenButton } from '../annotation'
 import ReadingExamPane, { type ReadingCollapsedPane } from '../reading/ReadingExamPane'
 import HandwritingUploadModal from '../writing-translation/HandwritingUploadModal'
@@ -58,13 +51,6 @@ interface MockExamTimerHandle {
     stageElapsedMs: MockDraftPayload['stageElapsedMs']
     listeningBufferRemainingSec: number
   }
-}
-
-function formatClock(sec: number): string {
-  const s = Math.max(0, Math.floor(sec))
-  const m = Math.floor(s / 60)
-  const rem = s % 60
-  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
 }
 
 function countEnglishWords(text: string): number {
@@ -212,7 +198,7 @@ function MockExamTimer({
     const elapsedSec = Math.floor(elapsedMs.writing / 1000)
     const rem = Math.max(0, STAGE1_WRITING_SEC - elapsedSec)
     label = isStrict ? '写作倒计时' : '写作用时'
-    clock = isStrict ? formatClock(rem) : formatClock(elapsedSec)
+    clock = isStrict ? formatCountdownSec(rem) : formatCountdownSec(elapsedSec)
     urgent = isStrict && rem <= 300
   } else if (stage === 'listening') {
     if (audioEnded) {
@@ -223,20 +209,20 @@ function MockExamTimer({
       } else {
         const elapsedSec = Math.floor(elapsedMs.listening / 1000)
         label = '播音已结束'
-        clock = formatClock(elapsedSec)
+        clock = formatCountdownSec(elapsedSec)
         urgent = false
       }
     } else {
       const remAudio = Math.max(0, audioDurationSec - audioSec)
       label = '听力剩余播音'
-      clock = formatClock(remAudio)
+      clock = formatCountdownSec(remAudio)
       urgent = false
     }
   } else {
     const elapsedSec = Math.floor(elapsedMs.reading_translation / 1000)
     const rem = Math.max(0, STAGE3_CARD2_SEC - elapsedSec)
     label = isStrict ? '答题卡 2 倒计时' : '卡 2 用时'
-    clock = isStrict ? formatClock(rem) : formatClock(elapsedSec)
+    clock = isStrict ? formatCountdownSec(rem) : formatCountdownSec(elapsedSec)
     urgent = isStrict && rem <= 300
   }
 
@@ -312,11 +298,11 @@ function MockAudioProgressDisplay({
         />
       </div>
       <div className="flex justify-between font-mono text-caption text-ink-3 tnum">
-        <span>{formatClock(displaySec)}</span>
+        <span>{formatCountdownSec(displaySec)}</span>
         <span>
           已选 {answeredCount} / {totalCount} 题
         </span>
-        <span>{formatClock(audioDurationSec)}</span>
+        <span>{formatCountdownSec(audioDurationSec)}</span>
       </div>
     </>
   )
@@ -474,7 +460,7 @@ export default function MockExamArena({
   useEffect(() => {
     mountedRef.current = true
     const audioEl = audioRef.current
-    void window.api.mock.setCloseGuard(true).catch(() => {})
+    void window.api.mock.setCloseGuard(true).catch(swallow('mockArena.enableCloseGuard'))
 
     const timer = window.setInterval(() => {
       if (!submittingRef.current && !exitedRef.current && hasUnsavedChanges()) {
@@ -500,7 +486,7 @@ export default function MockExamArena({
             toast.error('关闭前保存模考进度失败，请稍后重试或检查本地存储权限')
           }
         }
-        await window.api.mock.notifyFlushDone().catch(() => {})
+        await window.api.mock.notifyFlushDone().catch(swallow('mockArena.notifyFlushDone'))
       })()
     })
 
@@ -509,7 +495,7 @@ export default function MockExamArena({
       window.clearInterval(timer)
       window.removeEventListener('beforeunload', onBeforeUnload)
       unsubFlush()
-      void window.api.mock.setCloseGuard(false).catch(() => {})
+      void window.api.mock.setCloseGuard(false).catch(swallow('mockArena.disableCloseGuard'))
       audioEl?.pause()
       if (!submittingRef.current && !exitedRef.current && hasUnsavedChanges()) {
         void persistCheckpoint()
@@ -535,7 +521,7 @@ export default function MockExamArena({
         })
       )
       syncedVersionRef.current = draftVersionRef.current
-      void window.api.mock.setCloseGuard(false).catch(() => {})
+      void window.api.mock.setCloseGuard(false).catch(swallow('mockArena.disableCloseGuardOnSubmit'))
       toast.success('全真模考交卷成功！已生成 710 分成绩单与四维诊断')
       onSubmitted(report)
     } catch (e) {
@@ -1056,7 +1042,7 @@ export default function MockExamArena({
                           !exitedRef.current &&
                           !submittingRef.current
                         ) {
-                          void e.currentTarget.play().catch(() => {})
+                          void e.currentTarget.play().catch(swallow('mockArena.playAudio'))
                         }
                       }}
                       onEnded={() => {

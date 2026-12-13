@@ -1,4 +1,5 @@
 import { cleanApiKey, formatApiErrorMessage } from '../../../shared/key-sanitizer'
+import { swallow } from '../../../shared/swallow'
 
 export type ChatContentPart =
   | { type: 'text'; text: string }
@@ -476,10 +477,10 @@ export async function streamChat(params: StreamChatParams): Promise<string> {
       const abortPromise = new Promise<never>((_resolve, reject) => {
         rejectAbort = reject
       })
-      abortPromise.catch(() => {})
+      abortPromise.catch(swallow('openai.abortRace'))
 
       const onAttemptAbort = (): void => {
-        reader.cancel().catch(() => {})
+        reader.cancel().catch(swallow('openai.readerCancel'))
         rejectAbort?.(
           abortReason === 'timeout'
             ? new Error('[TIMEOUT] 请求超时，上游模型长时间未响应，请检查网络或切换模型')
@@ -622,7 +623,7 @@ export async function streamChat(params: StreamChatParams): Promise<string> {
 
           for (const line of lines) {
             if (processLine(line)) {
-              reader.cancel().catch(() => {})
+              reader.cancel().catch(swallow('openai.readerCancel'))
               return fullText
             }
           }
@@ -633,13 +634,13 @@ export async function streamChat(params: StreamChatParams): Promise<string> {
         if (buffer) {
           for (const line of buffer.split(/\r?\n/)) {
             if (processLine(line)) {
-              reader.cancel().catch(() => {})
+              reader.cancel().catch(swallow('openai.readerCancel'))
               return fullText
             }
           }
         }
         if (dispatchEventData()) {
-          reader.cancel().catch(() => {})
+          reader.cancel().catch(swallow('openai.readerCancel'))
           return fullText
         }
 

@@ -4,6 +4,7 @@ import { calculateSm2 } from '../../services/srs/sm2.service'
 import { getWordbooksDataset } from '../../services/vocab/wordbook.service'
 import { ipcFail } from '../../utils/errors'
 import { clampInt } from '../../utils/numbers'
+import { escapeLike } from './common'
 import type {
   VocabAddInput,
   VocabBatchAddResult,
@@ -142,10 +143,6 @@ export function lookupLocalExampleZh(
     // transcripts 表不存在或查询异常时静默降级
   }
   return null
-}
-
-function escapeLike(raw: string): string {
-  return raw.replace(/[\\%_]/g, '\\$&')
 }
 
 function mapRow(row: VocabRow): VocabItem {

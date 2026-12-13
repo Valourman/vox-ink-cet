@@ -2,7 +2,7 @@ import { basename } from 'node:path'
 import type Database from 'better-sqlite3'
 import { getDb } from '../index'
 import { ipcFail } from '../../utils/errors'
-import { clampInt } from '../../utils/numbers'
+import { clampInt, round1Nullable as round1 } from '../../utils/numbers'
 import { isStrictClearModeEnabled } from './wrongbook.repository'
 import { isTopicCode, type TopicCode } from '../../../shared/topics'
 import {
@@ -163,11 +163,6 @@ function toExamLevel(raw: string | null | undefined): ExamLevel {
 
 function toStemSource(raw: string | null): StemSource | null {
   return raw === 'printed' || raw === 'asr' ? raw : null
-}
-
-function round1(val: number | null): number | null {
-  if (val === null || !Number.isFinite(val)) return null
-  return Math.round(val * 10) / 10
 }
 
 function generateSectionSessionId(): string {

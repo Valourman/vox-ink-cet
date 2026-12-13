@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { SectionCode, SectionGroup, TranscriptLine } from '@shared/types/domain'
+import { swallow } from '@shared/swallow'
 import { MIN_LOOP_MS, usePlayerStore } from '../../stores/player.store'
 import { useSettingsStore } from '../../stores/settings.store'
 import { playerEngine } from '../../lib/player-engine'
@@ -415,7 +416,7 @@ export default function TranscriptPanel({
           score: res.score,
           passed: res.passed
         })
-        .catch(() => {})
+        .catch(swallow('transcriptPanel.submitDictation'))
     }
 
     let nextLine: TranscriptLine | undefined

@@ -5,7 +5,7 @@ import {
 } from '@shared/replay-windows'
 import type { TranscriptLine } from '@shared/types/domain'
 import { cn } from '../../lib/cn'
-import { formatClock } from '../../lib/format'
+import { formatClockMs } from '../../lib/format'
 import { Button, ChevronDownIcon, PauseIcon, PlayIcon, Popover } from '../ui'
 
 export interface GranularReplayMenuProps {
@@ -67,7 +67,7 @@ export default function GranularReplayMenu({
   if (validWindows.length === 1) {
     const only = validWindows[0]!
     const active = isPlaying && (activeRange ? isSameRange(activeRange, only) : true)
-    const rangeText = `${formatClock(only.startMs)}–${formatClock(only.endMs)}`
+    const rangeText = `${formatClockMs(only.startMs)}–${formatClockMs(only.endMs)}`
 
     return (
       <span
@@ -158,7 +158,7 @@ export default function GranularReplayMenu({
                     <span className="truncate">{win.label}</span>
                   </span>
                   <span className="tnum shrink-0 font-mono text-micro text-ink-3">
-                    {formatClock(win.startMs)}–{formatClock(win.endMs)}
+                    {formatClockMs(win.startMs)}–{formatClockMs(win.endMs)}
                   </span>
                 </button>
               )

@@ -13,6 +13,8 @@ import type {
   WordbookWordCard
 } from '@shared/types/domain'
 import { call, IpcError } from '../lib/ipc'
+import { shuffleArray } from '@shared/shuffle'
+import { swallow } from '@shared/swallow'
 import { cn } from '../lib/cn'
 import { speakUSWord, stopPronunciation, warmupUSVoices } from '../lib/pronounce'
 import { PRESET_STUDY_METHODS, resolveActiveStudyMethod } from '../lib/study-methods'
@@ -198,17 +200,6 @@ const PERSONAL_FALLBACK_DISTRACTORS: readonly WordbookChoiceOption[] = [
 
 const PERSONAL_BOOK_ID = '__personal__'
 
-function shuffleArray<T>(list: readonly T[]): T[] {
-  const arr = [...list]
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const tmp = arr[i]!
-    arr[i] = arr[j]!
-    arr[j] = tmp
-  }
-  return arr
-}
-
 function orderPersonalItems(list: readonly VocabItem[], policy: VocabOrderPolicy): VocabItem[] {
   const arr = [...list]
   if (policy === 'random') {
@@ -336,14 +327,14 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
     const reqId = quickAiReqIdRef.current
     if (!reqId) return
     quickAiReqIdRef.current = null
-    void window.api.ai.abort(reqId).catch(() => {})
+    void window.api.ai.abort(reqId).catch(swallow('vocabPage.abortQuickAi'))
   }, [])
 
   const abortReviewTranslate = useCallback(() => {
     const reqId = reviewTranslateReqIdRef.current
     if (!reqId) return
     reviewTranslateReqIdRef.current = null
-    void window.api.ai.abort(reqId).catch(() => {})
+    void window.api.ai.abort(reqId).catch(swallow('vocabPage.abortReviewTranslate'))
   }, [])
 
   useEffect(() => {
@@ -434,7 +425,7 @@ export default function VocabPage({ onGoLibrary }: VocabPageProps): React.JSX.El
 
   const handleSelectBook = (id: WordbookId): void => {
     setActiveBookId(id)
-    void window.api.settings.set('vocab.activeBook', id).catch(() => {})
+    void window.api.settings.set('vocab.activeBook', id).catch(swallow('vocabPage.saveActiveBook'))
   }
 
   const handleChangeDailyLimit = async (limit: number): Promise<void> => {

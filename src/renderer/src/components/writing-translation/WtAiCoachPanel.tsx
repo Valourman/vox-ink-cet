@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WtAiCoachMode, WtChatTurn, WtSetDetail, WtTaskType } from '@shared/types/domain'
 import { extractScoreFromGradingText, stripGradingMetaBlock } from '@shared/grading-meta-strip'
+import { swallow } from '@shared/swallow'
 import { call, isMissingApiKey } from '../../lib/ipc'
 import { subscribeAiRequest } from '../../lib/ai-stream'
 import { nextAiRequestId } from '../../lib/ai-request-id'
@@ -131,12 +132,12 @@ export default function WtAiCoachPanel({
       if (activeCoachReqRef.current) {
         const id = activeCoachReqRef.current
         activeCoachReqRef.current = null
-        void window.api.ai.abort(id).catch(() => {})
+        void window.api.ai.abort(id).catch(swallow('wtAiCoach.abortCoach'))
       }
       if (activeChatReqRef.current) {
         const id = activeChatReqRef.current
         activeChatReqRef.current = null
-        void window.api.ai.abort(id).catch(() => {})
+        void window.api.ai.abort(id).catch(swallow('wtAiCoach.abortChat'))
       }
     }
   }, [cleanupCoachStream, cleanupChatStream])
@@ -148,12 +149,12 @@ export default function WtAiCoachPanel({
     if (activeCoachReqRef.current) {
       const id = activeCoachReqRef.current
       activeCoachReqRef.current = null
-      void window.api.ai.abort(id).catch(() => {})
+      void window.api.ai.abort(id).catch(swallow('wtAiCoach.abortCoach'))
     }
     if (activeChatReqRef.current) {
       const id = activeChatReqRef.current
       activeChatReqRef.current = null
-      void window.api.ai.abort(id).catch(() => {})
+      void window.api.ai.abort(id).catch(swallow('wtAiCoach.abortChat'))
     }
     setActiveMode('outline')
     activeModeRef.current = 'outline'
@@ -182,7 +183,7 @@ export default function WtAiCoachPanel({
       if (activeCoachReqRef.current) {
         const id = activeCoachReqRef.current
         activeCoachReqRef.current = null
-        void window.api.ai.abort(id).catch(() => {})
+        void window.api.ai.abort(id).catch(swallow('wtAiCoach.abortCoach'))
       }
       setActiveMode('grade')
       activeModeRef.current = 'grade'
@@ -205,7 +206,7 @@ export default function WtAiCoachPanel({
       if (activeCoachReqRef.current) {
         const prev = activeCoachReqRef.current
         activeCoachReqRef.current = null
-        void window.api.ai.abort(prev).catch(() => {})
+        void window.api.ai.abort(prev).catch(swallow('wtAiCoach.abortCoachPrev'))
       }
 
       const reqId = nextAiRequestId(`wt_${setDetail.id}_${taskType}_${mode}`)
@@ -290,7 +291,7 @@ export default function WtAiCoachPanel({
       if (activeChatReqRef.current) {
         const prev = activeChatReqRef.current
         activeChatReqRef.current = null
-        void window.api.ai.abort(prev).catch(() => {})
+        void window.api.ai.abort(prev).catch(swallow('wtAiCoach.abortChatPrev'))
       }
 
       const prevHistory = chatHistoryRef.current
@@ -420,7 +421,7 @@ export default function WtAiCoachPanel({
     activeCoachReqRef.current = null
     cleanupCoachStream()
     setStatus(contentRef.current.trim() ? 'done' : 'idle')
-    await call(() => window.api.ai.abort(id)).catch(() => {})
+    await call(() => window.api.ai.abort(id)).catch(swallow('wtAiCoach.abortCoach'))
   }
 
   const displayContent = stripGradingMetaBlock(content, { streaming: status === 'streaming' })
@@ -439,7 +440,7 @@ export default function WtAiCoachPanel({
           copyTimerRef.current = null
         }, 1600)
       })
-      .catch(() => {})
+      .catch(swallow('clipboard.writeText'))
   }
 
   const handleAbortChat = async (): Promise<void> => {
@@ -466,7 +467,7 @@ export default function WtAiCoachPanel({
     chatReasoningRef.current = ''
     setChatStreamingReply('')
     setChatReasoning('')
-    await call(() => window.api.ai.abort(id)).catch(() => {})
+    await call(() => window.api.ai.abort(id)).catch(swallow('wtAiCoach.abortChat'))
   }
 
   useEffect(() => {
@@ -665,7 +666,7 @@ export default function WtAiCoachPanel({
                 if (activeChatReqRef.current) {
                   const id = activeChatReqRef.current
                   activeChatReqRef.current = null
-                  void window.api.ai.abort(id).catch(() => {})
+                  void window.api.ai.abort(id).catch(swallow('wtAiCoach.abortChat'))
                 }
                 chatHistoryRef.current = []
                 chatReplyRef.current = ''

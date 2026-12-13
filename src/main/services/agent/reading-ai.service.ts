@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
 import type { ReadingAiExplainInput, ReadingSectionCode } from '../../../shared/types/domain'
+import { hashTextId } from '../../utils/hash'
 import { aiAnalysisRepo } from '../../db/repositories/ai-analysis.repository'
 import { readingRepo } from '../../db/repositories/reading.repository'
 import { settingsRepo } from '../../db/repositories/settings.repository'
@@ -12,11 +12,6 @@ import {
 import { READING_PROMPT_VERSION, buildReadingMessages } from './prompts/reading.prompt'
 
 export { READING_PROMPT_VERSION }
-
-function hashTextId(text: string): number {
-  const hex = createHash('sha1').update(text).digest('hex').slice(0, 10)
-  return Number.parseInt(hex, 16)
-}
 
 interface ReadingCacheMeta {
   answerLabel?: string | null

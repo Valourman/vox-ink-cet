@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { IPC } from '../../shared/ipc-channels'
+import { stripReasoningBlocks } from '../../shared/text'
 import type { TextAnnotationTranslateResult } from '../../shared/types/domain'
 import { aiAnalysisRepo } from '../db/repositories/ai-analysis.repository'
 import { annotationRepo } from '../db/repositories/annotation.repository'
@@ -12,6 +13,7 @@ import {
 } from '../services/agent/prompts/annotation-translate.prompt'
 import { completeChat, isLocalEndpoint, isReasoningModel } from '../services/llm/openai.provider'
 import { IpcFailure } from '../utils/errors'
+import { hashTextId } from '../utils/hash'
 import { typedValidatedHandle, typedValidatedHandleAsync } from './helpers'
 
 const targetTypeSchema = z.enum(['listening_transcript', 'reading_paragraph', 'question_option'])
@@ -71,15 +73,6 @@ const colorLabelsSchema = z.object({
 
 const TARGET_TYPE_ANNOTATION_ZH = 'annotation_translate'
 
-function hashCacheId(key: string): number {
-  const hex = createHash('sha1').update(key).digest('hex').slice(0, 10)
-  return Number.parseInt(hex, 16)
-}
-
-function stripReasoningBlocks(raw: string): string {
-  return raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
-}
-
 function syncAnnotationTranslation(annotationId: number | undefined, translation: string): void {
   if (annotationId === undefined) return
   if (annotationRepo.findById(annotationId)) {
@@ -98,7 +91,7 @@ async function translateAnnotationWithAi(input: {
   }
   const cleanContext = input.context ? input.context.trim().replace(/\s+/g, ' ').slice(0, 4000) : ''
   const cacheKey = `${cleanText}\n${cleanContext}`
-  const cacheId = hashCacheId(cacheKey)
+  const cacheId = hashTextId(cacheKey)
 
   try {
     const cachedRaw = aiAnalysisRepo.findAnyModel(

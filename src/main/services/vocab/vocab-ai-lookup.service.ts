@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
+import { stripReasoningBlocks } from '../../../shared/text'
 import type {
   VocabLevel,
   VocabLookupAiInput,
@@ -11,6 +12,7 @@ import { settingsRepo } from '../../db/repositories/settings.repository'
 import { lookupLocalExampleZh, vocabRepo } from '../../db/repositories/vocab.repository'
 import { wordbookRepo } from '../../db/repositories/wordbook.repository'
 import { IpcFailure } from '../../utils/errors'
+import { hashTextId } from '../../utils/hash'
 import { bindAgentAbortSignal, withAiSlot } from '../agent/agent-runtime'
 import {
   VOCAB_LOOKUP_PROMPT_VERSION,
@@ -50,15 +52,6 @@ function normalizeLookupQuery(rawWord: string): string {
     .trim()
     .replace(/\s+/g, ' ')
     .replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, '')
-}
-
-function hashTextId(text: string): number {
-  const hex = createHash('sha1').update(text).digest('hex').slice(0, 10)
-  return Number.parseInt(hex, 16)
-}
-
-function stripReasoningBlocks(raw: string): string {
-  return raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
 }
 
 function extractJsonObject(raw: string): Record<string, unknown> | null {

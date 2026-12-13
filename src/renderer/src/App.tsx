@@ -13,6 +13,7 @@ import type {
 } from '@shared/types/section-drill'
 import { useShallow } from 'zustand/react/shallow'
 import { call } from './lib/ipc'
+import { swallow } from '@shared/swallow'
 import { ambientEngine } from './lib/ambient-engine'
 import { resolveAmbientDuckScale, setForegroundAudioActive, subscribeForegroundAudio } from './lib/audio-ducking'
 import { hasOpenModal } from './lib/shortcuts'
@@ -22,6 +23,7 @@ import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { useAnnotationContext } from './hooks/useAnnotationContext'
 import { TAB_WIDTH, TABS, isTabId, type Tab } from './navigation/tabs'
 import { useAmbientStore } from './stores/ambient.store'
+import { selectMockLocked, useMockLockStore } from './stores/mock-lock.store'
 import { usePlayerStore } from './stores/player.store'
 import { DEFAULT_AMBIENT_TRACK_VOLUME, useSettingsStore } from './stores/settings.store'
 import { AnnotationOverlay, AnnotationPenButton } from './components/annotation'
@@ -86,8 +88,6 @@ export default function App(): React.JSX.Element {
   const [statsOverview, setStatsOverview] = useState<StatsOverview | null>(null)
   const [wtWorkspaceActive, setWtWorkspaceActive] = useState(false)
   const [readingWorkspaceActive, setReadingWorkspaceActive] = useState(false)
-  const [readingMockLocked, setReadingMockLocked] = useState(false)
-  const [sectionDrillTimedLocked, setSectionDrillTimedLocked] = useState(false)
   const [mockArenaPayload, setMockArenaPayload] = useState<MockExamPayload | null>(null)
   const [pendingMockReport, setPendingMockReport] = useState<MockScoreReportData | null>(null)
   const [mockReviewWide, setMockReviewWide] = useState(false)
@@ -105,7 +105,6 @@ export default function App(): React.JSX.Element {
     null
   )
   const [sectionDrillRefreshToken, setSectionDrillRefreshToken] = useState(0)
-  const mockArenaActive = mockArenaPayload !== null
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [settingsMounted, setSettingsMounted] = useState(false)
   const [settingsInitialGroup, setSettingsInitialGroup] = useState<SettingsGroup>('preferences')
@@ -240,13 +239,13 @@ export default function App(): React.JSX.Element {
       .then((res) => {
         if (seq === statsSeqRef.current) setStatsOverview(res)
       })
-      .catch(() => {})
+      .catch(swallow('app.loadStatsOverview'))
   }, [])
 
   const refreshIncompleteMock = useCallback(() => {
     call(() => window.api.mock.listPapers())
       .then((res) => setIncompleteMockTitle(res.incompleteSession?.title ?? null))
-      .catch(() => {})
+      .catch(swallow('app.refreshIncompleteMock'))
   }, [])
 
   const reloadLibrary = useCallback(() => {
@@ -267,11 +266,30 @@ export default function App(): React.JSX.Element {
     setIsSettingsOpen(true)
   }, [])
 
-  const mockLocked =
-    (activeSession?.mode === 'mock' && !sessionSubmitted) ||
-    mockArenaActive ||
-    readingMockLocked ||
-    sectionDrillTimedLocked
+  const mockLocked = useMockLockStore(selectMockLocked)
+  const {
+    setSessionUnsubmitted,
+    setArenaActive,
+    setReadingLocked,
+    setSectionTimedLocked,
+    resetAll: resetAllMockLocks
+  } = useMockLockStore(
+    useShallow((s) => ({
+      setSessionUnsubmitted: s.setSessionUnsubmitted,
+      setArenaActive: s.setArenaActive,
+      setReadingLocked: s.setReadingLocked,
+      setSectionTimedLocked: s.setSectionTimedLocked,
+      resetAll: s.resetAll
+    }))
+  )
+
+  useEffect(() => {
+    setSessionUnsubmitted(activeSession?.mode === 'mock' && !sessionSubmitted)
+  }, [activeSession?.mode, sessionSubmitted, setSessionUnsubmitted])
+
+  useEffect(() => {
+    setArenaActive(mockArenaPayload !== null)
+  }, [mockArenaPayload, setArenaActive])
 
   const navigateTab = useCallback(
     (next: Tab) => {
@@ -294,13 +312,13 @@ export default function App(): React.JSX.Element {
             setActiveSession(null)
             setSessionSubmitted(false)
             setActiveSectionDrill(null)
-            setSectionDrillTimedLocked(false)
+            setSectionTimedLocked(false)
           }
           setTab(next)
           if (next !== 'writing-translation') setWtWorkspaceActive(false)
           if (next !== 'reading') {
             setReadingWorkspaceActive(false)
-            setReadingMockLocked(false)
+            setReadingLocked(false)
           }
           if (next !== 'mock-exam') setMockReviewWide(false)
         },
@@ -322,7 +340,9 @@ export default function App(): React.JSX.Element {
       tab,
       loadPapers,
       loadStatsOverview,
-      refreshIncompleteMock
+      refreshIncompleteMock,
+      setReadingLocked,
+      setSectionTimedLocked
     ]
   )
 
@@ -341,13 +361,13 @@ export default function App(): React.JSX.Element {
       kind: 'leave-paper',
       update: () => {
         setActiveSectionDrill(null)
-        setSectionDrillTimedLocked(false)
+        setSectionTimedLocked(false)
         setSectionDrillRefreshToken((n) => n + 1)
       },
       onFinish: focusMainHeading
     })
     loadStatsOverview()
-  }, [loadStatsOverview])
+  }, [loadStatsOverview, setSectionTimedLocked])
 
   const handleStartNextSectionDrill = useCallback(
     async (input: SectionDrillStartInput): Promise<void> => {
@@ -380,6 +400,11 @@ export default function App(): React.JSX.Element {
             setActiveSession(null)
             setSessionSubmitted(false)
             setActiveSectionDrill(null)
+            setSectionTimedLocked(false)
+            setReadingLocked(false)
+            setReadingWorkspaceActive(false)
+            setWtWorkspaceActive(false)
+            setMockReviewWide(false)
             setTab('topic')
           },
           onFinish: focusMainHeading
@@ -392,7 +417,17 @@ export default function App(): React.JSX.Element {
         navigateTab('topic')
       }
     },
-    [mockLocked, activeSession, activeSectionDrill, tab, navigateTab, loadPapers, loadStatsOverview]
+    [
+      mockLocked,
+      activeSession,
+      activeSectionDrill,
+      tab,
+      navigateTab,
+      loadPapers,
+      loadStatsOverview,
+      setReadingLocked,
+      setSectionTimedLocked
+    ]
   )
 
   useEffect(() => {
@@ -518,7 +553,13 @@ export default function App(): React.JSX.Element {
 
     if (activeSession !== null) {
       return (
-        <ErrorBoundary onGoHome={backToList} homeLabel="返回听力真题">
+        <ErrorBoundary
+          onGoHome={() => {
+            resetAllMockLocks()
+            backToList()
+          }}
+          homeLabel="返回听力真题"
+        >
           <Suspense fallback={<PageLoadingState title="正在加载精听播放器…" />}>
             <PlayerPage
               key={`${activeSession.paperId}-${activeSession.mode}`}
@@ -541,14 +582,20 @@ export default function App(): React.JSX.Element {
 
     if (activeSectionDrill !== null) {
       return (
-        <ErrorBoundary onGoHome={exitSectionDrill} homeLabel="返回听力专项">
+        <ErrorBoundary
+          onGoHome={() => {
+            resetAllMockLocks()
+            exitSectionDrill()
+          }}
+          homeLabel="返回听力专项"
+        >
           <Suspense fallback={<PageLoadingState title="正在布置 Studio 专项精听暗场…" />}>
             <SectionDrillSessionPage
               key={activeSectionDrill.sessionId}
               payload={activeSectionDrill}
               onExit={exitSectionDrill}
               onStartNext={handleStartNextSectionDrill}
-              onTimedLockedChange={setSectionDrillTimedLocked}
+              onTimedLockedChange={setSectionTimedLocked}
             />
           </Suspense>
         </ErrorBoundary>
@@ -559,6 +606,7 @@ export default function App(): React.JSX.Element {
       return (
         <ErrorBoundary
           onGoHome={() => {
+            resetAllMockLocks()
             setMockArenaPayload(null)
             setTab('library')
             refreshIncompleteMock()
@@ -706,7 +754,7 @@ export default function App(): React.JSX.Element {
               <ReadingLibraryPage
                 onOpenSettings={() => openSettings('ai')}
                 onWorkspaceActiveChange={setReadingWorkspaceActive}
-                onMockLockedChange={setReadingMockLocked}
+                onMockLockedChange={setReadingLocked}
                 initialPaperId={deepLinkReadingPaperId}
                 onConsumeInitialPaperId={() => setDeepLinkReadingPaperId(null)}
                 onGoWrongBook={() => {
