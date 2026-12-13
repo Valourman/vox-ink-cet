@@ -233,8 +233,8 @@ describe('写作翻译级别隔离与种子库增量同步测试', () => {
         translationThemes: unknown[]
       }
     }
-    expect(wt.totalSets).toBe(152)
-    expect(wt.sets).toHaveLength(152)
+    expect(wt.totalSets).toBe(158)
+    expect(wt.sets).toHaveLength(158)
     expect(wt.strategyGuide.writingRules.length).toBeGreaterThanOrEqual(5)
     expect(wt.strategyGuide.cet4WritingRules?.length).toBeGreaterThanOrEqual(5)
     expect(wt.strategyGuide.cet4TranslationSteps?.length).toBeGreaterThanOrEqual(5)
@@ -246,8 +246,8 @@ describe('写作翻译级别隔离与种子库增量同步测试', () => {
     expect(wt.vocabGuide.translationThemes.length).toBeGreaterThanOrEqual(8)
     const cet4Wt = wt.sets.filter((s) => s.level === 'CET4' || s.id.startsWith('cet4-'))
     const cet6Wt = wt.sets.filter((s) => s.level === 'CET6' || !s.id.startsWith('cet4-'))
-    expect(cet4Wt).toHaveLength(76)
-    expect(cet6Wt).toHaveLength(76)
+    expect(cet4Wt).toHaveLength(79)
+    expect(cet6Wt).toHaveLength(79)
 
     const years4 = new Set(cet4Wt.map((s) => s.year))
     const years6 = new Set(cet6Wt.map((s) => s.year))

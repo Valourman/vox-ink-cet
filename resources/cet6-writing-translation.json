@@ -1,8 +1,259 @@
 {
   "version": "1.1.0",
-  "generatedAt": "2026-12-08T07:43:36.605Z",
-  "totalSets": 152,
+  "generatedAt": "2026-12-13T05:07:09.966Z",
+  "totalSets": 158,
   "sets": [
+    {
+      "id": "cet4-2026-12-1",
+      "level": "CET4",
+      "year": 2026,
+      "month": 12,
+      "setNo": 1,
+      "sessionLabel": "12月",
+      "title": "2026年12月 CET-4 第1套",
+      "writing": {
+        "topicSummary": "中国古语「三人行，必有我师」与虚心向他人学习",
+        "directions": "For this part, you are allowed 30 minutes to write a short essay commenting on the Chinese saying \"三人行，必有我师\" (When three people walk together, there must be one who can teach me). You can cite examples to illustrate the importance of learning from others with humility. You should write at least 120 words but no more than 180 words.",
+        "openingSentence": "",
+        "essay": "There is a well-known Chinese saying, \"When three people walk together, there must be one who can teach me.\" This ancient wisdom reminds us that everyone around us possesses unique strengths worth learning, so we should always remain humble and open-minded.\n\nLearning from others brings huge benefits to our personal growth. First, no single person knows everything, and exchanging ideas often reveals blind spots in our own thinking. For example, when preparing for a group presentation last term, I struggled with data charts until a teammate patiently showed me a clearer visualization method. Second, observing others' good habits, such as careful time management or calm communication, inspires us to keep improving ourselves.\n\nIn conclusion, staying modest and eager to learn from peers is a reliable path to progress. By appreciating others' merits, we can continuously broaden our horizons and become better learners.",
+        "essayCn": "中国有句名言：“三人行，必有我师焉。”这一古老智慧提醒我们，身边的每个人都有值得学习的独特长处，因此我们应当始终保持谦逊与开放的心态。\n\n向他人学习对个人成长大有裨益。首先，没有哪个人无所不知，交流想法往往能揭示我们自身思维中的盲点。例如，上学期准备小组展示时，我在数据图表上遇到了困难，直到一位队友耐心地向我展示了更清晰的可视化方法。其次，观察他人的良好习惯——如细致的时间管理或沉稳的沟通方式——也会激励我们不断完善自我。\n\n总之，保持谦虚、乐于向同伴学习是通往进步的可靠途径。通过欣赏他人的优点，我们能够不断拓宽视野，成为更优秀的学习者。",
+        "breakdowns": [
+          "【第 1 段】 翻译古语并点明中心论点 。开篇用 There is a well-known Chinese saying 引出“三人行，必有我师”，用 This ancient wisdom reminds us that ... 提炼出“人人皆有长处、应虚心学习”的主旨。",
+          "【第 2 段】 双原因论证+小组展示亲身经历 。用 First 和 Second 分别从“弥补思维盲点”与“效仿优良习惯”展开，其中“准备小组展示时向队友学习数据图表”的实例具体自然，贴合四级考场高分写法。",
+          "【第 3 段】 总结重申+积极收尾 。用 In conclusion 呼应首段谦逊态度，强调欣赏他人优点能持续拓宽视野。"
+        ],
+        "paragraphGuides": [
+          "第 1 段 译出古语并点明“虚心向他人学习”的主旨 先用英文自然转述“三人行，必有我师”，再亮明谦逊与开放心态的重要性。 引言句 There is a well-known Chinese saying, \"When three people walk together, there must be one who can teach me.\" 破题句 This ancient wisdom reminds us that everyone around us possesses unique strengths worth learning...",
+          "第 2 段 从“弥补盲点”和“学习好习惯”两方面论证并举例 结合校园学习经历，写出向同学请教后获得提升的具体场景。 分论点 1 First, no single person knows everything, and exchanging ideas often reveals blind spots in our own thinking. 举例句 For example, when preparing for ..., I struggled with ... until a teammate showed me ... 分论点 2 Second, observing others' good habits ... inspires us to ...",
+          "第 3 段 总结态度，呼应成长主题 用简洁有力的句子总结全篇，强调持续进步。 总结句 In conclusion, staying modest and eager to learn from peers is a reliable path to progress. 升华句 By appreciating others' merits, we can continuously broaden our horizons and ..."
+        ]
+      },
+      "translation": {
+        "category": "传统文化",
+        "topicSummary": "月老与传统婚恋文化",
+        "topic": "第1套英语四级汉译英（段落翻译） · 中国月老传说与传统婚恋文化",
+        "sourceCn": "在中国，月老（Yuelao）的传说源远流长，深受人们喜爱。月老通常被描绘成一位慈祥的白发老人，他手中的红线将两个相爱的人紧紧相连，无论相隔多远都能结为夫妻。有些地方还建了月老庙，人们在此祈求美好姻缘。中国传统婚礼常有新郎新娘共牵红绸带的仪式，象征月老牵红线，寓意婚姻美满。月老的传说承载着人们对美好爱情的向往和追求。",
+        "transEn": "In China, the legend of Yuelao has a long history and is deeply loved by people. Yuelao is usually depicted as a kind, white-haired old man whose red thread closely connects two lovers, enabling them to get married no matter how far apart they are. In some places, Yuelao temples have been built for people to pray for a happy marriage. Traditional Chinese weddings often feature a ceremony in which the bride and groom hold a red silk ribbon together, symbolizing the red thread tied by Yuelao and wishing for a blissful marriage. The legend of Yuelao carries people's longing for and pursuit of true love.",
+        "cohesion": "第 1 句介绍传说地位后，第 2 句用 Yuelao is usually depicted as... 紧承外貌与职责；第 3 句以 In some places 从神话转向现实庙宇习俗；第 4 句由“婚礼仪式”呼应“红线”意象；第 5 句以 The legend of Yuelao carries... 首尾呼应，总结其文化情感内核。",
+        "overview": {
+          "mainIdea": "中国月老传说与传统婚恋文化的介绍。全段围绕月老形象、红线寓意、月老庙祈愿、婚礼牵红绸习俗及情感寄托展开，语体平实生动。",
+          "tense": "以一般现在时为主（讲述流传至今的民间传说与传统婚俗），第 3 句“建了月老庙”用现在完成时 have been built 表示已建成并沿用至今。",
+          "glossary": "月老按原文括号提示固定译作 Yuelao；源远流长译作 has a long history；红线译作 red thread；月老庙译作 Yuelao temples；新郎新娘译作 the bride and groom；红绸带译作 red silk ribbon；向往和追求译作 longing for and pursuit of。"
+        },
+        "units": [
+          {
+            "seq": 1,
+            "sentenceCn": "在中国，月老（Yuelao）的传说源远流长，深受人们喜爱。",
+            "skeleton": "月老的传说源远流长且深受喜爱\n（主语策略：原句主语）\n地点状语 In China 置句首，主语 the legend of Yuelao，用 and 连接两个并列谓语 has a long history 和 is deeply loved by people。",
+            "subordination": "简单句并列谓语\n“源远流长”意译为 has a long history，与被动结构 is deeply loved by people 平行并列。",
+            "grammar": "专名\n按题干注释采用 Yuelao；“深受……喜爱”用被动语态 is deeply loved by...。",
+            "translationEn": "In China, the legend of Yuelao has a long history and is deeply loved by people."
+          },
+          {
+            "seq": 2,
+            "sentenceCn": "月老通常被描绘成一位慈祥的白发老人，他手中的红线将两个相爱的人紧紧相连，无论相隔多远都能结为夫妻。",
+            "skeleton": "月老被描绘成老人\n（主语策略：原句主语）\n主语 Yuelao，谓语 is usually depicted as a kind, white-haired old man。",
+            "subordination": "whose 定语从句 + 现在分词结果状语\n“他手中的红线……”用 whose red thread 引导定语从句紧跟 old man；“都能结为夫妻”降级为 enabling them to get married，并用 no matter how far apart they are 作让步状语。",
+            "grammar": "搭配\n“被描绘成……”用 be depicted as...；“无论多远”用 no matter how far apart they are。",
+            "translationEn": "Yuelao is usually depicted as a kind, white-haired old man whose red thread closely connects two lovers, enabling them to get married no matter how far apart they are."
+          },
+          {
+            "seq": 3,
+            "sentenceCn": "有些地方还建了月老庙，人们在此祈求美好姻缘。",
+            "skeleton": "月老庙被建起\n（主语策略：被动转化）\n将“建了月老庙”转为被动主干 Yuelao temples have been built，避免出现空泛主语。",
+            "subordination": "目的状语用 for sb. to do\n“人们在此祈求美好姻缘”转为不定式复合结构 for people to pray for a happy marriage。",
+            "grammar": "时态\n“建了”强调已经建成并留存至今，用现在完成时被动 have been built。\n搭配\n“祈求……”固定用 pray for...。",
+            "translationEn": "In some places, Yuelao temples have been built for people to pray for a happy marriage."
+          },
+          {
+            "seq": 4,
+            "sentenceCn": "中国传统婚礼常有新郎新娘共牵红绸带的仪式，象征月老牵红线，寓意婚姻美满。",
+            "skeleton": "传统婚礼常有仪式\n（主语策略：原句主语）\n主语 Traditional Chinese weddings，谓语 often feature，宾语 a ceremony。",
+            "subordination": "in which 定语从句 + 现在分词伴随状语\n“新郎新娘共牵红绸带的”译为 in which the bride and groom hold a red silk ribbon together 修饰 ceremony；后两层“象征……，寓意……”降级为并列现在分词短语 symbolizing ... and wishing for ...。",
+            "grammar": "词汇\n“新郎新娘”习惯顺序为 the bride and groom；“红绸带”译作 red silk ribbon。",
+            "translationEn": "Traditional Chinese weddings often feature a ceremony in which the bride and groom hold a red silk ribbon together, symbolizing the red thread tied by Yuelao and wishing for a blissful marriage."
+          },
+          {
+            "seq": 5,
+            "sentenceCn": "月老的传说承载着人们对美好爱情的向往和追求。",
+            "skeleton": "月老的传说承载着向往和追求\n（主语策略：原句主语）\n主语 The legend of Yuelao，谓语 carries，宾语 people's longing for and pursuit of true love。",
+            "subordination": "共享宾语结构\nlonging for 与 pursuit of 共用介词宾语 true love，避免重复。",
+            "grammar": "搭配\nlonging 搭配 for，pursuit 搭配 of，介词不可混用或省略。",
+            "translationEn": "The legend of Yuelao carries people's longing for and pursuit of true love."
+          }
+        ]
+      }
+    },
+    {
+      "id": "cet4-2026-12-2",
+      "level": "CET4",
+      "year": 2026,
+      "month": 12,
+      "setNo": 2,
+      "sessionLabel": "12月",
+      "title": "2026年12月 CET-4 第2套",
+      "writing": {
+        "topicSummary": "中国谚语「三个臭皮匠，赛过诸葛亮」与团队合作",
+        "directions": "For this part, you are allowed 30 minutes to write a short essay commenting on the Chinese saying \"三个臭皮匠，赛过诸葛亮\" (Three cobblers combined outwit Zhuge Liang). You can cite examples to illustrate the value of teamwork and collective wisdom. You should write at least 120 words but no more than 180 words.",
+        "openingSentence": "",
+        "essay": "There is a classic Chinese proverb, \"Three cobblers combined outwit Zhuge Liang.\" It vividly tells us that ordinary people working together can achieve far more than a single genius acting alone. In modern study and work, collective wisdom and teamwork remain crucial to success.\n\nTeamwork is powerful because it brings diverse skills and perspectives together. When facing a complex task, one person's energy and ideas are often limited. Through open discussion, teammates can spot mistakes early and inspire creative solutions. For instance, in our college innovation contest last year, our team divided the work clearly: one member wrote code, another designed the slides, and I handled the data analysis. By combining our strengths, we completed the project ahead of schedule and won a prize.\n\nIn short, unity creates strength. We should actively cooperate with others, respect different viewpoints, and make full use of collective wisdom to overcome challenges.",
+        "essayCn": "中国有句经典谚语：“三个臭皮匠，赛过诸葛亮。”它生动地告诉我们，普通人齐心协力往往能比单枪匹马的智者取得更大的成就。在现代学习与工作中，集体智慧与团队合作依然是成功的关键。\n\n团队合作之所以强大，是因为它能够汇聚不同的技能与视角。面对复杂任务时，个人的精力与思路往往有限；通过坦诚讨论，队友能够及早发现失误并激发出富有创意的方案。例如，在去年学校的创新竞赛中，我们小组分工明确：一名成员编写代码，另一名设计幻灯片，我负责数据分析。通过发挥各自优势，我们提前完成了项目并获得了奖项。\n\n简而言之，团结就是力量。我们应当积极与他人合作，尊重不同观点，并充分利用集体智慧去克服挑战。",
+        "breakdowns": [
+          "【第 1 段】 谚语破题+核心观点 。先给出“三个臭皮匠，赛过诸葛亮”的英文表达，随后用 It vividly tells us that ... 提炼“合作胜过单打独斗”，点明团队合作主题。",
+          "【第 2 段】 优势分析+创新竞赛分工实例 。阐述团队“汇聚不同技能、及早纠错”的价值后，以“创新竞赛中写代码/做幻灯片/数据分析的明确分工”为例，使论证生动可信。",
+          "【第 3 段】 总结升华+行动倡议 。以 In short, unity creates strength 收拢，呼吁尊重差异并善用集体智慧。"
+        ],
+        "paragraphGuides": [
+          "第 1 段 解释谚语内涵，提出“团队合作至关重要” 先译出谚语，再用通俗清晰的句子说明个人与集体的对比，引出主题。 引言句 There is a classic Chinese proverb, \"Three cobblers combined outwit Zhuge Liang.\" 解释句 It vividly tells us that ordinary people working together can achieve far more than ... 立场句 In modern study and work, collective wisdom and teamwork remain crucial to success.",
+          "第 2 段 说明合作优势并举校园小组分工例子 用原因解释 + 具体竞赛分工案例来展开正文主体段。 主题句 Teamwork is powerful because it brings diverse skills and perspectives together. 举例句 For instance, in our college innovation contest last year, our team divided the work clearly: ...",
+          "第 3 段 总结合作意义并呼吁落实行动 简明收束全文，突出“合作、尊重、共赢”。 总结句 In short, unity creates strength. 呼吁句 We should actively cooperate with others, respect different viewpoints, and ..."
+        ]
+      },
+      "translation": {
+        "category": "传统文化",
+        "topicSummary": "中国算盘与启智教育",
+        "topic": "第2套英语四级汉译英（段落翻译） · 中国传统算盘的结构与当代启智价值",
+        "sourceCn": "算盘（abacus）起源于中国，是世界上最古老的手动计算工具。它通常为木制框架，框内有多列算珠（beads），通过移动算珠完成运算。算盘操作简便，规则易学，计算速度快，曾在世界多个国家广为使用。如今，虽然电子计算器已普及，但算盘作为一种启发智力的工具，仍具有使用价值，可提升儿童的手脑协调和数学思维能力。有些地区已将其纳入小学课程。",
+        "transEn": "Originating in China, the abacus is the world's oldest manual calculating tool. It usually has a wooden frame containing multiple rows of beads, and calculations are performed by moving the beads. Easy to operate, simple to learn, and fast in calculation, the abacus was once widely used in many countries around the world. Today, although electronic calculators have become widespread, the abacus still holds practical value as a brain-boosting tool that improves children's hand-brain coordination and mathematical thinking skills. Some regions have already included it in primary school curricula.",
+        "cohesion": "全段按“起源地位→构造原理→历史流行→当代价值→教育应用”的时间与逻辑顺序展开：第 1、2 句用 the abacus / It 自然承接；第 3 句用形容词短语前置概括三大优点；第 4 句以 Today, although ... 实现从过去到现代的转折；第 5 句用 it 回指算盘收束全文。",
+        "overview": {
+          "mainIdea": "中国传统算盘的结构、历史地位与当代启智价值介绍。全段属于文化器物说明文，需准确处理“木制框架”“算珠”“手脑协调”等名词短语。",
+          "tense": "第 1、2 句及第 4 句陈述客观属性与现存价值用一般现在时；第 3 句“曾在……广为使用”用一般过去时 was once widely used；第 4 句“已普及”与第 5 句“已纳入”用现在完成时 have become / have already included。",
+          "glossary": "算盘与算珠按原文注释固定用 abacus 和 beads；手动计算工具译作 manual calculating tool；木制框架译作 wooden frame；电子计算器译作 electronic calculators；手脑协调译作 hand-brain coordination；小学课程译作 primary school curricula（或 courses）。"
+        },
+        "units": [
+          {
+            "seq": 1,
+            "sentenceCn": "算盘（abacus）起源于中国，是世界上最古老的手动计算工具。",
+            "skeleton": "算盘是世界上最古老的手动计算工具\n（主语策略：原句主语）\n主语 the abacus，系动词 is，表语 the world's oldest manual calculating tool。",
+            "subordination": "“起源于中国”降级为句首现在分词短语\n将“起源于中国”处理为 Originating in China 置于句首作状语，突出主干。",
+            "grammar": "搭配\noriginate in + 地点表示“起源于某地”，用主动分词 Originating in China。\n注释\n按原文括号提示使用 abacus。",
+            "translationEn": "Originating in China, the abacus is the world's oldest manual calculating tool."
+          },
+          {
+            "seq": 2,
+            "sentenceCn": "它通常为木制框架，框内有多列算珠（beads），通过移动算珠完成运算。",
+            "skeleton": "它有木制框架，运算通过移动算珠完成\n（主语策略：并列分句）\n前半句主语 It，谓语 usually has a wooden frame；后半句用被动语态 calculations are performed by moving the beads 避免主语混乱。",
+            "subordination": "“框内有多列算珠”降级为现在分词后置定语\n用 containing multiple rows of beads 直接修饰 frame，紧凑自然。",
+            "grammar": "注释\n按原文括号提示使用 beads；“木制框架”译作 wooden frame。",
+            "translationEn": "It usually has a wooden frame containing multiple rows of beads, and calculations are performed by moving the beads."
+          },
+          {
+            "seq": 3,
+            "sentenceCn": "算盘操作简便，规则易学，计算速度快，曾在世界多个国家广为使用。",
+            "skeleton": "算盘曾在多国广为使用\n（主语策略：原句主语）\n主语 the abacus，谓语 was once widely used in many countries around the world。",
+            "subordination": "三个特点凝练为句首形容词短语\n将“操作简便，规则易学，计算速度快”译作 Easy to operate, simple to learn, and fast in calculation 置句首作状语，结构工整。",
+            "grammar": "时态\n“曾在……”明确指过去曾广泛使用，用一般过去时被动 was once widely used。",
+            "translationEn": "Easy to operate, simple to learn, and fast in calculation, the abacus was once widely used in many countries around the world."
+          },
+          {
+            "seq": 4,
+            "sentenceCn": "如今，虽然电子计算器已普及，但算盘作为一种启发智力的工具，仍具有使用价值，可提升儿童的手脑协调和数学思维能力。",
+            "skeleton": "算盘仍具有使用价值\n（主语策略：原句主语）\nalthough 引导让步状语从句，主句为 the abacus still holds practical value as a brain-boosting tool。",
+            "subordination": "“可提升……”降级为定语从句\n用 that improves children's hand-brain coordination and mathematical thinking skills 修饰 tool，合并同一句内。",
+            "grammar": "连词\n英文中 although 与 but 不能同时出现，保留 although 即可。\n时态\n“已普及”用现在完成时 have become widespread。",
+            "translationEn": "Today, although electronic calculators have become widespread, the abacus still holds practical value as a brain-boosting tool that improves children's hand-brain coordination and mathematical thinking skills."
+          },
+          {
+            "seq": 5,
+            "sentenceCn": "有些地区已将其纳入小学课程。",
+            "skeleton": "有些地区已将其纳入小学课程\n（主语策略：原句主语）\n主语 Some regions，谓语 have already included，宾语 it，介词短语 in primary school curricula。",
+            "subordination": "简单句直译\n“将其纳入……”固定用 include ... in ...。",
+            "grammar": "时态\n“已”字提示现在完成时 have already included；“小学课程”可用 primary school curricula 或 courses。",
+            "translationEn": "Some regions have already included it in primary school curricula."
+          }
+        ]
+      }
+    },
+    {
+      "id": "cet4-2026-12-3",
+      "level": "CET4",
+      "year": 2026,
+      "month": 12,
+      "setNo": 3,
+      "sessionLabel": "12月",
+      "title": "2026年12月 CET-4 第3套",
+      "writing": {
+        "topicSummary": "中国俗语「三百六十行，行行出状元」与敬业成才",
+        "directions": "For this part, you are allowed 30 minutes to write a short essay commenting on the Chinese saying \"三百六十行，行行出状元\" (Every trade produces its own top expert). You can cite examples to illustrate that dedication and hard work can lead to excellence in any profession. You should write at least 120 words but no more than 180 words.",
+        "openingSentence": "",
+        "essay": "There is a popular Chinese saying, \"Among three hundred and sixty trades, every trade produces its own top expert.\" It means that every legitimate job deserves respect and offers a stage to shine, as long as we devote ourselves to it wholeheartedly.\n\nTrue excellence comes from passion and persistence rather than the social label of a job. Society operates smoothly thanks to people working in different fields, from scientists and teachers to skilled technicians and delivery riders. For example, a young chef in my hometown spent years practicing knife skills and experimenting with local ingredients. Through constant effort, he turned a small family eatery into a renowned restaurant. Stories like his prove that ordinary positions can also yield extraordinary achievements.\n\nIn conclusion, no matter what career we choose, we should take pride in our work and keep honing our skills. With dedication, anyone can become a master in their own field.",
+        "essayCn": "中国有句广为流传的俗语：“三百六十行，行行出状元。”它的意思是，每一份正当工作都值得尊重，只要我们全心全意投入，任何行业都能提供发光发热的舞台。\n\n真正的卓越源于热爱与坚持，而非职业的社会标签。社会之所以能够顺畅运转，离不开各行各业人们的辛勤付出，从科学家、教师到熟练技工和外卖骑手皆是如此。例如，我家乡的一位年轻厨师花了数年时间苦练刀工并钻研本地食材，通过不懈努力，把一家小小的家庭餐馆做成了远近闻名的餐厅。像他这样的故事证明，平凡的岗位同样能创造不凡的成就。\n\n总之，无论选择什么职业，我们都应当为自己的工作感到自豪，并不断打磨技能。只要足够专注，任何人都可以在自己的领域成为行家里手。",
+        "breakdowns": [
+          "【第 1 段】 俗语引入+平等职业观 。先给出“三百六十行，行行出状元”的英文表达，再用 It means that ... 阐明“正当职业皆应受尊重、专注即可出彩”的观点。",
+          "【第 2 段】 论理+家乡厨师成长实例 。对比“热爱与坚持”和“社会标签”，列举不同行业后，用“家乡年轻厨师苦练刀工把小店做成名店”的例子具体论证。",
+          "【第 3 段】 总结倡议+价值升华 。以 In conclusion 号召以工作为荣、持续打磨技能，回扣“become a master in their own field”。"
+        ],
+        "paragraphGuides": [
+          "第 1 段 译出俗语，点明“行行皆可成才”的核心道理 用常见俗语开头句引出题目，并解释其现实意义。 引言句 There is a popular Chinese saying, \"Among three hundred and sixty trades, every trade produces its own top expert.\" 阐释句 It means that every legitimate job deserves respect and offers a stage to shine...",
+          "第 2 段 阐述社会分工价值并举普通岗位成才实例 先点明社会离不开各行各业，再用一位厨师或技工的奋斗故事作支撑。 主题句 True excellence comes from passion and persistence rather than the social label of a job. 举例句 For example, a young chef in my hometown spent years practicing ... Through constant effort, he turned ... into ...",
+          "第 3 段 总结职业态度，呼吁专注精进 强调无论从事何种职业，都要保持自豪感与进取心。 总结句 In conclusion, no matter what career we choose, we should take pride in our work and keep honing our skills. 收束句 With dedication, anyone can become a master in their own field."
+        ]
+      },
+      "translation": {
+        "category": "传统文化",
+        "topicSummary": "一方有难，八方支援的传统美德",
+        "topic": "第3套英语四级汉译英（段落翻译） · 中华民族“一方有难，八方支援”互助精神",
+        "sourceCn": "\"一方有难，八方支援\"是中华民族的传统美德。古代遭遇灾难时，邻里间互相接济，齐心协力共渡难关。如今，这一美德得到广泛传承。每当地震、洪水等自然灾害来袭，政府会将救援物资迅速运往灾区，组织人员展开救援。同时，素不相识的人们也会纷纷伸出援手，捐款捐物，帮助受灾群众走出困境。这些都充分体现了中华民族团结一心战胜困难的精神。",
+        "transEn": "\"When trouble occurs in one place, help comes from all sides\" is a traditional virtue of the Chinese nation. In ancient times, when disasters struck, neighbors would help one another and work together to tide over difficulties. Today, this virtue has been widely carried forward. Whenever natural disasters such as earthquakes and floods strike, the government quickly delivers relief supplies to disaster-stricken areas and organizes personnel to carry out rescue operations. Meanwhile, complete strangers also lend a helping hand by donating money and goods to help affected residents out of hardship. All these fully demonstrate the Chinese nation's spirit of uniting as one to overcome difficulties.",
+        "cohesion": "第 1 句引出核心美德定义；第 2 句（In ancient times）与第 3 句（Today）构成古今对比；第 4 句（Whenever...）与第 5 句（Meanwhile...）分别从“政府救援”与“民间互助”两个侧面支撑第 3 句的“广泛传承”；第 6 句用 All these 总括全段升华主题。",
+        "overview": {
+          "mainIdea": "中华民族“一方有难，八方支援”传统美德的介绍。段落由古及今，通过政府快速救灾与民众捐助两个层面，展现团结互助的民族精神。",
+          "tense": "第 1、4、5、6 句陈述传统美德、常态化救灾机制与精神体现，用一般现在时；第 2 句“古代遭遇灾难时”用一般过去时（struck / would help）；第 3 句“如今，这一美德得到广泛传承”用现在完成时 has been widely carried forward。",
+          "glossary": "一方有难，八方支援译作 \"When trouble occurs in one place, help comes from all sides\"；传统美德译作 traditional virtue；共渡难关译作 tide over difficulties；救援物资译作 relief supplies；灾区译作 disaster-stricken areas；素不相识的人译作 complete strangers；伸出援手译作 lend a helping hand；团结一心译作 uniting as one。"
+        },
+        "units": [
+          {
+            "seq": 1,
+            "sentenceCn": "\"一方有难，八方支援\"是中华民族的传统美德。",
+            "skeleton": "“一方有难，八方支援”是传统美德\n（主语策略：原句主语）\n主语用英文引号谚语 \"When trouble occurs in one place, help comes from all sides\"，系动词 is，表语 a traditional virtue of the Chinese nation。",
+            "subordination": "简单主系表结构\n注意将英文谚语整体作为主语，谓语系动词用单数 is。",
+            "grammar": "词汇\n“中华民族”规范译作 the Chinese nation；“传统美德”译作 traditional virtue。",
+            "translationEn": "\"When trouble occurs in one place, help comes from all sides\" is a traditional virtue of the Chinese nation."
+          },
+          {
+            "seq": 2,
+            "sentenceCn": "古代遭遇灾难时，邻里间互相接济，齐心协力共渡难关。",
+            "skeleton": "邻里间互相接济并齐心协力共渡难关\n（主语策略：原句主语）\n时间状语 In ancient times 与 when disasters struck 置句首，主语 neighbors，谓语 would help one another and work together。",
+            "subordination": "目的状语用不定式\n“共渡难关”作为共同努力的目的，用 to tide over difficulties 置于句末。",
+            "grammar": "时态\n古代习惯性做法用 would + 动词原形（would help ... and work together），从句用一般过去时 struck。",
+            "translationEn": "In ancient times, when disasters struck, neighbors would help one another and work together to tide over difficulties."
+          },
+          {
+            "seq": 3,
+            "sentenceCn": "如今，这一美德得到广泛传承。",
+            "skeleton": "这一美德得到广泛传承\n（主语策略：原句主语）\n主语 this virtue，谓语 has been widely carried forward。",
+            "subordination": "简单句被动语态\n“传承美德”常用 carry forward，美德作主语需用被动结构。",
+            "grammar": "时态\n从古至今延续至今的状态，用现在完成时被动 has been widely carried forward。",
+            "translationEn": "Today, this virtue has been widely carried forward."
+          },
+          {
+            "seq": 4,
+            "sentenceCn": "每当地震、洪水等自然灾害来袭，政府会将救援物资迅速运往灾区，组织人员展开救援。",
+            "skeleton": "政府运送物资并组织人员\n（主语策略：原句主语）\nWhenever 引导时间状语从句，主句主语 the government，用 and 连接两个并列谓语 quickly delivers ... and organizes ...。",
+            "subordination": "举例嵌入 + 目的不定式\n“地震、洪水等”用 such as earthquakes and floods 嵌入；“展开救援”用不定式 to carry out rescue operations 作目的状语。",
+            "grammar": "搭配\n“救援物资”译作 relief supplies；“灾区”译作 disaster-stricken areas；“展开救援”用 carry out rescue operations。",
+            "translationEn": "Whenever natural disasters such as earthquakes and floods strike, the government quickly delivers relief supplies to disaster-stricken areas and organizes personnel to carry out rescue operations."
+          },
+          {
+            "seq": 5,
+            "sentenceCn": "同时，素不相识的人们也会纷纷伸出援手，捐款捐物，帮助受灾群众走出困境。",
+            "skeleton": "素不相识的人们伸出援手\n（主语策略：原句主语）\n主语 complete strangers，谓语 also lend a helping hand。",
+            "subordination": "方式状语 by doing + 目的状语 to do\n“捐款捐物”降级为方式状语 by donating money and goods，“帮助受灾群众走出困境”降级为目的状语 to help affected residents out of hardship。",
+            "grammar": "词汇\n“素不相识的人们”意译为 complete strangers 简洁地道；“捐款捐物”译作 donate money and goods。",
+            "translationEn": "Meanwhile, complete strangers also lend a helping hand by donating money and goods to help affected residents out of hardship."
+          },
+          {
+            "seq": 6,
+            "sentenceCn": "这些都充分体现了中华民族团结一心战胜困难的精神。",
+            "skeleton": "这些体现了民族精神\n（主语策略：原句主语）\n主语 All these，谓语 fully demonstrate，宾语 the Chinese nation's spirit。",
+            "subordination": "of doing 后置定语\n“团结一心战胜困难的”处理为 of uniting as one to overcome difficulties 修饰 spirit。",
+            "grammar": "搭配\n“充分体现”用 fully demonstrate；“团结一心”用 unite as one。",
+            "translationEn": "All these fully demonstrate the Chinese nation's spirit of uniting as one to overcome difficulties."
+          }
+        ]
+      }
+    },
     {
       "id": "cet4-2026-06-1",
       "level": "CET4",
@@ -6474,6 +6725,257 @@
             "subordination": "因此→Therefore关联词；扩展→进行时强调趋势句首 因此 是承接上文的因果关联词，译 Therefore 放句首并加逗号。\"快递业在中国扩展\"作 that 从句：the courier industry is expanding in China，用现在进行时强调\"正在扩张\"的趋势(也可用一般现在时 expands)。",
             "grammar": "时态时态：回指全篇基调，主句 It is、从句 is expanding 都用现在时(进行时也是现在范畴)，作收尾的常态结论。形式主语搭配搭配：no surprise 是名词短语用 It is no surprise that；若用形容词则是 It is not surprising that，两种别混搭成 It is no surprising。冠词冠词：特指快递这个行业→the courier industry，the 不能漏。",
             "translationEn": "Therefore, it is no surprise that the courier industry is expanding in China."
+          }
+        ]
+      }
+    },
+    {
+      "id": "2026-12-1",
+      "level": "CET6",
+      "year": 2026,
+      "month": 12,
+      "setNo": 1,
+      "sessionLabel": "12月",
+      "title": "2026年12月 CET-6 第1套",
+      "writing": {
+        "topicSummary": "熟练掌握英语的大学生向世界介绍中国 (telling China's stories)",
+        "directions": "Directions: For this part, you're allowed 30 minutes to write an essay that begins with the sentence: \"It's generally acknowledged that with a high proficiency of English, college students are better able to present a true and full picture of China to the world.\" You can make comments, cite examples or use your personal experiences to develop your essay. You should write at least 150 words but no more than 200 words, not included the sentence given.",
+        "openingSentence": "It's generally acknowledged that with a high proficiency of English, college students are better able to present a true and full picture of China to the world.",
+        "essay": "It's generally acknowledged that with a high proficiency of English, college students are better able to present a true and full picture of China to the world. As global exchanges deepen, international audiences are eager to understand China's daily life, cultural heritage, and modern achievements beyond brief headlines. Strong English skills enable young Chinese to serve as credible, articulate bridges across cultures.\n\nTo communicate effectively, students need both linguistic accuracy and genuine cultural understanding. Instead of relying on stiff slogans, they can share vivid personal stories about campus life, local cuisines, or technological innovations in everyday society. For example, during an international student forum at my university last semester, a friend of mine explained the spirit of traditional Chinese festivals by introducing how her family prepares handmade dumplings and writes spring couplets. Her warm and natural storytelling sparked lively discussions among foreign peers, who remarked that China felt far more relatable than they had imagined.\n\nIn short, mastering English is not merely an academic requirement, but a vital tool for cross-cultural dialogue. By combining fluent expression with sincerity and depth, college students can help the world see a vivid, multifaceted China.",
+        "essayCn": "人们普遍认为，具备较高的英语水平后，大学生能够更好地向世界展现一个真实、全面的中国。随着全球交流的不断加深，国际受众渴望超越简短的新闻标题，去了解中国的日常生活、文化遗产与现代成就。扎实的英语能力使中国青年能够成为可信且善于表达的跨文化桥梁。\n\n为了实现有效沟通，学生既需要语言上的准确表达，也需要真诚的文化理解。他们不必依赖生硬的口号，而可以分享关于校园生活、地方美食或日常社会中科技创新的鲜活个人故事。例如，上学期在我校举办的国际学生论坛上，我的一位朋友通过介绍家人如何包手工饺子和写春联，生动阐释了中国传统节日的精神内涵。她温暖自然的讲述激发了外国同伴的热烈讨论，他们感慨中国比想象中更加亲切可感。\n\n简而言之，掌握英语不仅是一项学业要求，更是开展跨文化对话的重要工具。通过将流畅的表达与真诚和深度相结合，大学生能够帮助世界看到一个生动、立体的中国。",
+        "breakdowns": [
+          "【第 1 段】 照抄首句并点明跨文化桥梁作用 。首句原样保留 It's generally acknowledged that ...，随后从全球受众的信息需求切入，指出熟练的英语能力让大学生能充当 credible, articulate bridges across cultures。",
+          "【第 2 段】 沟通原则+国际学生论坛鲜活案例 。本段先指出不能只靠生硬口号（stiff slogans），而应讲好生活故事，再以“上学期校园论坛上朋友用包饺子和写春联讲中国节日”的具体事例落地，自然回应个人经历与例证要求。",
+          "【第 3 段】 重新定义英语价值+收束升华 。用 not merely an academic requirement, but a vital tool 提升立意，最后用 By combining fluent expression with sincerity and depth 呼应首句“true and full picture of China”。"
+        ],
+        "paragraphGuides": [
+          "第 1 段 承接首句，说明高水平英语为何能帮助展现真实全面的中国 照抄首句后，补充国际受众对真实日常与文化成就的好奇，点出青年学子的跨文化桥梁定位。 照抄首句 It's generally acknowledged that with a high proficiency of English, college students are better able to present a true and full picture of China to the world. 需求背景 As global exchanges deepen, international audiences are eager to understand ... 作用定位 Strong English skills enable young Chinese to serve as ...",
+          "第 2 段 阐述“去口号化”讲故事策略并举校园论坛实例 强调语言准确与文化理解并重，用一个贴近生活的节日/饮食小故事体现亲和力。 主题句 To communicate effectively, students need both linguistic accuracy and genuine cultural understanding. 方式对比 Instead of relying on stiff slogans, they can share vivid personal stories about ... 校园实例 For example, during an international student forum at my university last semester, a friend of mine explained ...",
+          "第 3 段 升华英语学习意义，回扣“展现立体中国” 用递进结构总结英语的对话价值，鼓励流利度与真诚深度并重。 递进总结句 In short, mastering English is not merely an academic requirement, but a vital tool for cross-cultural dialogue. 展望收束句 By combining fluent expression with sincerity and depth, college students can help the world see a vivid, multifaceted China."
+        ]
+      },
+      "translation": {
+        "category": "社会民生",
+        "topicSummary": "脱贫攻坚与消除绝对贫困",
+        "topic": "第1套英语六级汉译英（段落翻译） · 中国脱贫攻坚战历程与世界减贫贡献",
+        "sourceCn": "2012年，中国开启了一场规模空前的脱贫攻坚战。自此，中国政府大力推进贫困地区的基础设施建设，显著改善了这些地区的生产生活条件。与此同时，工作队进驻贫困村，摸清每家每户的贫困根源，实施精准帮扶。通过提供免费技能培训，帮助村民掌握致富本领。各地还因地制宜发展特色产业，不断拓宽村民稳定增收的渠道。通过一系列有力措施，中国到2020年底完成了消除绝对贫困的艰巨任务，为全球减贫事业贡献了中国智慧。",
+        "transEn": "In 2012, China launched an unprecedented battle against poverty. Since then, the Chinese government has vigorously promoted infrastructure development in impoverished areas, significantly improving local production and living conditions. Meanwhile, task forces were stationed in poor villages to identify the root causes of poverty for each household and provide targeted assistance. By offering free skills training, they helped villagers acquire the ability to achieve prosperity. Various localities also developed distinctive local industries tailored to local conditions, continuously broadening channels for villagers to steadily increase their incomes. Through a series of effective measures, China accomplished the arduous task of eradicating absolute poverty by the end of 2020, contributing Chinese wisdom to global poverty reduction.",
+        "cohesion": "第 1 句用 In 2012 点明时间起点；第 2 句承接原文“自此”译作 Since then 衔接后续长期举措；第 3 句以 Meanwhile 引出驻村精准帮扶；第 4 句用代词 they 回指第 3 句的 task forces（工作队）解决中文无主句；第 5 句以 Various localities also... 呼应前文并展开产业增收；第 6 句以 Through a series of effective measures 总括并落脚 2020 年底的历史性成就。",
+        "overview": {
+          "mainIdea": "中国脱贫攻坚战历程与世界减贫贡献的叙事性说明。全段按时间线介绍 2012 年启动脱贫攻坚后的基础设施建设、驻村精准帮扶、技能培训、特色产业以及 2020 年底消除绝对贫困的成就，属典型的时政民生类翻译。",
+          "tense": "以一般过去时为主，局部使用现在完成时。句 1“2012年开启”、句 3 驻村帮扶、句 4 技能培训、句 5 发展产业及句 6“到2020年底完成了”均发生在过去明确时间段内，用一般过去时（launched / were stationed / helped / developed / accomplished）；句 2“自此（Since then）……大力推进”强调自 2012 年起持续推进并取得显著改善，用现在完成时 has vigorously promoted（亦可用一般过去时保持叙事统一）。",
+          "glossary": "脱贫攻坚战译作 battle against poverty（规模空前的：unprecedented）；基础设施建设译作 infrastructure development；贫困地区译作 impoverished areas；精准帮扶译作 targeted assistance；因地制宜译作 tailored to local conditions；特色产业译作 distinctive local industries；消除绝对贫困译作 eradicating absolute poverty；全球减贫事业译作 global poverty reduction。"
+        },
+        "units": [
+          {
+            "seq": 1,
+            "sentenceCn": "2012年，中国开启了一场规模空前的脱贫攻坚战。",
+            "skeleton": "中国开启了脱贫攻坚战\n（主语策略：原句主语）\n时间状语 In 2012 置句首，主语 China，谓语 launched，宾语 an unprecedented battle against poverty。",
+            "subordination": "简单句直译，“规模空前”凝练为前置形容词\n将“规模空前的”直接译为形容词 unprecedented 置于 battle 前，无需另拆从句，句子干净有力。",
+            "grammar": "时态\n2012 年为明确过去时间，谓语动词用一般过去时 launched。\n搭配\n“开启……战役/攻坚战”常用 launch a battle against...。",
+            "translationEn": "In 2012, China launched an unprecedented battle against poverty."
+          },
+          {
+            "seq": 2,
+            "sentenceCn": "自此，中国政府大力推进贫困地区的基础设施建设，显著改善了这些地区的生产生活条件。",
+            "skeleton": "中国政府大力推进基础设施建设\n（主语策略：原句主语）\n主语 the Chinese government，谓语 has vigorously promoted，宾语 infrastructure development in impoverished areas。",
+            "subordination": "“显著改善了……”降级为现在分词结果状语\n基础设施推进直接带来条件改善，降级为 significantly improving local production and living conditions 挂于句末，避免重复出现“这些地区”。",
+            "grammar": "原文衔接处理\n原文使用“自此”，承接 2012 年启动节点引出后续持续举措，直接译作 Since then 顺畅自然。\n时态\n配合 Since then，主句采用现在完成时 has vigorously promoted。",
+            "translationEn": "Since then, the Chinese government has vigorously promoted infrastructure development in impoverished areas, significantly improving local production and living conditions."
+          },
+          {
+            "seq": 3,
+            "sentenceCn": "与此同时，工作队进驻贫困村，摸清每家每户的贫困根源，实施精准帮扶。",
+            "skeleton": "工作队进驻贫困村\n（主语策略：原句主语）\n主语 task forces，谓语用被动语态 were stationed in poor villages（“进驻/被派驻”用被动更地道）。",
+            "subordination": "后两项动作合为不定式目的状语\n“摸清贫困根源”与“实施精准帮扶”是驻村的目的，合并为 to identify the root causes of poverty for each household and provide targeted assistance。",
+            "grammar": "词义\n“工作队”译作 task forces（复数）；“贫困根源”译作 the root causes of poverty；“精准帮扶”固定译作 targeted assistance。\n时态\n记叙过往脱贫历程，用一般过去时 were stationed。",
+            "translationEn": "Meanwhile, task forces were stationed in poor villages to identify the root causes of poverty for each household and provide targeted assistance."
+          },
+          {
+            "seq": 4,
+            "sentenceCn": "通过提供免费技能培训，帮助村民掌握致富本领。",
+            "skeleton": "他们帮助村民掌握致富本领\n（主语策略：补出承接主语）\n中文为无主句，英文必须补出主语 they（回指上句 task forces），谓语 helped，宾语 villagers，宾补 acquire the ability to achieve prosperity。",
+            "subordination": "方式状语前置\n“通过提供免费技能培训”译作介词短语 By offering free skills training 置于句首，与主句紧凑衔接。",
+            "grammar": "搭配\nhelp sb. do sth. 中不定式符号 to 可省；“致富本领”意译为 the ability to achieve prosperity（或 skills to lift themselves out of poverty）。\n单复数\nskills training 中 skills 常用复数修饰 training。",
+            "translationEn": "By offering free skills training, they helped villagers acquire the ability to achieve prosperity."
+          },
+          {
+            "seq": 5,
+            "sentenceCn": "各地还因地制宜发展特色产业，不断拓宽村民稳定增收的渠道。",
+            "skeleton": "各地发展特色产业\n（主语策略：原句主语）\n主语 Various localities，谓语 also developed，宾语 distinctive local industries。",
+            "subordination": "“因地制宜”转为后置分词定语，“不断拓宽……”转为结果状语\n“因地制宜”译作 tailored to local conditions 紧跟 industries 后；“不断拓宽……”降级为 continuously broadening channels for villagers to steadily increase their incomes。",
+            "grammar": "词汇\n“因地制宜”在六级高频译法为 tailored to local conditions / in light of local conditions；“稳定增收”译作 steadily increase their incomes（或 achieve steady income growth）。",
+            "translationEn": "Various localities also developed distinctive local industries tailored to local conditions, continuously broadening channels for villagers to steadily increase their incomes."
+          },
+          {
+            "seq": 6,
+            "sentenceCn": "通过一系列有力措施，中国到2020年底完成了消除绝对贫困的艰巨任务，为全球减贫事业贡献了中国智慧。",
+            "skeleton": "中国完成了消除绝对贫困的任务\n（主语策略：原句主语）\n方式状语 Through a series of effective measures 置句首，主语 China，谓语 accomplished，宾语 the arduous task of eradicating absolute poverty，时间状语 by the end of 2020。",
+            "subordination": "“为世界减贫事业贡献了中国智慧”降级为现在分词结果状语\n译作 contributing Chinese wisdom to global poverty reduction，自然体现国内成就对世界减贫的贡献。",
+            "grammar": "时态\n“到2020年底完成了”是站在当下回望 2020 年节点已完成的既成事实，用一般过去时 accomplished。\n搭配\n“艰巨任务”译作 arduous task；“消除绝对贫困”译作 eradicating absolute poverty；contribute A to B（为 B 贡献 A）。",
+            "translationEn": "Through a series of effective measures, China accomplished the arduous task of eradicating absolute poverty by the end of 2020, contributing Chinese wisdom to global poverty reduction."
+          }
+        ]
+      }
+    },
+    {
+      "id": "2026-12-2",
+      "level": "CET6",
+      "year": 2026,
+      "month": 12,
+      "setNo": 2,
+      "sessionLabel": "12月",
+      "title": "2026年12月 CET-6 第2套",
+      "writing": {
+        "topicSummary": "大学学科竞争与快速发展的科技 (evolving technologies)",
+        "directions": "Directions: For this part, you're allowed 30 minutes to write an essay that begins with the sentence: \"Nowadays, college students of every academic discipline face the challenge of keeping in pace with rapidly evolving technologies.\" You can make comments, cite examples or use your personal experiences to develop your essay. You should write at least 150 words but no more than 200 words, not included the sentence given.",
+        "openingSentence": "Nowadays, college students of every academic discipline face the challenge of keeping in pace with rapidly evolving technologies.",
+        "essay": "Nowadays, college students of every academic discipline face the challenge of keeping in pace with rapidly evolving technologies. Artificial intelligence, data analytics, and automation are reshaping industries at an unprecedented speed. Consequently, relying solely on traditional textbook knowledge is no longer sufficient for students who wish to stay competitive.\n\nTo meet this challenge, undergraduates should adopt a mindset of lifelong learning and interdisciplinary exploration. Take my own major, mechanical engineering, as an example. Many classmates now voluntarily take online courses in Python and machine learning so they can analyze sensor data and optimize designs more efficiently. Likewise, humanities students can use digital archives and text-mining tools to uncover historical patterns that manual reading might overlook. By bridging their core subjects with emerging tools, students turn technological disruption into a practical advantage.\n\nIn conclusion, rapid technological change should be viewed not as a threat, but as an opportunity for growth. Only by remaining curious, updating their skill sets, and embracing cross-disciplinary collaboration can college students thrive in an increasingly dynamic world.",
+        "essayCn": "如今，各个学科的大学生都面临着跟上快速发展的科技步伐的挑战。人工智能、数据分析和自动化正以前所未有的速度重塑各行各业。因此，对于希望保持竞争力的学生而言，仅仅依靠传统的课本知识已经不再足够。\n\n为了应对这一挑战，大学生应当树立终身学习和跨学科探索的思维方式。以我自己的专业机械工程为例，现在许多同学主动在网上学习 Python 和机器学习课程，以便更高效地分析传感器数据并优化设计方案。同样，人文学科的学生也可以利用数字档案库和文本挖掘工具，发掘人工阅读容易忽略的历史规律。通过将核心专业与新兴工具结合，学生能把技术变革转化为实际优势。\n\n总之，快速的技术变革不应被视为威胁，而应被看作促进成长的契机。大学生唯有保持好奇心、持续更新技能体系并拥抱跨学科合作，才能在日益充满变化的世界中脱颖而出。",
+        "breakdowns": [
+          "【第 1 段】 照抄首句并点明传统学习的局限 。首句原封不动保留题干给定的句子，随后用 Artificial intelligence, data analytics, and automation 具体展开“快速发展的科技”，最后以 relying solely on traditional textbook knowledge is no longer sufficient 亮明“必须主动升级能力”的核心立场。",
+          "【第 2 段】 工科与文科双例证+跨学科融合策略 。本段先用 To meet this challenge 提出“终身学习与跨学科探索”总论点，接着结合机械工程学生学 Python/机器学习与文科生用数字档案/文本挖掘工具两个具体例证，回应题干“every academic discipline”的全面视角。",
+          "【第 3 段】 辩证升华+倒装句收束 。本段以 not as a threat, but as an opportunity 给出积极定调，再用 Only by ... can college students ... 部分倒装句式串联好奇心、技能更新与跨学科合作，收束全文。"
+        ],
+        "paragraphGuides": [
+          "第 1 段 承接首句，解释“全学科”面临的技术冲击与单靠课本的不足 用题干首句开篇后，点出 AI 与自动化重塑行业的现实，指出仅靠课本难以保持竞争力。 照抄首句 Nowadays, college students of every academic discipline face the challenge of keeping in pace with rapidly evolving technologies. 展开背景 Artificial intelligence, data analytics, and automation are reshaping industries at an unprecedented speed. 点明不足 Consequently, relying solely on traditional textbook knowledge is no longer sufficient...",
+          "第 2 段 结合个人专业与跨学科案例，给出具体应对方案 围绕 cite examples or use your personal experiences，分别从理工科与人文学科举例说明如何把新技术融入本专业。 主题句 To meet this challenge, undergraduates should adopt a mindset of lifelong learning and interdisciplinary exploration. 个人/专业举例 Take my own major, ..., as an example. Many classmates now voluntarily take online courses in ... 对比补充 Likewise, humanities students can use ... to uncover ...",
+          "第 3 段 总结立场并提出行动呼吁 将技术变化定性为成长契机，以倒装句收尾提升书面感。 总结句 In conclusion, rapid technological change should be viewed not as a threat, but as an opportunity for growth. 倒装升华句 Only by remaining curious, updating their skill sets, and embracing ... can college students thrive in ..."
+        ]
+      },
+      "translation": {
+        "category": "经济发展",
+        "topicSummary": "旅游强国建设规划",
+        "topic": "第2套英语六级汉译英（段落翻译） · 2025年中国旅游强国建设规划与文旅发展",
+        "sourceCn": "2025年中国政府颁布了旅游强国建设规划，绘就了未来五年旅游业发展的清晰路线图。规划坚持惠民原则，让人们有更多机会享受旅游发展成果。规划还强调推进新技术应用，将绿色发展理念融入旅游开发和运营全过程。政府还将持续优化免签（visa-free）政策，积极开辟新的国际航线，以吸引更多海外游客。规划的实施不仅能满足广大民众对美好生活的向往，促进国家的经济发展，同时也向世界展示多姿多彩的中华文化。",
+        "transEn": "In 2025, the Chinese government issued a plan for building a tourism powerhouse, charting a clear roadmap for the development of the tourism industry over the next five years. The plan upholds the principle of benefiting the people, giving citizens greater opportunities to enjoy the fruits of tourism development. It also emphasizes promoting the application of new technologies and integrating the concept of green development into the entire process of tourism development and operation. In addition, the government will continue to optimize visa-free policies and actively open new international air routes to attract more overseas tourists. The implementation of this plan will not only satisfy the public's aspiration for a better life and boost national economic growth, but also showcase colorful Chinese culture to the world.",
+        "cohesion": "第 1 句引入规划后，第 2 句主语用 The plan 锁定，第 3 句顺承改用代词 It also emphasizes...，避免连续三句重复同一主语；第 4 句主语切换为“政府”，句首加 In addition 标明政策举措的递进；第 5 句以 The implementation of this plan 收拢全段实施成效，形成“颁布规划→核心原则→技术与绿色理念→涉外政策→综合意义”的完整闭环。",
+        "overview": {
+          "mainIdea": "2025年中国旅游强国建设规划的政策解读与意义介绍。段落依次交代规划颁布背景、惠民原则、科技与绿色理念、免签与航线政策以及综合效益，属于正式的政策公文型汉译英，动词应选用 issue、uphold、emphasize、optimize 等书面高频词。",
+          "tense": "过去时、现在时与将来时依时间轴分工。句 1 有明确过去时间“2025年”，谓语“颁布”用一般过去时 issued；句 2、句 3 阐述规划本身的原则与核心内容，用一般现在时 upholds / emphasizes；句 4“还将”和句 5 展望规划实施后的成效，均用一般将来时 will continue / will not only satisfy。",
+          "glossary": "旅游强国建设规划译作 a plan for building a tourism powerhouse；路线图译作 roadmap；惠民原则译作 the principle of benefiting the people；免签政策按原文括号提示固定用 visa-free policies；国际航线译作 international air routes；美好生活的向往译作 aspiration for a better life。"
+        },
+        "units": [
+          {
+            "seq": 1,
+            "sentenceCn": "2025年中国政府颁布了旅游强国建设规划，绘就了未来五年旅游业发展的清晰路线图。",
+            "skeleton": "中国政府颁布了规划\n（主语策略：原句主语）\n时间状语 In 2025 置句首，主语 the Chinese government，谓语 issued，宾语 a plan for building a tourism powerhouse。",
+            "subordination": "“绘就了……”降级为现在分词伴随/结果状语\n“绘就清晰路线图”是规划颁布自带的结果，降级为 charting a clear roadmap for ... 置于主句后，避免与前面用 and 硬连。",
+            "grammar": "时态\n2025 年为过去时间点，主句谓语用一般过去时 issued。\n词汇\n“旅游强国”译为 a tourism powerhouse；“未来五年”规范表达为 over the next five years。",
+            "translationEn": "In 2025, the Chinese government issued a plan for building a tourism powerhouse, charting a clear roadmap for the development of the tourism industry over the next five years."
+          },
+          {
+            "seq": 2,
+            "sentenceCn": "规划坚持惠民原则，让人们有更多机会享受旅游发展成果。",
+            "skeleton": "规划坚持惠民原则\n（主语策略：原句主语）\n主语 The plan，谓语 upholds，宾语 the principle of benefiting the people。",
+            "subordination": "“让人们有更多机会……”降级为现在分词状语\n后半句说明坚持该原则带来的直接效果，译为 giving citizens greater opportunities to enjoy the fruits of tourism development，紧扣前句。",
+            "grammar": "搭配\n“坚持……原则”用 uphold the principle of...；“享受……成果”常用 enjoy the fruits of... 或 share in the benefits of...。\n词性\n“惠民”作定语修饰原则，转为动名词短语 of benefiting the people。",
+            "translationEn": "The plan upholds the principle of benefiting the people, giving citizens greater opportunities to enjoy the fruits of tourism development."
+          },
+          {
+            "seq": 3,
+            "sentenceCn": "规划还强调推进新技术应用，将绿色发展理念融入旅游开发和运营全过程。",
+            "skeleton": "规划强调两项并列举措\n（主语策略：代词回指）\n主语用 It 回指 The plan，谓语 also emphasizes，后接两个并列的动名词短语作宾语。",
+            "subordination": "双动名词短语并列\n“推进新技术应用”译作 promoting the application of new technologies，“将绿色发展理念融入……全过程”译作 integrating the concept of green development into the entire process of...，两者用 and 连接。",
+            "grammar": "搭配\n“将……融入……”用 integrate ... into ...；“旅游开发和运营”可合用 tourism development and operation。\n时态\n陈述规划文本的既定内容，保持一般现在时 emphasizes。",
+            "translationEn": "It also emphasizes promoting the application of new technologies and integrating the concept of green development into the entire process of tourism development and operation."
+          },
+          {
+            "seq": 4,
+            "sentenceCn": "政府还将持续优化免签（visa-free）政策，积极开辟新的国际航线，以吸引更多海外游客。",
+            "skeleton": "政府将优化政策并开辟航线\n（主语策略：原句主语）\n句首补 In addition 衔接，主语 the government，谓语 will continue to optimize ... and actively open ...。",
+            "subordination": "目的状语用不定式收束\n“以吸引更多海外游客”直接用不定式短语 to attract more overseas tourists 置于句末，清晰表达政策目的。",
+            "grammar": "注释沿用\n“免签”必须采用题干提供的 visa-free，译作 visa-free policies。\n时态\n“还将”提示未来动作，用一般将来时 will continue to optimize...。",
+            "translationEn": "In addition, the government will continue to optimize visa-free policies and actively open new international air routes to attract more overseas tourists."
+          },
+          {
+            "seq": 5,
+            "sentenceCn": "规划的实施不仅能满足广大民众对美好生活的向往，促进国家的经济发展，同时也向世界展示多姿多彩的中华文化。",
+            "skeleton": "规划的实施不仅能……，同时也……\n（主语策略：原句主语）\n主语 The implementation of this plan，谓语用 not only ... but also ... 骨架串联三大并列成效。",
+            "subordination": "三大成效在 not only ... but also ... 内工整分布\nnot only 后接两个并列动词短语 satisfy ... and boost ...，but also 后接 showcase colorful Chinese culture to the world，结构平衡有力。",
+            "grammar": "搭配\n“满足……向往”译作 satisfy the public's aspiration for a better life；“促进经济发展”译作 boost national economic growth；“展示多姿多彩的中华文化”用 showcase colorful Chinese culture。\n时态\n表预期效果，使用 will not only...。",
+            "translationEn": "The implementation of this plan will not only satisfy the public's aspiration for a better life and boost national economic growth, but also showcase colorful Chinese culture to the world."
+          }
+        ]
+      }
+    },
+    {
+      "id": "2026-12-3",
+      "level": "CET6",
+      "year": 2026,
+      "month": 12,
+      "setNo": 3,
+      "sessionLabel": "12月",
+      "title": "2026年12月 CET-6 第3套",
+      "writing": {
+        "topicSummary": "大学生个人潜力与社会发展需求 (personal aspiration & societal needs)",
+        "directions": "Directions: For this part, you're allowed 30 minutes to write an essay that begins with the sentence: \"College students are increasingly aware that they can realize greatest potentials if they align their personal aspiration with broader needs of society.\" You can make comments, cite examples or use your personal experiences to develop your essay. You should write at least 150 words but no more than 200 words, not included the sentence given.",
+        "openingSentence": "College students are increasingly aware that they can realize greatest potentials if they align their personal aspiration with broader needs of society.",
+        "essay": "College students are increasingly aware that they can realize greatest potentials if they align their personal aspiration with broader needs of society. Rather than pursuing isolated career goals, young people are beginning to see that individual fulfillment and social progress reinforce each other. When personal talent serves real public challenges, ambition gains lasting meaning.\n\nThere are abundant ways to build this connection during university years. For instance, students majoring in environmental science can join rural water-quality surveys instead of confining their research to laboratories. Similarly, medical and education majors who volunteer in underdeveloped regions often discover strengths they never knew they possessed. A senior from my university, who originally planned to enter a commercial tech firm, chose to develop accessible learning software for visually impaired children after a summer camp. His project not only transformed hundreds of classrooms, but also won national innovation awards.\n\nTherefore, universities and students alike should encourage career planning that looks beyond narrow self-interest. By rooting personal dreams in social responsibility, young graduates can unlock deeper motivation and make enduring contributions to the community.",
+        "essayCn": "大学生越来越意识到，如果将个人志向与更广泛的社会需求相结合，就能发挥出最大的潜能。年轻人不再只追求孤立的职业目标，而是逐渐认识到个人成就与社会进步相辅相成。当个人才华服务于真实的公共难题时，抱负便获得了持久的意义。\n\n在大学期间，有很多方式可以建立这种联系。例如，环境科学专业的学生可以参与农村水质调研，而不是把研究局限在实验室里。同样，前往欠发达地区支医支教的医学和师范专业学生，往往会发现自己此前未曾察觉的优势。我所在大学的一位学长原本计划进入商业科技公司，但在一次夏令营后，他选择为视障儿童开发无障碍学习软件。他的项目不仅改变了数百间教室，也赢得了国家级创新奖项。\n\n因此，高校和学生都应当鼓励超越狭隘私利的职业规划。通过将个人梦想扎根于社会责任，年轻毕业生能够激发更深层的动力，并为社会做出持久贡献。",
+        "breakdowns": [
+          "【第 1 段】 照抄首句并阐释个人与社会的共生关系 。首句完整复制题干指定开头，随后用 Rather than pursuing isolated career goals 对比出当代青年价值观的变化，并以 When personal talent serves real public challenges 点明核心观点。",
+          "【第 2 段】 学科实践群像+身边学长具体事例 。先列举环境科学、医学与教育专业结合社会需求的路径，再用“一位开发无障碍学习软件的学长”作为详写案例，既有说服力又贴合“cite examples or use your personal experiences”要求。",
+          "【第 3 段】 总结建议+社会责任升华 。用 Therefore 引出高校与学生双方的职业规划导向，最后用 By rooting personal dreams in social responsibility 收束全文并呼应首句。"
+        ],
+        "paragraphGuides": [
+          "第 1 段 承接首句，阐明个人成就与社会进步相互促进 复制给定首句后，指出年轻人不再局限于孤立目标，而是在解决公共问题中实现自我价值。 照抄首句 College students are increasingly aware that they can realize greatest potentials if they align their personal aspiration with broader needs of society. 对比引申 Rather than pursuing isolated career goals, young people are beginning to see that ... 主题点睛 When personal talent serves real public challenges, ambition gains lasting meaning.",
+          "第 2 段 结合专业实践与具体人物故事展开论证 先给出不同专业的社会服务路径，再用一位真实感强的学长案例支撑论点。 过渡句 There are abundant ways to build this connection during university years. 泛例展开 For instance, students majoring in ... can join ... instead of confining ... 具体案例 A senior from my university, who originally planned to ..., chose to ... His project not only ..., but also ....",
+          "第 3 段 提出职业规划建议并升华主旨 呼吁超越狭隘私利，把个人梦想与社会责任结合起来。 总结句 Therefore, universities and students alike should encourage career planning that looks beyond narrow self-interest. 升华句 By rooting personal dreams in social responsibility, young graduates can unlock ... and make enduring contributions to ..."
+        ]
+      },
+      "translation": {
+        "category": "经济文化",
+        "topicSummary": "国潮文化与国货出海",
+        "topic": "第3套英语六级汉译英（段落翻译） · 国潮风尚兴起与中华文化国际传播",
+        "sourceCn": "近年来，国潮（Guochao）成为中国消费市场的亮点，深受年轻一代的推崇和喜爱。国潮是将中国传统文化元素融入现代产品设计的国货新风尚。国潮品牌在服装、音乐、文创、食品等多个领域不断涌现。国潮的流行源于当今年轻人对中华优秀传统文化的深刻理解和广泛认同，也得益于中国产品质量的提升。与此同时，借助短视频和社交媒体，国潮正走向海外，让世界感受中国产品设计的独特魅力，推动中华文化的国际传播。",
+        "transEn": "In recent years, Guochao has become a highlight of China's consumer market, widely embraced and favored by the younger generation. It is a new domestic product trend that integrates traditional Chinese cultural elements into modern product design. Guochao brands have been continually emerging across a wide range of sectors, including clothing, music, cultural and creative products, and food. The popularity of Guochao stems from young people's deep understanding and broad recognition of fine traditional Chinese culture, as well as the improved quality of Chinese goods. Meanwhile, through short videos and social media, Guochao is expanding overseas, allowing the world to experience the unique charm of Chinese product design and promoting the international dissemination of Chinese culture.",
+        "cohesion": "句 1→句 2：首句完整引入专名 Guochao，第 2 句作定义解释时直接用代词 It 指代避免重复。句 3→句 4：第 3 句说明“不断涌现”的现象，第 4 句以 The popularity of Guochao 回指并承接“流行源于……”，形成“现象→成因”的自然过渡。句 5 句首使用 Meanwhile 衔接“国内流行”与“走向海外”两大维度，末句用 allowing... and promoting... 分词结构一气呵成收尾。",
+        "overview": {
+          "mainIdea": "国潮风尚兴起与中华文化国际传播的客观介绍。全段围绕 Guochao 的市场地位、定义内涵、行业分布、流行原因及出海影响展开，属典型的文化经济类说明文，用词宜正式准确，逻辑按“现象—定义—分布—原因—国际影响”层层推进。",
+          "tense": "现在完成时与一般现在时交替使用。句 1 带“近年来”用现在完成时 has become；句 2 作定义说明用一般现在时 is；句 3“不断涌现”可用现在完成进行时 have been continually emerging 体现持续趋势；句 4 陈述因果关系用一般现在时 stems from；句 5“正走向海外”用现在进行时 is expanding overseas。",
+          "glossary": "国潮按题干注释直接译作 Guochao，全篇统一使用；消费市场译作 consumer market；中国传统文化元素译作 traditional Chinese cultural elements；文创译作 cultural and creative products（不可漏掉 products）；短视频和社交媒体译作 short videos and social media；国际传播译作 international dissemination（或 international promotion）。"
+        },
+        "units": [
+          {
+            "seq": 1,
+            "sentenceCn": "近年来，国潮（Guochao）成为中国消费市场的亮点，深受年轻一代的推崇和喜爱。",
+            "skeleton": "国潮成为亮点立为主干\n（主语策略：原句主语）\n主语 Guochao，系动词 has become，表语 a highlight of China's consumer market；“深受年轻一代的推崇和喜爱”主语仍是 Guochao，可降级为过去分词短语作伴随/补足说明。",
+            "subordination": "后半句降级为过去分词短语\n“深受……推崇和喜爱”转为被动语义，直接写成逗号隔开的过去分词短语 widely embraced and favored by the younger generation，紧凑自然，避免另起一句重复主语。",
+            "grammar": "时态\n句首“近年来”是现在完成时的典型信号，用 has become。\n固定搭配\n“中国消费市场”用所有格 China's consumer market，“亮点”用 a highlight of...；“年轻一代”译作 the younger generation。",
+            "translationEn": "In recent years, Guochao has become a highlight of China's consumer market, widely embraced and favored by the younger generation."
+          },
+          {
+            "seq": 2,
+            "sentenceCn": "国潮是将中国传统文化元素融入现代产品设计的国货新风尚。",
+            "skeleton": "国潮是国货新风尚\n（主语策略：代词回指）\n主语用 It 回指上句的 Guochao，系动词 is，表语核心为 a new domestic product trend（国货新风尚）。",
+            "subordination": "长前置定语后置为定语从句\n“将中国传统文化元素融入现代产品设计的”在中文里位于“国货新风尚”之前，英文需后置为定语从句 that integrates traditional Chinese cultural elements into modern product design。",
+            "grammar": "搭配\n“将 A 融入 B”固定用 integrate A into B（或 blend A into B）；定语从句修饰单数 trend，谓语动词用第三人称单数 integrates。\n词义\n“现代产品设计”中 design 作抽象概念用不可数单数。",
+            "translationEn": "It is a new domestic product trend that integrates traditional Chinese cultural elements into modern product design."
+          },
+          {
+            "seq": 3,
+            "sentenceCn": "国潮品牌在服装、音乐、文创、食品等多个领域不断涌现。",
+            "skeleton": "国潮品牌不断涌现\n（主语策略：原句主语）\n主语 Guochao brands，谓语 have been continually emerging，后面接地点/范围状语。",
+            "subordination": "列举并列名词作介词宾语\n“在……等多个领域”译作 across a wide range of sectors，随后用 including 引导四个并列领域，层次分明。",
+            "grammar": "时态\n“不断涌现”强调从过去持续到现在仍在发生的趋势，用现在完成进行时 have been continually emerging 尤为贴切。\n专名\n“文创”规范译为 cultural and creative products（文创产品）。",
+            "translationEn": "Guochao brands have been continually emerging across a wide range of sectors, including clothing, music, cultural and creative products, and food."
+          },
+          {
+            "seq": 4,
+            "sentenceCn": "国潮的流行源于当今年轻人对中华优秀传统文化的深刻理解和广泛认同，也得益于中国产品质量的提升。",
+            "skeleton": "国潮的流行源于……，也得益于……\n（主语策略：原句主语）\n主语 The popularity of Guochao，谓语 stems from，将两个原因并列作宾语。",
+            "subordination": "用 as well as 合并双原因\n“源于 A，也得益于 B”无需拆成两个谓语，用 stems from A, as well as B 合并在同一主干下，简洁紧凑且突出主次并重。",
+            "grammar": "词汇\n“深刻理解和广泛认同”可共享所有格 young people's，译作 deep understanding and broad recognition of...；“中华优秀传统文化”译作 fine traditional Chinese culture（fine 置前表“优秀的”）。\n结构\n“产品质量的提升”用名词短语 the improved quality of Chinese goods，与前面名词短语保持结构对称。",
+            "translationEn": "The popularity of Guochao stems from young people's deep understanding and broad recognition of fine traditional Chinese culture, as well as the improved quality of Chinese goods."
+          },
+          {
+            "seq": 5,
+            "sentenceCn": "与此同时，借助短视频和社交媒体，国潮正走向海外，让世界感受中国产品设计的独特魅力，推动中华文化的国际传播。",
+            "skeleton": "国潮正走向海外\n（主语策略：原句主语）\n主语 Guochao，谓语 is expanding overseas；“与此同时”与“借助短视频和社交媒体”作句首衔接与方式状语。",
+            "subordination": "“让世界感受……，推动……”降级为现在分词结果状语\n后两个分句均是“走向海外”带来的结果，降级为并列现在分词短语 allowing the world to experience ... and promoting ... 挂在主句末尾。",
+            "grammar": "时态\n“正走向海外”表示正在发生的趋势，用现在进行时 is expanding overseas。\n搭配\n“独特魅力”译作 unique charm；“推动中华文化的国际传播”译作 promote the international dissemination of Chinese culture，dissemination 比 spread 更正式书面。",
+            "translationEn": "Meanwhile, through short videos and social media, Guochao is expanding overseas, allowing the world to experience the unique charm of Chinese product design and promoting the international dissemination of Chinese culture."
           }
         ]
       }
