@@ -8,6 +8,7 @@ import type {
   ReadingSectionCode
 } from '@shared/types/domain'
 import { call } from '../../lib/ipc'
+import { formatCountdownSec } from '../../lib/format'
 import { cn } from '../../lib/cn'
 import { useAnnotationContext } from '../../hooks/useAnnotationContext'
 import { PageErrorState, PageLoadingState } from '../layout'
@@ -80,12 +81,6 @@ interface ReadingTimerHandle {
   getElapsedMs: () => number
 }
 
-function formatSec(sec: number): string {
-  const m = Math.floor(sec / 60)
-  const s = sec % 60
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
 /** 独立叶计时器：隔离每秒刷新，避免大篇幅阅读组件重渲染 */
 function ReadingSessionTimer({
   mode,
@@ -152,7 +147,7 @@ function ReadingSessionTimer({
       <span className="text-caption font-normal text-ink-3">
         {mode === 'mock' ? '模考倒计时' : '已用时'}
       </span>
-      <span>{mode === 'mock' ? formatSec(remainingSec) : formatSec(elapsedSec)}</span>
+      <span>{mode === 'mock' ? formatCountdownSec(remainingSec) : formatCountdownSec(elapsedSec)}</span>
     </div>
   )
 }

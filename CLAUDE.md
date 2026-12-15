@@ -56,10 +56,10 @@ src/main/           主进程
   db/               schema.ts（唯一 30 表源）→ migrations/*.sql（18 份）→ seed-sync.ts → repositories/*（18 个单例 + common.ts，随 getDb() 自动感知连接重绑）
   services/         scoring / llm（openai.provider + ai.service）/ agent（prompts + OCR/各科分析）/ media（audio-resolver + ambient + pronounce + tts-providers）/ drill / reading / writing-translation / mock / handwriting（局域网上传）/ data（备份导出）/ updater（差量更新）/ srs / vocab
   protocol/         audio.protocol.ts：cet6-audio:// 自定义协议（realpathSync + 扩展名白名单 + Range 206），不用 file://
-  utils/            paths.ts（资源路径统一入口）、numbers.ts（clampFinite/clampInt）、errors.ts（10 个错误码）、secure-storage.ts、titlebar-overlay.ts、window-guard.ts
+  utils/            paths.ts（资源路径统一入口）、numbers.ts（clampFinite/clampInt）、hash.ts、errors.ts（10 个错误码）、secure-storage.ts、titlebar-overlay.ts、window-guard.ts
 src/preload/        index.ts（基于 IpcInvokeMap 的 typedInvoke 暴露 18 个命名空间），index.d.ts 自动派生 PreloadApi，无需手改
-src/renderer/src/   navigation/tabs.tsx / pages（14 个页面）/ components（16 个子目录）/ stores（6 个 Zustand store）/ hooks / lib / styles / assets/fonts（本地 OFL .woff2）
-src/shared/         ipc-channels.ts（123 通道）、ipc-contract.ts（IpcInvokeMap）、types/（domain / section-drill / wrongbook）、date.ts、key-sanitizer.ts、grading-meta-strip.ts、listening-difficulty.ts、reading-difficulty.ts、replay-windows.ts、option-preview-heuristics.ts、explanation-parser.ts、topics.ts、audio-url.ts
+src/renderer/src/   navigation/tabs.tsx / pages（14 个页面）/ components（16 个子目录）/ stores（7 个 Zustand store）/ hooks / lib / styles / assets/fonts（本地 OFL .woff2）
+src/shared/         ipc-channels.ts（123 通道）、ipc-contract.ts（IpcInvokeMap）、types/（domain / section-drill / wrongbook）、date.ts、key-sanitizer.ts、grading-meta-strip.ts、listening-difficulty.ts、reading-difficulty.ts、replay-windows.ts、option-preview-heuristics.ts、explanation-parser.ts、topics.ts、audio-url.ts、shuffle.ts、swallow.ts、text.ts
 scripts/            顶层构建/导出脚本（build-dict / build-wordbooks / check-assets / export-seed-db / fetch-syllabus / fix-wordbook-examples / rebuild-local.ps1）、audio/*、ingest/*（含 lazynote-client 与 4 个 integrate-lazynote-*）、dev/*，不参与打包
 tests/              30 个 *.test.ts，node 环境
 docs/design/        前端视觉规范（tokens.md / components.md / motion.md）

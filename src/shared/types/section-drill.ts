@@ -56,11 +56,17 @@ export const SECTION_MAX_WEIGHTED_SCORE: Record<ExamLevel, Record<SectionCode, n
 
 /** 单题在原文中的证据时间窗（由【定位】反链派生，取代双粒度 audio_start_ms） */
 export interface EvidenceWindow {
-  /** 命中的核心定位句 transcript.id */
+  /** 命中的核心定位句（证据句组中匹配度最高句）transcript.id */
   anchorTranscriptId: number
-  /** 证据窗起始毫秒（Section A 含触发问句+应答 2–3 话轮；B/C 含前后各 1 句） */
+  /** 完整命中的关键证据句 ID 列表（1–4 句，按时间顺序） */
+  evidenceTranscriptIds: number[]
+  /** 核心证据句组精准起始毫秒 */
+  anchorStartMs: number
+  /** 核心证据句组精准结束毫秒 */
+  anchorEndMs: number
+  /** 含上下文缓冲的复听窗起始毫秒（Section A 含触发问句+应答；B/C 含前后各最多 1 句） */
   startMs: number
-  /** 证据窗结束毫秒 */
+  /** 含上下文缓冲的复听窗结束毫秒 */
   endMs: number
 }
 
@@ -150,7 +156,10 @@ export function parseUnitKey(unitKey: string): ParsedUnitKey | null {
   if (
     !Number.isInteger(year) ||
     !Number.isInteger(month) ||
+    month < 1 ||
+    month > 12 ||
     !Number.isInteger(setNo) ||
+    setNo <= 0 ||
     !Number.isInteger(unitNo) ||
     unitNo <= 0
   ) {

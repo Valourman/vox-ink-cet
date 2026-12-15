@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { app, dialog, type BrowserWindow } from 'electron'
+import { formatLocalDate } from '../../../shared/date'
 import type { DataBackupImportResult, DataExportResult } from '../../../shared/types/domain'
 import { dataRepo } from '../../db/repositories/data.repository'
 import { wrongBookRepo } from '../../db/repositories/wrongbook.repository'
@@ -7,14 +8,6 @@ import { setMockExamGuard } from '../../utils/window-guard'
 import { stopLanUploadSession } from '../handwriting/lan-upload.service'
 
 const EXPORT_PAGE_SIZE = 500
-
-function todayStamp(): string {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
 
 function csvCell(value: string | number | null | undefined): string {
   const raw = value === null || value === undefined ? '' : String(value)
@@ -43,7 +36,7 @@ export async function exportDatabaseBackup(
 ): Promise<DataExportResult> {
   const options: Electron.SaveDialogOptions = {
     title: '备份本地学习数据库',
-    defaultPath: `声墨四六级备份-${todayStamp()}.db`,
+    defaultPath: `声墨四六级备份-${formatLocalDate()}.db`,
     filters: [{ name: 'SQLite 数据库文件', extensions: ['db'] }]
   }
   const result = win
@@ -92,7 +85,7 @@ export async function exportVocabCsv(win?: BrowserWindow | null): Promise<DataEx
   const rows = dataRepo.listAllVocabForExport()
   const options: Electron.SaveDialogOptions = {
     title: '导出个人生词本（Anki 兼容 CSV）',
-    defaultPath: `声墨四六级生词本-${todayStamp()}.csv`,
+    defaultPath: `声墨四六级生词本-${formatLocalDate()}.csv`,
     filters: [{ name: 'CSV 表格文件 (UTF-8)', extensions: ['csv'] }]
   }
   const result = win
@@ -139,7 +132,7 @@ export async function exportWrongBookMarkdown(
 
   const options: Electron.SaveDialogOptions = {
     title: '导出全科错题复习讲义（Markdown）',
-    defaultPath: `声墨四六级全科错题讲义-${todayStamp()}.md`,
+    defaultPath: `声墨四六级全科错题讲义-${formatLocalDate()}.md`,
     filters: [{ name: 'Markdown 文档', extensions: ['md'] }]
   }
   const result = win

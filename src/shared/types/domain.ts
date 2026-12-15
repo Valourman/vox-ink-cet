@@ -1834,6 +1834,20 @@ export type TextAnnotationColor = 'amber' | 'rose' | 'teal' | 'violet'
 
 export type AnnotationColorLabels = Record<TextAnnotationColor, string>
 
+export const ANNOTATION_COLOR_ORDER: readonly TextAnnotationColor[] = [
+  'amber',
+  'rose',
+  'teal',
+  'violet'
+]
+
+export const DEFAULT_ANNOTATION_COLOR_LABELS: AnnotationColorLabels = {
+  amber: '同义替换',
+  rose: '干扰陷阱',
+  teal: '长难句',
+  violet: '熟词僻义'
+}
+
 export interface TextAnnotationItem {
   id: number
   targetType: TextAnnotationTargetType

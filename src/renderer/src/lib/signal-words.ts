@@ -439,18 +439,6 @@ export function splitTextBySignalWords(
   return segments
 }
 
-/** 统计单句中的信号词命中数 */
-export function countSignalWords(text: string, mode: SignalWordMode): number {
-  if (!text) return 0
-  const matcher = MATCHERS[mode]
-  const regex = new RegExp(matcher.regex.source, matcher.regex.flags)
-  let count = 0
-  while (regex.exec(text) !== null) {
-    count += 1
-  }
-  return count
-}
-
 /** 获取指定模式对应的信号词分类清单 */
 export function getSignalCategoriesForMode(mode: SignalWordMode): readonly SignalWordCategory[] {
   return mode === 'sectionC' ? SECTION_C_CATEGORIES : SECTION_B_CATEGORIES

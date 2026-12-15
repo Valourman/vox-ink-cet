@@ -79,7 +79,7 @@ export function LectureMarkerBar({
       .map((q) => ({
         questionId: q.id,
         qNo: q.qNo,
-        startMs: q.evidenceWindow!.startMs
+        startMs: q.evidenceWindow!.anchorStartMs
       }))
   }, [unit.questions, showQuestionMarkers])
 
@@ -192,6 +192,10 @@ export function LectureNotesPanel({
   const [outlineOpen, setOutlineOpen] = useState(true)
   const localInputRef = useRef<HTMLInputElement | null>(null)
   const effectiveInputRef = inputRef ?? localInputRef
+
+  useEffect(() => {
+    setDraft('')
+  }, [unit.unitKey])
 
   const insertSymbol = (symbol: string): void => {
     const el = effectiveInputRef.current
@@ -435,7 +439,7 @@ function resolveLectureParts(unit: ListeningUnitDetail): LecturePartBlock[] {
 
   const used = new Set<number>()
   const parts: LecturePartBlock[] = []
-  unit.paragraphs.forEach((p: TranscriptParagraph, idx: number) => {
+  unit.paragraphs.forEach((p: TranscriptParagraph) => {
     const lines: TranscriptLine[] = []
     for (const id of p.transcriptIds) {
       const line = lineById.get(id)
@@ -445,9 +449,10 @@ function resolveLectureParts(unit: ListeningUnitDetail): LecturePartBlock[] {
       }
     }
     if (lines.length === 0) return
+    const nextIndex = parts.length
     parts.push({
-      index: idx,
-      label: `Part ${idx + 1}`,
+      index: nextIndex,
+      label: `Part ${nextIndex + 1}`,
       startMs: p.startMs,
       endMs: p.endMs,
       lines,
@@ -506,7 +511,9 @@ export interface SectionCLectureViewProps {
   bookmarkedSentenceIds: Set<number>
   locateZhBySentenceId: Record<number, string>
   evidenceBadgesBySentenceId: Record<number, { qNo: number; questionId: number }[]>
-  locateRequest?: { transcriptId: number; nonce: number } | null
+  evidenceQuestionIdsBySentenceId: Record<number, number[]>
+  activeQuestionId: number | null
+  locateRequest?: { transcriptId: number; evidenceIds: number[]; nonce: number } | null
   onSeek: (ms: number) => void
   onToggleBookmark: (sentenceId: number) => void
   onEvidenceBadgeClick?: (questionId: number) => void
@@ -521,6 +528,8 @@ export default function SectionCLectureView({
   bookmarkedSentenceIds,
   locateZhBySentenceId,
   evidenceBadgesBySentenceId,
+  evidenceQuestionIdsBySentenceId,
+  activeQuestionId,
   locateRequest,
   onSeek,
   onToggleBookmark,
@@ -536,7 +545,7 @@ export default function SectionCLectureView({
   const [highlightSignals, setHighlightSignals] = useState(true)
   const [peekingCurrent, setPeekingCurrent] = useState(false)
   const [autoScrollPaused, setAutoScrollPaused] = useState(false)
-  const [flashLineId, setFlashLineId] = useState<number | null>(null)
+  const [flashLineIds, setFlashLineIds] = useState<Set<number>>(() => new Set())
   const [lookupTarget, setLookupTarget] = useState<{
     word: string
     sourceContext?: string
@@ -607,6 +616,12 @@ export default function SectionCLectureView({
     containerRef.current?.scrollTo({ top: 0 })
   }, [unit.unitKey, resumeAutoScrollState])
 
+  useEffect(() => {
+    if (effectiveMask === 'blind') {
+      setLookupTarget(null)
+    }
+  }, [effectiveMask])
+
   useEffect(() => () => clearPauseTimer(), [clearPauseTimer])
 
   useEffect(() => {
@@ -645,21 +660,36 @@ export default function SectionCLectureView({
 
   useEffect(() => {
     if (!locateRequest) return
-    const partIdx = partIdxByLineId.get(locateRequest.transcriptId)
-    if (partIdx !== undefined) {
+    const ids =
+      locateRequest.evidenceIds.length > 0
+        ? locateRequest.evidenceIds
+        : [locateRequest.transcriptId]
+    const partsToExpand = new Set<number>()
+    for (const id of ids) {
+      const idx = partIdxByLineId.get(id)
+      if (idx !== undefined) partsToExpand.add(idx)
+    }
+    if (partsToExpand.size > 0) {
       setCollapsedSet((prev) => {
-        if (!prev.has(partIdx)) return prev
+        let changed = false
+        for (const idx of partsToExpand) {
+          if (prev.has(idx)) {
+            changed = true
+            break
+          }
+        }
+        if (!changed) return prev
         const next = new Set(prev)
-        next.delete(partIdx)
+        for (const idx of partsToExpand) next.delete(idx)
         return next
       })
     }
     resumeAutoScrollState()
-    setFlashLineId(locateRequest.transcriptId)
+    setFlashLineIds(new Set(ids))
     const raf = window.setTimeout(() => {
       scrollElementToGolden(`[data-line-id="${locateRequest.transcriptId}"]`)
     }, 60)
-    const timer = window.setTimeout(() => setFlashLineId(null), 1600)
+    const timer = window.setTimeout(() => setFlashLineIds(new Set()), 1600)
     return () => {
       window.clearTimeout(raf)
       window.clearTimeout(timer)
@@ -959,7 +989,11 @@ export default function SectionCLectureView({
                       {part.lines.map((line) => {
                         const active = line.id === activeId
                         const isBookmarked = bookmarkedSentenceIds.has(line.id)
-                        const isFlashed = flashLineId === line.id
+                        const isFlashed = showEvidenceBadges && flashLineIds.has(line.id)
+                        const isActiveQuestionEvidence =
+                          showEvidenceBadges &&
+                          activeQuestionId !== null &&
+                          (evidenceQuestionIdsBySentenceId[line.id] ?? []).includes(activeQuestionId)
                         const badges = showEvidenceBadges
                           ? evidenceBadgesBySentenceId[line.id] ?? []
                           : []
@@ -976,6 +1010,7 @@ export default function SectionCLectureView({
                             tabIndex={0}
                             onClick={() => handleLineClick(line.startMs)}
                             onKeyDown={(e) => {
+                              if (e.target !== e.currentTarget) return
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault()
                                 handleLineClick(line.startMs)
@@ -986,7 +1021,9 @@ export default function SectionCLectureView({
                               canSeek ? 'cursor-pointer' : 'cursor-default',
                               active
                                 ? 'border-l-accent bg-accent-soft/75'
-                                : 'border-l-transparent hover:bg-surface-sunken/70',
+                                : isActiveQuestionEvidence
+                                  ? 'border border-accent/35 border-l-accent/80 bg-accent-soft/35 hover:bg-accent-soft/50'
+                                  : 'border-l-transparent hover:bg-surface-sunken/70',
                               isFlashed && 'ring-2 ring-accent/70'
                             )}
                           >
@@ -1018,7 +1055,9 @@ export default function SectionCLectureView({
                                       ))}
                                     </span>
                                   )}
-                                  <SpeakerBadge speaker={speaker} />
+                                  {speaker && speaker.role !== 'male' && speaker.role !== 'female' && (
+                                    <SpeakerBadge speaker={speaker} />
+                                  )}
                                   {renderAcademicSignals(cleanText, highlightSignals)}
                                 </p>
 

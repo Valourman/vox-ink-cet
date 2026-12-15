@@ -51,7 +51,7 @@ export function registerPronounceIpc(): void {
     'UNKNOWN'
   )
 
-  typedValidatedHandle(
+  typedValidatedHandleAsync(
     IPC.VOCAB_PRONOUNCE_CACHE_STATS,
     z.void(),
     '获取发音缓存统计参数不合法',
@@ -59,7 +59,7 @@ export function registerPronounceIpc(): void {
     'UNKNOWN'
   )
 
-  typedValidatedHandle(
+  typedValidatedHandleAsync(
     IPC.VOCAB_PRONOUNCE_CLEAR_CACHE,
     z.void(),
     '清理发音缓存参数不合法',

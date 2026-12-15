@@ -1,3 +1,4 @@
+import { cleanApiKey } from '../../../../shared/key-sanitizer'
 import { settingsRepo } from '../../../db/repositories/settings.repository'
 import { isLocalEndpoint } from '../../llm/openai.provider'
 import {
@@ -50,15 +51,29 @@ export async function synthesizeWithOpenAiTts(
   try {
     const creds = settingsRepo.getAiCredentials()
     baseUrl = creds.baseUrl?.trim() || ''
-    apiKey = creds.apiKey?.trim() || ''
+    apiKey = cleanApiKey(creds.apiKey || '')
   } catch {
     return null
   }
 
   if (!baseUrl) return null
   if (!apiKey && !isLocalEndpoint(baseUrl)) return null
+  if (apiKey && /[^\x20-\x7e]/.test(apiKey)) return null
 
-  const endpoint = `${baseUrl.replace(/\/+$/, '')}/audio/speech`
+  let endpoint: string
+  try {
+    const parsed = new URL(baseUrl)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null
+    }
+    const cleanPath = parsed.pathname.replace(/\/chat\/completions\/?$/i, '').replace(/\/+$/, '')
+    parsed.pathname = `${cleanPath}/audio/speech`
+    parsed.search = ''
+    parsed.hash = ''
+    endpoint = parsed.toString()
+  } catch {
+    return null
+  }
   const voice = resolveOpenAiVoice(req.accent, req.voice)
   const headers: Record<string, string> = {
     'Content-Type': 'application/json'

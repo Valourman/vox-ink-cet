@@ -4,7 +4,7 @@ import { extname, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { ReadableStream } from 'node:stream/web'
 import { AUDIO_SCHEME } from '../../shared/audio-url'
-import { getAllowedAssetsRoots } from '../utils/paths'
+import { getAllowedAssetsRealRoots } from '../utils/paths'
 
 /**
  * 本地音频自定义协议 `cet6-audio:`。
@@ -161,12 +161,15 @@ function serve(request: Request): Response {
   const rawPath = url.searchParams.get('p')
   if (!rawPath) return fail(400, 'missing p')
 
-  const allowedRoots = getAllowedAssetsRoots().map((r) => resolve(r))
+  let rootsSnapshot = getAllowedAssetsRealRoots()
   const target = resolve(rawPath)
-  // 路径穿越防护第一层：解析后必须仍在合法的素材根目录之一之下
-  if (!allowedRoots.some((root) => isInside(root, target))) {
-    console.warn('[audio] 拒绝越权访问：', target)
-    return fail(403, 'forbidden')
+  // 路径穿越防护第一层：解析后必须仍在合法的素材根目录之一之下；未命中时刷新一次缓存以兼容运行期新建目录
+  if (!rootsSnapshot.allowed.some((root) => isInside(root, target))) {
+    rootsSnapshot = getAllowedAssetsRealRoots(true)
+    if (!rootsSnapshot.allowed.some((root) => isInside(root, target))) {
+      console.warn('[audio] 拒绝越权访问：', target)
+      return fail(403, 'forbidden')
+    }
   }
 
   // 路径穿越防护第二层：前缀比较挡不住软链——根目录里一个指向外部的符号链接，
@@ -178,17 +181,12 @@ function serve(request: Request): Response {
     console.warn('[audio] 拒绝访问：无法解析真实路径', target)
     return fail(403, 'forbidden')
   }
-  const realRoots = allowedRoots.map((root) => {
-    try {
-      return realpathSync(root)
-    } catch {
-      // 根目录本身不可解析时退回原值，宁可少放行也不放宽比较
-      return root
+  if (!rootsSnapshot.real.some((root) => isInside(root, realTarget))) {
+    rootsSnapshot = getAllowedAssetsRealRoots(true)
+    if (!rootsSnapshot.real.some((root) => isInside(root, realTarget))) {
+      console.warn('[audio] 拒绝软链越权访问：', realTarget)
+      return fail(403, 'forbidden')
     }
-  })
-  if (!realRoots.some((root) => isInside(root, realTarget))) {
-    console.warn('[audio] 拒绝软链越权访问：', realTarget)
-    return fail(403, 'forbidden')
   }
 
   let size: number

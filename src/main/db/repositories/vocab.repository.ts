@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import { getDb } from '../index'
+import { getDb, getDbGeneration } from '../index'
 import { calculateSm2 } from '../../services/srs/sm2.service'
 import { getWordbooksDataset } from '../../services/vocab/wordbook.service'
 import { ipcFail } from '../../utils/errors'
@@ -162,35 +162,113 @@ function mapRow(row: VocabRow): VocabItem {
   }
 }
 
-function enrichAndBackfillRows(db: Database.Database, rows: VocabRow[]): VocabItem[] {
-  const canPersist = hasSourceContextZhColumn(db)
-  let updateStmt: Database.Statement<[string, number]> | null = null
+const TRANSCRIPT_BATCH_SIZE = 200
+const MISSED_CONTEXT_CACHE_MAX = 4000
+const missedTranscriptContexts = new Set<string>()
+let missedCacheDbGen = -1
 
-  return rows.map((row) => {
+function syncMissedCacheGeneration(): void {
+  const gen = getDbGeneration()
+  if (gen !== missedCacheDbGen) {
+    missedTranscriptContexts.clear()
+    missedCacheDbGen = gen
+  }
+}
+
+function enrichAndBackfillRows(db: Database.Database, rows: VocabRow[]): VocabItem[] {
+  syncMissedCacheGeneration()
+  const canPersist = hasSourceContextZhColumn(db)
+  const wordbookMap = getWordbookExampleZhMap()
+  const resolvedById = new Map<number, string>()
+  const missingContexts = new Set<string>()
+
+  for (const row of rows) {
+    const existingZh = row.source_context_zh?.trim()
+    if (existingZh) continue
+    const ctx = row.source_context?.trim()
+    if (!ctx) continue
+
+    const fromWb = wordbookMap.get(normalizeSentenceKey(ctx))
+    if (fromWb) {
+      resolvedById.set(row.id, fromWb)
+      continue
+    }
+    if (!missedTranscriptContexts.has(ctx)) {
+      missingContexts.add(ctx)
+    }
+  }
+
+  const transcriptMatched = new Map<string, string>()
+  if (missingContexts.size > 0) {
+    const uniqueMissing = Array.from(missingContexts)
+    try {
+      for (let i = 0; i < uniqueMissing.length; i += TRANSCRIPT_BATCH_SIZE) {
+        const batch = uniqueMissing.slice(i, i + TRANSCRIPT_BATCH_SIZE)
+        const placeholders = batch.map(() => '?').join(', ')
+        const matchedRows = db
+          .prepare<string[], { text_en: string; text_zh: string | null }>(
+            `SELECT text_en, text_zh
+               FROM transcripts
+              WHERE text_en IN (${placeholders})
+                AND text_zh IS NOT NULL
+                AND TRIM(text_zh) != ''`
+          )
+          .all(...batch)
+        for (const mr of matchedRows) {
+          if (!transcriptMatched.has(mr.text_en) && isUsableLocalZh(mr.text_en, mr.text_zh)) {
+            transcriptMatched.set(mr.text_en, mr.text_zh!.trim())
+          }
+        }
+      }
+      if (missedTranscriptContexts.size + uniqueMissing.length > MISSED_CONTEXT_CACHE_MAX) {
+        missedTranscriptContexts.clear()
+      }
+      for (const ctx of uniqueMissing) {
+        if (!transcriptMatched.has(ctx)) {
+          missedTranscriptContexts.add(ctx)
+        }
+      }
+    } catch {
+      // transcripts 表不存在或查询异常时静默降级
+    }
+  }
+
+  const pendingUpdates: Array<{ id: number; zh: string }> = []
+  const items = rows.map((row) => {
     let zh = row.source_context_zh?.trim() || null
     if (!zh && row.source_context?.trim()) {
-      const matched = lookupLocalExampleZh(row.source_context, db)
+      const ctx = row.source_context.trim()
+      const matched = resolvedById.get(row.id) ?? transcriptMatched.get(ctx) ?? null
       if (matched) {
         zh = matched
         if (canPersist) {
-          try {
-            if (!updateStmt) {
-              updateStmt = db.prepare<[string, number]>(
-                `UPDATE vocab
-                    SET source_context_zh = ?
-                  WHERE id = ?
-                    AND (source_context_zh IS NULL OR TRIM(source_context_zh) = '')`
-              )
-            }
-            updateStmt.run(matched, row.id)
-          } catch {
-            // 懒回写失败不阻断读取
-          }
+          pendingUpdates.push({ id: row.id, zh: matched })
         }
       }
     }
     return mapRow({ ...row, source_context_zh: zh })
   })
+
+  if (pendingUpdates.length > 0 && canPersist) {
+    try {
+      const updateStmt = db.prepare<[string, number]>(
+        `UPDATE vocab
+            SET source_context_zh = ?
+          WHERE id = ?
+            AND (source_context_zh IS NULL OR TRIM(source_context_zh) = '')`
+      )
+      const batchTx = db.transaction((updates: Array<{ id: number; zh: string }>) => {
+        for (const u of updates) {
+          updateStmt.run(u.zh, u.id)
+        }
+      })
+      batchTx(pendingUpdates)
+    } catch {
+      // 懒回写失败不阻断读取
+    }
+  }
+
+  return items
 }
 
 export const vocabRepo: VocabRepository = {

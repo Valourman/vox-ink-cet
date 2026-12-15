@@ -88,48 +88,65 @@ function prunePreRestoreBackups(backupDir: string, keepPath: string): void {
   }
 }
 
+let dbFileOpInFlight = false
+
+async function runExclusiveDbFileOp<T>(fn: () => Promise<T>): Promise<T> {
+  if (dbFileOpInFlight) {
+    ipcFail('CONFLICT', '已有数据库备份或恢复任务正在进行，请稍候重试')
+  }
+  dbFileOpInFlight = true
+  try {
+    return await fn()
+  } finally {
+    dbFileOpInFlight = false
+  }
+}
+
 export const dataRepo = {
   async backupToFile(targetPath: string): Promise<number> {
-    const db = getDb()
-    const mainDbPath = getMainDbFilePath()
-    if (isSameFilePath(targetPath, mainDbPath)) {
-      ipcFail('VALIDATION', '备份保存路径不能覆盖当前正在使用的数据库文件')
-    }
-
-    mkdirSync(dirname(targetPath), { recursive: true })
-    try {
-      db.pragma('wal_checkpoint(TRUNCATE)')
-    } catch {
-      // 忽略只读或非 WAL 模式
-    }
-    await db.backup(targetPath)
-
-    // 剥离导出副本中的敏感 API Key，并切回 DELETE 日志模式保证导出为独立单文件
-    let backupConn: Database.Database | null = null
-    try {
-      backupConn = new Database(targetPath)
-      const placeholders = SENSITIVE_SETTING_KEYS.map(() => '?').join(', ')
-      backupConn
-        .prepare(`DELETE FROM settings WHERE key IN (${placeholders})`)
-        .run(...SENSITIVE_SETTING_KEYS)
-      try {
-        backupConn.pragma('wal_checkpoint(TRUNCATE)')
-      } catch {
-        // ignore
+    return runExclusiveDbFileOp(async () => {
+      const db = getDb()
+      const mainDbPath = getMainDbFilePath()
+      if (isSameFilePath(targetPath, mainDbPath)) {
+        ipcFail('VALIDATION', '备份保存路径不能覆盖当前正在使用的数据库文件')
       }
-      backupConn.pragma('journal_mode = DELETE')
-    } finally {
-      try {
-        backupConn?.close()
-      } catch {
-        // ignore
-      }
-    }
 
-    return statSync(targetPath).size
+      mkdirSync(dirname(targetPath), { recursive: true })
+      try {
+        db.pragma('wal_checkpoint(TRUNCATE)')
+      } catch {
+        // 忽略只读或非 WAL 模式
+      }
+      await db.backup(targetPath)
+
+      // 剥离导出副本中的敏感 API Key，并切回 DELETE 日志模式保证导出为独立单文件
+      let backupConn: Database.Database | null = null
+      try {
+        backupConn = new Database(targetPath)
+        const placeholders = SENSITIVE_SETTING_KEYS.map(() => '?').join(', ')
+        backupConn
+          .prepare(`DELETE FROM settings WHERE key IN (${placeholders})`)
+          .run(...SENSITIVE_SETTING_KEYS)
+        try {
+          backupConn.pragma('wal_checkpoint(TRUNCATE)')
+        } catch {
+          // ignore
+        }
+        backupConn.pragma('journal_mode = DELETE')
+      } finally {
+        try {
+          backupConn?.close()
+        } catch {
+          // ignore
+        }
+      }
+
+      return statSync(targetPath).size
+    })
   },
 
   async restoreFromFile(sourcePath: string): Promise<void> {
+    return runExclusiveDbFileOp(async () => {
     if (!existsSync(sourcePath)) {
       ipcFail('NOT_FOUND', `备份文件不存在：${sourcePath}`)
     }
@@ -239,6 +256,7 @@ export const dataRepo = {
       const reason = error instanceof Error ? error.message : String(error)
       ipcFail('DB', `替换数据库文件失败：${reason}`)
     }
+    })
   },
 
   closeForRelaunch(): void {

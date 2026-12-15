@@ -131,12 +131,14 @@ export default function SectionDrillSessionPage({
   const [paneFocus, setPaneFocus] = useState<'both' | 'transcript-only' | 'questions-only'>('both')
   const [locateRequest, setLocateRequest] = useState<{
     transcriptId: number
+    evidenceIds: number[]
     nonce: number
   } | null>(null)
 
   const notesInputRef = useRef<HTMLInputElement | null>(null)
   const locateNonceRef = useRef(0)
   const mountedRef = useRef(true)
+  const submittingRef = useRef(false)
 
   // Store 状态（严禁订阅 currentTimeMs）
   const units = useSectionDrillStore((s) => s.units)
@@ -182,6 +184,8 @@ export default function SectionDrillSessionPage({
     setConfirmExitOpen(false)
     setVocabModalOpen(false)
     setAiPreviewOpen(false)
+    setNotesCollapsed(false)
+    setPaneFocus('both')
     setLocateRequest(null)
     usePlayerStore.getState().reset()
     useSectionDrillStore.getState().initSession(payload, {
@@ -280,8 +284,17 @@ export default function SectionDrillSessionPage({
       seekClamped(reviewJumpTarget.timeMs, { autoPlay: false })
     }
     if (reviewJumpTarget.transcriptId !== undefined) {
+      const targetQuestion =
+        reviewJumpTarget.questionId !== undefined
+          ? currentUnit.questions.find((q) => q.id === reviewJumpTarget.questionId)
+          : undefined
+      const evidenceIds =
+        targetQuestion?.evidenceWindow?.evidenceTranscriptIds?.length
+          ? targetQuestion.evidenceWindow.evidenceTranscriptIds
+          : [reviewJumpTarget.transcriptId]
       setLocateRequest({
         transcriptId: reviewJumpTarget.transcriptId,
+        evidenceIds,
         nonce: ++locateNonceRef.current
       })
       // 若此时字幕为全盲，自动升为仅英文方便精听定位
@@ -329,6 +342,25 @@ export default function SectionDrillSessionPage({
     return map
   }, [currentUnit])
 
+  const evidenceQuestionIdsBySentenceId = useMemo<Record<number, number[]>>(() => {
+    if (!currentUnit) return {}
+    const map: Record<number, number[]> = {}
+    for (const q of currentUnit.questions) {
+      if (!q.evidenceWindow) continue
+      const ids =
+        q.evidenceWindow.evidenceTranscriptIds.length > 0
+          ? q.evidenceWindow.evidenceTranscriptIds
+          : [q.evidenceWindow.anchorTranscriptId]
+      for (const sid of ids) {
+        if (!map[sid]) map[sid] = []
+        if (!map[sid]!.includes(q.id)) {
+          map[sid]!.push(q.id)
+        }
+      }
+    }
+    return map
+  }, [currentUnit])
+
   const showQuestionMarkers = !isTimedLocked && effectiveMask !== 'blind'
 
   const waveformMarkers = useMemo<WaveformMarker[]>(() => {
@@ -339,7 +371,7 @@ export default function SectionDrillSessionPage({
         if (!q.evidenceWindow) continue
         list.push({
           id: `q-${q.id}`,
-          timeMs: q.evidenceWindow.startMs,
+          timeMs: q.evidenceWindow.anchorStartMs,
           label: `Q${q.qNo}`,
           kind: 'question'
         })
@@ -363,12 +395,29 @@ export default function SectionDrillSessionPage({
       seekClamped(marker.timeMs)
       if (marker.kind === 'question' && marker.id.startsWith('q-')) {
         const qid = Number(marker.id.slice(2))
-        if (Number.isInteger(qid)) {
+        if (Number.isInteger(qid) && currentUnit) {
           useSectionDrillStore.getState().setActiveQuestionId(qid)
+          const targetQ = currentUnit.questions.find((q) => q.id === qid)
+          if (targetQ?.evidenceWindow) {
+            if (useSettingsStore.getState().transcriptMaskLevel === 'blind') {
+              setTranscriptMaskLevel('en')
+            }
+            setDictationMode(false)
+            setNarrowTab('transcript')
+            const ev = targetQ.evidenceWindow
+            setLocateRequest({
+              transcriptId: ev.anchorTranscriptId,
+              evidenceIds:
+                ev.evidenceTranscriptIds.length > 0
+                  ? ev.evidenceTranscriptIds
+                  : [ev.anchorTranscriptId],
+              nonce: ++locateNonceRef.current
+            })
+          }
         }
       }
     },
-    [canSeek, seekClamped]
+    [canSeek, currentUnit, seekClamped, setTranscriptMaskLevel]
   )
 
   const handleToggleSentenceLoop = useCallback(() => {
@@ -434,11 +483,15 @@ export default function SectionDrillSessionPage({
     }
     setDictationMode(false)
     setNarrowTab('transcript')
+    const ev = currentQuestion.evidenceWindow
+    const evidenceIds =
+      ev.evidenceTranscriptIds.length > 0 ? ev.evidenceTranscriptIds : [ev.anchorTranscriptId]
     setLocateRequest({
-      transcriptId: currentQuestion.evidenceWindow.anchorTranscriptId,
+      transcriptId: ev.anchorTranscriptId,
+      evidenceIds,
       nonce: ++locateNonceRef.current
     })
-    seekClamped(currentQuestion.evidenceWindow.startMs)
+    seekClamped(ev.anchorStartMs)
   }, [currentQuestion, currentUnit, isTimedLocked, setTranscriptMaskLevel, seekClamped])
 
   const handleSelectUnit = useCallback(
@@ -466,7 +519,8 @@ export default function SectionDrillSessionPage({
 
   const handleSubmit = useCallback(async () => {
     const state = useSectionDrillStore.getState()
-    if (!state.sessionId || submitting) return
+    if (!state.sessionId || submittingRef.current) return
+    submittingRef.current = true
     setSubmitting(true)
     setSubmitError(null)
     playerEngine.pause()
@@ -494,11 +548,12 @@ export default function SectionDrillSessionPage({
       const message = err instanceof Error ? err.message : String(err)
       setSubmitError(`交卷失败：${message}`)
     } finally {
+      submittingRef.current = false
       if (mountedRef.current) {
         setSubmitting(false)
       }
     }
-  }, [submitting])
+  }, [])
 
   // 专项工作台统一快捷键（capture 阶段确保 ←/→ 严格跳句不与 QuestionCard 冲突；严守 4 重守卫 + Alt+P 圈点笔让位）
   useEffect(() => {
@@ -711,10 +766,24 @@ export default function SectionDrillSessionPage({
     [answers]
   )
 
+  const handleSeekClamped = useCallback((ms: number) => seekClamped(ms), [seekClamped])
+
+  const handleEvidenceBadgeClick = useCallback((qid: number) => {
+    useSectionDrillStore.getState().setActiveQuestionId(qid)
+    setRightTab('questions')
+    setNarrowTab('questions')
+  }, [])
+
   // ============================================================================
   // 复盘页分支：严格卸载 [data-surface="studio"]，回归 Editorial 纸面
   // ============================================================================
-  if (phase === 'review' && submitResult) {
+  const reviewMatchesPayload =
+    Boolean(submitResult) &&
+    submitResult!.level === payload.level &&
+    submitResult!.section === payload.section &&
+    effectiveUnits[0]?.unitKey === payload.units[0]?.unitKey
+
+  if (phase === 'review' && submitResult && reviewMatchesPayload) {
     return (
       <SectionDrillReviewView
         result={submitResult}
@@ -767,6 +836,7 @@ export default function SectionDrillSessionPage({
         lines={currentUnit.transcripts}
         clipStartMs={currentUnit.audioStartMs}
         clipEndMs={currentUnit.audioEndMs}
+        bodyEndMs={currentUnit.bodyEndMs}
         canSeek={canSeek}
         onSeek={(ms) => seekClamped(ms)}
       />
@@ -781,69 +851,56 @@ export default function SectionDrillSessionPage({
           seekClamped(ms)
           if (questionId !== undefined) {
             useSectionDrillStore.getState().setActiveQuestionId(questionId)
+            if (!isTimedLocked) {
+              const targetQ = currentUnit.questions.find((q) => q.id === questionId)
+              if (targetQ?.evidenceWindow) {
+                if (useSettingsStore.getState().transcriptMaskLevel === 'blind') {
+                  setTranscriptMaskLevel('en')
+                }
+                setDictationMode(false)
+                const ev = targetQ.evidenceWindow
+                setLocateRequest({
+                  transcriptId: ev.anchorTranscriptId,
+                  evidenceIds:
+                    ev.evidenceTranscriptIds.length > 0
+                      ? ev.evidenceTranscriptIds
+                      : [ev.anchorTranscriptId],
+                  nonce: ++locateNonceRef.current
+                })
+                setNarrowTab('transcript')
+              }
+            }
           }
         }}
-        onOpenVocabScan={() => setVocabModalOpen(true)}
+        onOpenVocabScan={!isTimedLocked ? () => setVocabModalOpen(true) : undefined}
       />
     ) : undefined
 
-  const transcriptView = !currentUnit ? null : isLongConversation ? (
-    <SectionATurnView
-      unit={currentUnit}
-      maskLevel={effectiveMask}
-      isTimedLocked={isTimedLocked}
-      dictationMode={dictationMode}
-      canSeek={canSeek}
-      bookmarkedSentenceIds={currentBookmarksSet}
-      locateZhBySentenceId={locateZhBySentenceId}
-      evidenceBadgesBySentenceId={evidenceBadgesBySentenceId}
-      locateRequest={locateRequest}
-      onSeek={(ms) => seekClamped(ms)}
-      onToggleBookmark={handleToggleBookmark}
-      onEvidenceBadgeClick={(qid) => {
-        useSectionDrillStore.getState().setActiveQuestionId(qid)
-        setRightTab('questions')
-        setNarrowTab('questions')
-      }}
-    />
+  const sharedTranscriptProps = currentUnit
+    ? {
+        unit: currentUnit,
+        maskLevel: effectiveMask,
+        isTimedLocked,
+        dictationMode,
+        canSeek,
+        bookmarkedSentenceIds: currentBookmarksSet,
+        locateZhBySentenceId,
+        evidenceBadgesBySentenceId,
+        evidenceQuestionIdsBySentenceId,
+        activeQuestionId: currentQuestion?.id ?? null,
+        locateRequest,
+        onSeek: handleSeekClamped,
+        onToggleBookmark: handleToggleBookmark,
+        onEvidenceBadgeClick: handleEvidenceBadgeClick
+      }
+    : null
+
+  const transcriptView = !sharedTranscriptProps ? null : isLongConversation ? (
+    <SectionATurnView {...sharedTranscriptProps} />
   ) : isLecture ? (
-    <SectionCLectureView
-      unit={currentUnit}
-      maskLevel={effectiveMask}
-      isTimedLocked={isTimedLocked}
-      dictationMode={dictationMode}
-      canSeek={canSeek}
-      bookmarkedSentenceIds={currentBookmarksSet}
-      locateZhBySentenceId={locateZhBySentenceId}
-      evidenceBadgesBySentenceId={evidenceBadgesBySentenceId}
-      locateRequest={locateRequest}
-      onSeek={(ms) => seekClamped(ms)}
-      onToggleBookmark={handleToggleBookmark}
-      onEvidenceBadgeClick={(qid) => {
-        useSectionDrillStore.getState().setActiveQuestionId(qid)
-        setRightTab('questions')
-        setNarrowTab('questions')
-      }}
-    />
+    <SectionCLectureView {...sharedTranscriptProps} />
   ) : (
-    <SectionBPassageView
-      unit={currentUnit}
-      maskLevel={effectiveMask}
-      isTimedLocked={isTimedLocked}
-      dictationMode={dictationMode}
-      canSeek={canSeek}
-      bookmarkedSentenceIds={currentBookmarksSet}
-      locateZhBySentenceId={locateZhBySentenceId}
-      evidenceBadgesBySentenceId={evidenceBadgesBySentenceId}
-      locateRequest={locateRequest}
-      onSeek={(ms) => seekClamped(ms)}
-      onToggleBookmark={handleToggleBookmark}
-      onEvidenceBadgeClick={(qid) => {
-        useSectionDrillStore.getState().setActiveQuestionId(qid)
-        setRightTab('questions')
-        setNarrowTab('questions')
-      }}
-    />
+    <SectionBPassageView {...sharedTranscriptProps} />
   )
 
   const questionColumnContent = (
@@ -1082,7 +1139,7 @@ export default function SectionDrillSessionPage({
               </Button>
             )}
 
-            <AnnotationPenButton compact />
+            {!isTimedLocked && <AnnotationPenButton compact />}
             <AmbientMixerPopover compact />
 
             <Button

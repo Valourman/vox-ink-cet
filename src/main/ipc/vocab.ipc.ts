@@ -1,4 +1,4 @@
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { z } from 'zod'
@@ -402,12 +402,15 @@ export function registerVocabIpc(): void {
         ipcFail('VALIDATION', '仅支持 .txt / .csv / .tsv / .json 格式的词表文件')
       }
 
-      const stat = statSync(filePath)
-      if (stat.size > MAX_IMPORT_FILE_BYTES) {
+      const fileStat = await stat(filePath)
+      if (!fileStat.isFile()) {
+        ipcFail('VALIDATION', '所选路径不是有效文件')
+      }
+      if (fileStat.size > MAX_IMPORT_FILE_BYTES) {
         ipcFail('VALIDATION', '词表文件体积不能超过 5MB')
       }
 
-      const rawText = readFileSync(filePath, 'utf8')
+      const rawText = await readFile(filePath, 'utf8')
       return {
         canceled: false,
         fileName: basename(filePath),
@@ -469,7 +472,7 @@ export function registerVocabIpc(): void {
       }
 
       const content = serializeWordbookEntries(entries, format)
-      writeFileSync(res.filePath, content, 'utf8')
+      await writeFile(res.filePath, content, 'utf8')
       return {
         canceled: false,
         filePath: res.filePath,

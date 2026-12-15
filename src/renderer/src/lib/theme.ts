@@ -105,10 +105,6 @@ export function setThemePreview(previewRecipe: ThemeRecipe | null): void {
   applyCurrentStoreTheme(previewRecipe)
 }
 
-export function getThemePreview(): ThemeRecipe | null {
-  return activePreviewRecipe
-}
-
 /**
  * 在 React 挂载前同步初始化根节点 `data-theme`、`data-theme-id`、`data-theme-rev` 与 `color-scheme`，
  * 并持续同步 settings.store 的主题选择、自定义方案变更及系统 `prefers-color-scheme` 变化。

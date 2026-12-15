@@ -811,10 +811,6 @@ export function isShortcutActionId(val: unknown): val is ShortcutActionId {
   return typeof val === 'string' && Object.prototype.hasOwnProperty.call(SHORTCUT_ACTION_MAP, val)
 }
 
-export function getShortcutDefinition(actionId: ShortcutActionId): ShortcutActionDefinition {
-  return SHORTCUT_ACTION_MAP[actionId]
-}
-
 export function getEffectiveShortcut(
   actionId: ShortcutActionId,
   customShortcuts: CustomShortcutMap

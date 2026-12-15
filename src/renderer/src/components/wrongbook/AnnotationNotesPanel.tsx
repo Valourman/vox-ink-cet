@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type {
-  AnnotationColorLabels,
-  TextAnnotationColor,
-  TextAnnotationItem,
-  TextAnnotationTargetType
+import {
+  ANNOTATION_COLOR_ORDER,
+  DEFAULT_ANNOTATION_COLOR_LABELS,
+  type AnnotationColorLabels,
+  type TextAnnotationColor,
+  type TextAnnotationItem,
+  type TextAnnotationTargetType
 } from '@shared/types/domain'
 import { call, toIpcError } from '../../lib/ipc'
 import { cn } from '../../lib/cn'
@@ -43,14 +45,9 @@ export interface AnnotationNotesPanelProps {
   onOpenSettings?: () => void
 }
 
-export const DEFAULT_ANNOTATION_COLOR_LABELS: AnnotationColorLabels = {
-  amber: '同义替换',
-  rose: '干扰陷阱',
-  teal: '长难句',
-  violet: '熟词僻义'
-}
+export { DEFAULT_ANNOTATION_COLOR_LABELS }
 
-const COLOR_ORDER: TextAnnotationColor[] = ['amber', 'rose', 'teal', 'violet']
+const COLOR_ORDER: readonly TextAnnotationColor[] = ANNOTATION_COLOR_ORDER
 
 const COLOR_STYLE_MAP: Record<
   TextAnnotationColor,
@@ -144,7 +141,7 @@ function buildMarkdownHandout(
 ): string {
   const nowStr = new Date().toLocaleString('zh-CN', { hour12: false })
   const lines: string[] = [
-    '# CET-6 文本高亮与批注复习讲义',
+    '# 声墨四六级 文本高亮与批注复习讲义',
     '',
     `> 导出时间：${nowStr} · 共 ${items.length} 条批注`,
     ''

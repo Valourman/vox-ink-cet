@@ -63,6 +63,8 @@ export default function SelectionToolbar({
   onClose
 }: SelectionToolbarProps): React.JSX.Element {
   const toolbarRef = useRef<HTMLDivElement | null>(null)
+  const mountedRef = useRef(true)
+  const closeTimerRef = useRef<number | null>(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
@@ -120,6 +122,11 @@ export default function SelectionToolbar({
     window.addEventListener('keydown', handleKeyDown, true)
     window.addEventListener('mousedown', handleMouseDown, true)
     return () => {
+      mountedRef.current = false
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current)
+        closeTimerRef.current = null
+      }
       window.removeEventListener('keydown', handleKeyDown, true)
       window.removeEventListener('mousedown', handleMouseDown, true)
     }
@@ -132,9 +139,11 @@ export default function SelectionToolbar({
     setMissingKeyError(false)
     try {
       const res = await onTranslateText(selectedText, contextText)
+      if (!mountedRef.current) return
       setTranslationText(res.translation)
       setTranslationSource('ai')
     } catch (err) {
+      if (!mountedRef.current) return
       if (isMissingApiKeyError(err)) {
         setMissingKeyError(true)
         setTranslateError('尚未配置 AI API Key，请前往「设置 → AI 助手」配置后使用划句精译。')
@@ -142,7 +151,7 @@ export default function SelectionToolbar({
         setTranslateError(err instanceof Error ? err.message : '翻译失败，请稍后重试')
       }
     } finally {
-      setTranslating(false)
+      if (mountedRef.current) setTranslating(false)
     }
   }
 
@@ -164,11 +173,11 @@ export default function SelectionToolbar({
       await onHighlight(color, {
         translation: translationText ?? undefined
       })
-      onClose()
+      if (mountedRef.current) onClose()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '保存高亮失败')
     } finally {
-      setSaving(false)
+      if (mountedRef.current) setSaving(false)
     }
   }
 
@@ -180,19 +189,26 @@ export default function SelectionToolbar({
         note: noteText.trim() || null,
         translation: translationText ?? undefined
       })
-      onClose()
+      if (mountedRef.current) onClose()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '保存批注失败')
     } finally {
-      setSaving(false)
+      if (mountedRef.current) setSaving(false)
     }
   }
 
   const handleCopy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(selectedText)
+      if (!mountedRef.current) return
       setCopied(true)
-      window.setTimeout(() => onCloseRef.current(), 450)
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current)
+      }
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null
+        if (mountedRef.current) onCloseRef.current()
+      }, 450)
     } catch {
       toast.error('复制失败')
     }

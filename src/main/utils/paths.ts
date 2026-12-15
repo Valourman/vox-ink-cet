@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync } from 'node:fs'
+import { appendFileSync, existsSync, realpathSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 
 /**
@@ -66,6 +66,7 @@ export function toLevelDir(level?: string | null): string | null {
  */
 const assetRootsCache = new Map<string, string[]>()
 let ambientRootsCache: string[] | null = null
+let allowedRealRootsCache: { allowed: string[]; real: string[] } | null = null
 
 /** 上次因未命中而重扫的时间戳，用于 1s 节流 */
 let lastRescanAt = 0
@@ -78,11 +79,13 @@ const rootsLoggedFor = new Set<string>()
 export function invalidateAssetRoots(): void {
   assetRootsCache.clear()
   ambientRootsCache = null
+  allowedRealRootsCache = null
 }
 
 /** 清空白噪音根目录缓存 */
 export function invalidateAmbientRoots(): void {
   ambientRootsCache = null
+  allowedRealRootsCache = null
 }
 
 function computeAssetRoots(lv: string | null, app: ElectronAppLike | null): string[] {
@@ -307,6 +310,27 @@ export function getAllowedAssetsRoots(): string[] {
     getPronunciationCacheDir()
   ])
   return Array.from(roots).filter((p) => existsSync(p))
+}
+
+/** 音频协议放行名单（含 realpath 解析结果缓存），避免 Range 206 分片高频触发同步 FS 遍历 */
+export function getAllowedAssetsRealRoots(forceRefresh = false): {
+  allowed: string[]
+  real: string[]
+} {
+  if (!forceRefresh && allowedRealRootsCache) {
+    return allowedRealRootsCache
+  }
+  const allowed = getAllowedAssetsRoots().map((r) => resolve(r))
+  const real = allowed.map((root) => {
+    try {
+      return realpathSync(root)
+    } catch {
+      // 根目录本身不可解析时退回原值，宁可少放行也不放宽比较
+      return root
+    }
+  })
+  allowedRealRootsCache = { allowed, real }
+  return allowedRealRootsCache
 }
 
 /**

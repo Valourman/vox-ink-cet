@@ -19,8 +19,3 @@ export function formatCountdownSec(sec: number): string {
   const rem = s % 60
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`
 }
-
-/** 毫秒 → `1.24s`，A-B 区间长度用 */
-export function formatSpan(ms: number): string {
-  return `${(ms / 1000).toFixed(2)}s`
-}

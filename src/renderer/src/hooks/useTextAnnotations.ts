@@ -1,28 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type {
-  AnnotationColorLabels,
-  TextAnnotationColor,
-  TextAnnotationCreateInput,
-  TextAnnotationItem,
-  TextAnnotationTargetType,
-  TextAnnotationTranslateInput,
-  TextAnnotationTranslateResult,
-  TextAnnotationUpdateInput
+import {
+  ANNOTATION_COLOR_ORDER,
+  DEFAULT_ANNOTATION_COLOR_LABELS,
+  type AnnotationColorLabels,
+  type TextAnnotationColor,
+  type TextAnnotationCreateInput,
+  type TextAnnotationItem,
+  type TextAnnotationTargetType,
+  type TextAnnotationTranslateInput,
+  type TextAnnotationTranslateResult,
+  type TextAnnotationUpdateInput
 } from '@shared/types/domain'
 
-export const ANNOTATION_COLOR_ORDER: readonly TextAnnotationColor[] = [
-  'amber',
-  'rose',
-  'teal',
-  'violet'
-]
-
-export const DEFAULT_ANNOTATION_COLOR_LABELS: AnnotationColorLabels = {
-  amber: '同义替换',
-  rose: '干扰陷阱',
-  teal: '长难句',
-  violet: '熟词僻义'
-}
+export { ANNOTATION_COLOR_ORDER, DEFAULT_ANNOTATION_COLOR_LABELS }
 
 export const ANNOTATION_COLOR_STYLES: Record<
   TextAnnotationColor,

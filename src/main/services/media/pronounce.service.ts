@@ -1,10 +1,5 @@
 import { createHash } from 'node:crypto'
-import {
-  existsSync,
-  readdirSync,
-  statSync,
-  unlinkSync
-} from 'node:fs'
+import { existsSync } from 'node:fs'
 import { mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { buildAudioUrl } from '../../../shared/audio-url'
@@ -187,38 +182,6 @@ async function collectCacheFilesAsync(
           }
         } catch {
           // 忽略并发删除导致的 stat 异常
-        }
-      }
-    }
-  }
-  return results
-}
-
-function collectCacheFilesSync(rootDir: string): Array<{ path: string; size: number }> {
-  const results: Array<{ path: string; size: number }> = []
-  if (!existsSync(rootDir)) return results
-
-  const stack: string[] = [rootDir]
-  while (stack.length > 0) {
-    const current = stack.pop()!
-    let entries
-    try {
-      entries = readdirSync(current, { withFileTypes: true })
-    } catch {
-      continue
-    }
-    for (const entry of entries) {
-      const fullPath = join(current, entry.name)
-      if (entry.isDirectory()) {
-        stack.push(fullPath)
-      } else if (entry.isFile() && isCacheTargetFile(entry.name)) {
-        try {
-          const st = statSync(fullPath)
-          if (st.isFile()) {
-            results.push({ path: fullPath, size: st.size })
-          }
-        } catch {
-          // 忽略并发变动
         }
       }
     }
@@ -455,9 +418,9 @@ export async function prefetchPronunciations(
 /**
  * 统计 `pronounce-cache/` 下全部 `.mp3` 与 `.tmp` 发音缓存文件数量与总字节数（含旧版与 v2 目录）。
  */
-export function getPronounceCacheStats(): PronounceCacheStats {
+export async function getPronounceCacheStats(): Promise<PronounceCacheStats> {
   const cacheDir = getPronunciationCacheDir()
-  const files = collectCacheFilesSync(cacheDir)
+  const files = await collectCacheFilesAsync(cacheDir, false)
   let byteSize = 0
   for (const f of files) {
     byteSize += f.size
@@ -468,14 +431,14 @@ export function getPronounceCacheStats(): PronounceCacheStats {
 /**
  * 清理 `pronounce-cache/` 下全部发音缓存文件，并重置负缓存与上游熔断状态。
  */
-export function clearPronounceCache(): { cleared: number } {
+export async function clearPronounceCache(): Promise<{ cleared: number }> {
   const cacheDir = getPronunciationCacheDir()
-  const files = collectCacheFilesSync(cacheDir)
+  const files = await collectCacheFilesAsync(cacheDir, false)
   let cleared = 0
 
   for (const f of files) {
     try {
-      unlinkSync(f.path)
+      await unlink(f.path)
       cleared += 1
     } catch {
       // 忽略清理异常

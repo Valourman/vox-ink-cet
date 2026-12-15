@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   WtDatasetMeta,
   WtSetSummary,
@@ -90,16 +90,29 @@ export default function WritingTranslationPage({
     taskType: WtTaskType
   } | null>(null)
 
+  const mountedRef = useRef(true)
+  const loadSeqRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
   const loadData = useCallback(async () => {
+    const seq = ++loadSeqRef.current
     setError(null)
     try {
       const [setList, metaRes] = await Promise.all([
         call(() => window.api.writingTranslation.listSets()),
         call(() => window.api.writingTranslation.getVocabGuide())
       ])
+      if (!mountedRef.current || seq !== loadSeqRef.current) return
       setSets(setList)
       setMeta(metaRes)
     } catch (e: unknown) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return
       setError(e instanceof Error ? e.message : String(e))
     }
   }, [])

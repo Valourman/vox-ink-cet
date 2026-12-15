@@ -5,6 +5,7 @@ import {
   WRONGBOOK_PRESET_TAGS,
   type TranscriptLine
 } from '@shared/types/domain'
+import { buildEvidenceReplayWindows } from '@shared/replay-windows'
 import type {
   ListeningUnitDetail,
   SectionDrillReviewItem,
@@ -15,6 +16,7 @@ import type { LectureNoteItem, ReviewJumpTarget } from '../../stores/section-dri
 import { call } from '../../lib/ipc'
 import { formatClockMs } from '../../lib/format'
 import { cn } from '../../lib/cn'
+import { setForegroundAudioActive } from '../../lib/audio-ducking'
 import { resolveSpeaker } from '../transcript/speaker'
 import SpeakerBadge from '../transcript/SpeakerBadge'
 import LookupableText from '../vocab/LookupableText'
@@ -110,18 +112,26 @@ export default function SectionDrillReviewView({
   // 轻量独立单题原音复听播放器（不干扰全局 WaveSurfer）
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const stopEndSecRef = useRef<number | null>(null)
+  const loadedUrlRef = useRef<string | null>(null)
+  const playTokenRef = useRef(0)
+  const mountedRef = useRef(true)
+  const saveSeqByQuestionRef = useRef<Map<number, number>>(new Map())
   const [playingClip, setPlayingClip] = useState<ActiveClipPlayback | null>(null)
 
   const stopClipPlayback = useCallback(() => {
+    playTokenRef.current += 1
     const audio = audioRef.current
     if (audio) {
+      audio.onloadedmetadata = null
       audio.pause()
     }
     stopEndSecRef.current = null
     setPlayingClip(null)
+    setForegroundAudioActive('review', false)
   }, [])
 
   useEffect(() => {
+    mountedRef.current = true
     const audio = new Audio()
     audio.preload = 'auto'
     audioRef.current = audio
@@ -132,18 +142,40 @@ export default function SectionDrillReviewView({
         audio.pause()
         stopEndSecRef.current = null
         setPlayingClip(null)
+        setForegroundAudioActive('review', false)
       }
     }
     const onEnded = (): void => {
       stopEndSecRef.current = null
       setPlayingClip(null)
+      setForegroundAudioActive('review', false)
+    }
+    const onError = (): void => {
+      const hadIntent = stopEndSecRef.current !== null || audio.onloadedmetadata !== null
+      playTokenRef.current += 1
+      audio.onloadedmetadata = null
+      loadedUrlRef.current = null
+      stopEndSecRef.current = null
+      setPlayingClip(null)
+      setForegroundAudioActive('review', false)
+      if (hadIntent) {
+        toast.error('音频加载失败，请确认音频文件完整')
+      }
     }
 
     audio.addEventListener('timeupdate', onTimeUpdate)
     audio.addEventListener('ended', onEnded)
+    audio.addEventListener('error', onError)
     return () => {
+      mountedRef.current = false
+      playTokenRef.current += 1
+      audio.onloadedmetadata = null
       audio.removeEventListener('timeupdate', onTimeUpdate)
       audio.removeEventListener('ended', onEnded)
+      audio.removeEventListener('error', onError)
+      stopEndSecRef.current = null
+      loadedUrlRef.current = null
+      setForegroundAudioActive('review', false)
       audio.pause()
       audio.src = ''
       audioRef.current = null
@@ -159,44 +191,59 @@ export default function SectionDrillReviewView({
       const audio = audioRef.current
       if (!audio) return
 
+      const safeEndMs = endMs > startMs ? endMs : startMs + 2500
       if (
         playingClip?.key === key &&
         Math.abs(playingClip.rate - rate) < 1e-4 &&
         playingClip.startMs === startMs &&
-        playingClip.endMs === endMs
+        playingClip.endMs === safeEndMs
       ) {
         stopClipPlayback()
         return
       }
 
+      const token = ++playTokenRef.current
       const startSec = Math.max(0, startMs / 1000)
-      const endSec = endMs > startMs ? endMs / 1000 : null
-      stopEndSecRef.current = endSec
+      stopEndSecRef.current = safeEndMs / 1000
 
       const startPlay = (): void => {
+        if (playTokenRef.current !== token || !mountedRef.current) return
         try {
           audio.currentTime = startSec
           audio.playbackRate = rate
-          setPlayingClip({ key, rate, startMs, endMs })
+          setPlayingClip({ key, rate, startMs, endMs: safeEndMs })
+          setForegroundAudioActive('review', true)
           void audio.play().catch((err: unknown) => {
+            if (playTokenRef.current !== token || !mountedRef.current) return
+            stopEndSecRef.current = null
             setPlayingClip(null)
+            setForegroundAudioActive('review', false)
             toast.error(`音频播放失败：${err instanceof Error ? err.message : String(err)}`)
           })
         } catch (err) {
+          stopEndSecRef.current = null
           setPlayingClip(null)
+          setForegroundAudioActive('review', false)
           toast.error(`音频定位失败：${err instanceof Error ? err.message : String(err)}`)
         }
       }
 
-      if (audio.src !== audioUrl) {
+      if (loadedUrlRef.current !== audioUrl) {
         audio.pause()
-        audio.src = audioUrl
         audio.onloadedmetadata = () => {
           audio.onloadedmetadata = null
           startPlay()
         }
+        loadedUrlRef.current = audioUrl
+        audio.src = audioUrl
         audio.load()
+      } else if (audio.readyState < 1) {
+        audio.onloadedmetadata = () => {
+          audio.onloadedmetadata = null
+          startPlay()
+        }
       } else {
+        audio.onloadedmetadata = null
         startPlay()
       }
     },
@@ -208,6 +255,55 @@ export default function SectionDrillReviewView({
     for (const u of units) map.set(u.unitKey, u)
     return map
   }, [units])
+
+  const { replayWindowsByQId, evidenceLinesByQId } = useMemo(() => {
+    const replayMap = new Map<number, ReturnType<typeof buildEvidenceReplayWindows>>()
+    const linesMap = new Map<number, TranscriptLine[]>()
+    const lineByUnitMap = new Map<string, Map<number, TranscriptLine>>()
+
+    for (const u of units) {
+      const m = new Map<number, TranscriptLine>()
+      for (const l of u.transcripts) m.set(l.id, l)
+      lineByUnitMap.set(u.unitKey, m)
+    }
+
+    for (const item of result.items) {
+      const unit = unitMap.get(item.unitKey)
+      const ev = item.evidenceWindow
+      if (!unit || !ev) {
+        replayMap.set(item.questionId, [])
+        linesMap.set(item.questionId, [])
+        continue
+      }
+
+      replayMap.set(
+        item.questionId,
+        buildEvidenceReplayWindows({
+          qNo: item.qNo,
+          evidenceWindow: ev,
+          transcripts: unit.transcripts,
+          bodyEndMs: unit.bodyEndMs
+        })
+      )
+
+      const byId = lineByUnitMap.get(item.unitKey)!
+      const ids =
+        ev.evidenceTranscriptIds.length > 0
+          ? ev.evidenceTranscriptIds
+          : [ev.anchorTranscriptId]
+      const list = ids
+        .map((id) => byId.get(id))
+        .filter((l): l is TranscriptLine => Boolean(l))
+      if (list.length > 0) {
+        linesMap.set(item.questionId, list)
+      } else {
+        const fallback = byId.get(ev.anchorTranscriptId)
+        linesMap.set(item.questionId, fallback ? [fallback] : [])
+      }
+    }
+
+    return { replayWindowsByQId: replayMap, evidenceLinesByQId: linesMap }
+  }, [result.items, unitMap, units])
 
   // 全部标记的难点句汇总
   const allBookmarkedLines = useMemo(() => {
@@ -327,6 +423,14 @@ export default function SectionDrillReviewView({
       const cleanedTags = Array.from(
         new Set(nextTags.map((t) => normalizeWrongBookTag(t)).filter((t) => t.length > 0))
       )
+      const prevMeta = {
+        existingTags: item.existingTags,
+        existingNote: item.existingNote,
+        inWrongBook: item.inWrongBook
+      }
+      const seq = (saveSeqByQuestionRef.current.get(item.questionId) ?? 0) + 1
+      saveSeqByQuestionRef.current.set(item.questionId, seq)
+
       // 乐观更新本地状态
       onUpdateItemMeta(item.questionId, {
         existingTags: cleanedTags,
@@ -342,17 +446,24 @@ export default function SectionDrillReviewView({
             upsert: true
           })
         )
+        if (!mountedRef.current || saveSeqByQuestionRef.current.get(item.questionId) !== seq) return
         if (!silent) {
           toast.success(`Q${String(item.qNo).padStart(2, '0')} 错因复盘已同步至错题本`)
         }
       } catch (err) {
+        if (!mountedRef.current) return
+        if (saveSeqByQuestionRef.current.get(item.questionId) === seq) {
+          onUpdateItemMeta(item.questionId, prevMeta)
+        }
         toast.error(`同步错题本失败：${err instanceof Error ? err.message : String(err)}`)
       } finally {
-        setSavingQuestionIds((prev) => {
-          const next = new Set(prev)
-          next.delete(item.questionId)
-          return next
-        })
+        if (mountedRef.current && saveSeqByQuestionRef.current.get(item.questionId) === seq) {
+          setSavingQuestionIds((prev) => {
+            const next = new Set(prev)
+            next.delete(item.questionId)
+            return next
+          })
+        }
       }
     },
     [onUpdateItemMeta]
@@ -626,13 +737,12 @@ export default function SectionDrillReviewView({
                   const parsed = item.parsedExplanation
                   const isAligned = parsed?.isAligned ?? false
 
-                  // 单题原音复听窗：严格消费 evidenceWindow，缺失时兜底跳所属单元起点
-                  const hasEvidenceWindow = Boolean(item.evidenceWindow)
-                  const clipStartMs = item.evidenceWindow
-                    ? item.evidenceWindow.startMs
-                    : unit?.audioStartMs ?? 0
-                  const clipEndMs = item.evidenceWindow
-                    ? item.evidenceWindow.endMs
+                  // 单题原音复听窗：严格消费 evidenceWindow.anchorStartMs/anchorEndMs，缺失时兜底跳所属单元起点
+                  const ev = item.evidenceWindow
+                  const hasEvidenceWindow = Boolean(ev)
+                  const clipStartMs = ev ? ev.anchorStartMs : unit?.audioStartMs ?? 0
+                  const clipEndMs = ev
+                    ? ev.anchorEndMs
                     : unit
                       ? Math.min(unit.audioEndMs, unit.audioStartMs + 25000)
                       : 0
@@ -647,13 +757,10 @@ export default function SectionDrillReviewView({
                     playingClip?.key === clipKey && Math.abs(playingClip.rate - 0.8) < 1e-4
                   const isPlayingGranular = playingClip?.key === granularKey
 
-                  // 证据句对象
-                  const anchorLine =
-                    unit && item.evidenceWindow
-                      ? unit.transcripts.find(
-                          (l) => l.id === item.evidenceWindow!.anchorTranscriptId
-                        ) ?? null
-                      : null
+                  const isLongConversation = unit?.questionType === 'long_conversation'
+                  const replayWindows = replayWindowsByQId.get(item.questionId) ?? []
+                  const evidenceLines = evidenceLinesByQId.get(item.questionId) ?? []
+                  const anyEvidenceMissingZh = evidenceLines.some((l) => !l.textZh)
 
                   const showMetaEditor =
                     !item.isCorrect || item.flagged || expandedMetaIds.has(item.questionId)
@@ -801,14 +908,9 @@ export default function SectionDrillReviewView({
                           {isPlayingSlow ? '停止 0.8×' : '0.8× 慢听'}
                         </Button>
 
-                        {unit?.audioUrl && (
+                        {unit?.audioUrl && replayWindows.length > 0 && (
                           <GranularReplayMenu
-                            question={{
-                              id: item.questionId,
-                              audioStartMs: item.evidenceWindow?.startMs ?? null,
-                              audioEndMs: item.evidenceWindow?.endMs ?? null
-                            }}
-                            transcripts={unit.transcripts}
+                            windows={replayWindows}
                             isPlaying={isPlayingGranular}
                             activeRange={
                               isPlayingGranular &&
@@ -844,8 +946,8 @@ export default function SectionDrillReviewView({
                             stopClipPlayback()
                             onReenterStudio({
                               unitKey: item.unitKey,
-                              timeMs: clipStartMs,
-                              transcriptId: item.evidenceWindow?.anchorTranscriptId,
+                              timeMs: ev ? ev.anchorStartMs : clipStartMs,
+                              transcriptId: ev?.anchorTranscriptId,
                               questionId: item.questionId
                             })
                           }}
@@ -856,36 +958,52 @@ export default function SectionDrillReviewView({
                       </div>
 
                       {/* 原文证据句 */}
-                      {(anchorLine || (isAligned && parsed?.locateEn)) && (
+                      {(evidenceLines.length > 0 || (isAligned && parsed?.locateEn)) && (
                         <div className="mt-3 rounded-r-ctl border-l-2 border-l-accent bg-accent-soft/35 px-3.5 py-2.5">
-                          <div className="mb-1 font-mono text-micro font-semibold text-accent">
-                            原文定位证据句
+                          <div className="mb-1 flex items-center justify-between font-mono text-micro font-semibold text-accent">
+                            <span>原文定位证据句</span>
+                            {evidenceLines.length > 1 && (
+                              <span className="tnum opacity-80">{evidenceLines.length} 句</span>
+                            )}
                           </div>
-                          {anchorLine ? (
-                            (() => {
-                              const { speaker, cleanText } = resolveSpeaker(
-                                anchorLine.speaker,
-                                anchorLine.textEn
-                              )
-                              const zh = anchorLine.textZh || (isAligned ? parsed?.locateZh : null)
-                              return (
-                                <>
-                                  <p className="max-w-[68ch] text-reading leading-[1.68] text-ink">
-                                    <SpeakerBadge speaker={speaker} />
-                                    <LookupableText
-                                      text={cleanText}
-                                      questionId={item.questionId}
-                                      clickLookup
-                                    />
-                                  </p>
-                                  {zh && (
-                                    <p className="selectable mt-1 text-fine leading-relaxed text-ink-3">
-                                      {zh}
+                          {evidenceLines.length > 0 ? (
+                            <div className="space-y-2">
+                              {evidenceLines.map((evLine) => {
+                                const { speaker, cleanText } = resolveSpeaker(
+                                  evLine.speaker,
+                                  evLine.textEn
+                                )
+                                const showSpeakerBadge = isLongConversation
+                                  ? Boolean(speaker)
+                                  : Boolean(
+                                      speaker &&
+                                        speaker.role !== 'male' &&
+                                        speaker.role !== 'female'
+                                    )
+                                return (
+                                  <div key={evLine.id}>
+                                    <p className="max-w-[68ch] text-reading leading-[1.68] text-ink">
+                                      {showSpeakerBadge && <SpeakerBadge speaker={speaker} />}
+                                      <LookupableText
+                                        text={cleanText}
+                                        questionId={item.questionId}
+                                        clickLookup
+                                      />
                                     </p>
-                                  )}
-                                </>
-                              )
-                            })()
+                                    {evLine.textZh && (
+                                      <p className="selectable mt-1 text-fine leading-relaxed text-ink-3">
+                                        {evLine.textZh}
+                                      </p>
+                                    )}
+                                  </div>
+                                )
+                              })}
+                              {anyEvidenceMissingZh && isAligned && parsed?.locateZh && (
+                                <p className="selectable mt-1 text-fine leading-relaxed text-ink-3">
+                                  {parsed.locateZh}
+                                </p>
+                              )}
+                            </div>
                           ) : (
                             <>
                               <p className="max-w-[68ch] text-reading leading-[1.68] text-ink">
@@ -1212,7 +1330,13 @@ export default function SectionDrillReviewView({
 
                       <div className="min-w-0 flex-1">
                         <p className="max-w-[68ch] text-reading leading-[1.68] text-ink">
-                          <SpeakerBadge speaker={speaker} />
+                          {(unit.questionType === 'long_conversation'
+                            ? Boolean(speaker)
+                            : Boolean(
+                                speaker &&
+                                  speaker.role !== 'male' &&
+                                  speaker.role !== 'female'
+                              )) && <SpeakerBadge speaker={speaker} />}
                           <LookupableText text={cleanText} clickLookup />
                         </p>
                         {line.textZh && (

@@ -1,7 +1,8 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { IPC, IPC_EVENTS } from '../../shared/ipc-channels'
 import type { UpdateStatus } from '../../shared/types/domain'
-import { guard, guardAsync } from '../utils/errors'
+import { guard, guardAsync, ipcFail } from '../utils/errors'
+import { isMockExamGuardActive } from '../utils/window-guard'
 import {
   checkForUpdates,
   downloadUpdate,
@@ -32,6 +33,9 @@ export function registerUpdateIpc(): void {
 
   ipcMain.handle(IPC.UPDATE_INSTALL, () =>
     guard(() => {
+      if (isMockExamGuardActive()) {
+        ipcFail('CONFLICT', '模考或限时作答进行中，请先交卷或退出考场')
+      }
       installUpdate()
     }, 'UPSTREAM')
   )

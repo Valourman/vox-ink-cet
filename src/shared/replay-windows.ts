@@ -1,4 +1,5 @@
 import type { TranscriptLine } from './types/domain'
+import type { EvidenceWindow } from './types/section-drill'
 
 export type ReplayGranularity = 'answerSentence' | 'answerContext' | 'questionStem'
 
@@ -126,6 +127,134 @@ export function buildQuestionReplayWindows(
         startMs: stemLine.startMs,
         endMs: stemLine.endMs
       })
+    }
+  }
+
+  return windows
+}
+
+export interface BuildEvidenceReplayWindowsParams {
+  qNo: number
+  evidenceWindow: EvidenceWindow | null | undefined
+  transcripts: TranscriptLine[]
+  bodyEndMs?: number | null
+}
+
+function isNextHeaderOrEnding(text: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed) return true
+  if (/^\s*(?:Questions?\s+\d+\b|\d+\s*[.:]$)/i.test(trimmed)) return true
+  if (/^\s*(?:News\s+Report|Conversation|Passage|Recording|Talk|Lecture)\s+(?:\d+|one|two|three|four|to|too|when)\b/i.test(trimmed)) {
+    return true
+  }
+  if (/\b(?:this|that)\s+is\s+the\s+end\s+of\s+listening\b/i.test(trimmed)) return true
+  return false
+}
+
+/**
+ * 基于精准派生的新版 EvidenceWindow 与单元原文，输出三粒度复听窗：
+ * - answerSentence：[anchorStartMs, anchorEndMs]（核心证据句组精准起止）
+ * - answerContext：[startMs, endMs]（仅当比核心定位句宽 >= 300ms 时输出）
+ * - questionStem：优先在 bodyEndMs 之后匹配 Question <qNo> 标头及其紧随题干句合并
+ */
+export function buildEvidenceReplayWindows(
+  params: BuildEvidenceReplayWindowsParams
+): ReplayWindow[] {
+  const { qNo, evidenceWindow, transcripts, bodyEndMs } = params
+  if (!evidenceWindow) return []
+
+  const windows: ReplayWindow[] = []
+
+  if (isValidWindow(evidenceWindow.anchorStartMs, evidenceWindow.anchorEndMs)) {
+    windows.push({
+      granularity: 'answerSentence',
+      label: '核心定位句',
+      startMs: evidenceWindow.anchorStartMs,
+      endMs: evidenceWindow.anchorEndMs
+    })
+  }
+
+  const contextGainMs =
+    Math.max(0, evidenceWindow.anchorStartMs - evidenceWindow.startMs) +
+    Math.max(0, evidenceWindow.endMs - evidenceWindow.anchorEndMs)
+  if (isValidWindow(evidenceWindow.startMs, evidenceWindow.endMs) && contextGainMs >= 300) {
+    windows.push({
+      granularity: 'answerContext',
+      label: '答案上下文',
+      startMs: evidenceWindow.startMs,
+      endMs: evidenceWindow.endMs
+    })
+  }
+
+  if (transcripts.length > 0 && Number.isInteger(qNo) && qNo > 0) {
+    const ordered = [...transcripts].sort((a, b) => a.seq - b.seq || a.startMs - b.startMs)
+    const explicitQRe = new RegExp(
+      `^\\s*Questions?\\s+0*${qNo}(?!\\s*(?:to|through|and|[-–—])\\s*(?:\\d|[a-z]+\\b))(?:\\b|\\s*[.:])`,
+      'i'
+    )
+    const bareNumQRe = new RegExp(`^\\s*0*${qNo}\\s*[.:]?$`)
+    const rangeIntroRe = /\bare\s+based\s+on\b/i
+
+    const hasBodyEnd = typeof bodyEndMs === 'number' && Number.isFinite(bodyEndMs) && bodyEndMs > 0
+    const searchStartIdx = hasBodyEnd
+      ? ordered.findIndex((line) => line.startMs >= bodyEndMs - 500)
+      : 0
+
+    let stemIdx = -1
+    if (searchStartIdx >= 0) {
+      for (let i = searchStartIdx; i < ordered.length; i++) {
+        const txt = ordered[i]!.textEn
+        if (!rangeIntroRe.test(txt) && explicitQRe.test(txt)) {
+          stemIdx = i
+          break
+        }
+      }
+      if (stemIdx < 0 && hasBodyEnd) {
+        for (let i = searchStartIdx; i < ordered.length; i++) {
+          if (bareNumQRe.test(ordered[i]!.textEn.trim())) {
+            stemIdx = i
+            break
+          }
+        }
+      }
+    }
+
+    if (stemIdx < 0) {
+      stemIdx = ordered.findIndex(
+        (line) => !rangeIntroRe.test(line.textEn) && explicitQRe.test(line.textEn)
+      )
+    }
+
+    if (stemIdx >= 0) {
+      const headerLine = ordered[stemIdx]!
+      const stemStartMs = headerLine.startMs
+      let stemEndMs = headerLine.endMs
+      let lastMergedLine = headerLine
+      const isPureHeader = /^\s*(?:Questions?\s+)?0*\d+\s*[.:]?$/i.test(headerLine.textEn.trim())
+
+      for (let k = 1; k <= 2 && stemIdx + k < ordered.length; k++) {
+        const nextLine = ordered[stemIdx + k]!
+        if (isNextHeaderOrEnding(nextLine.textEn)) break
+        const gapOk = nextLine.startMs - lastMergedLine.endMs <= 2000
+        const prevEndsWithQ = lastMergedLine.textEn.trim().endsWith('?')
+        if (k === 1) {
+          if (!isPureHeader && (prevEndsWithQ || !gapOk)) break
+        } else {
+          if (prevEndsWithQ || !gapOk) break
+        }
+        stemEndMs = Math.max(stemEndMs, nextLine.endMs)
+        lastMergedLine = nextLine
+        if (nextLine.textEn.trim().endsWith('?')) break
+      }
+
+      if (isValidWindow(stemStartMs, stemEndMs)) {
+        windows.push({
+          granularity: 'questionStem',
+          label: '题目提问句',
+          startMs: stemStartMs,
+          endMs: stemEndMs
+        })
+      }
     }
   }
 

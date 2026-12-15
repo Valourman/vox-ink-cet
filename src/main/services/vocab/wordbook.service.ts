@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { shuffleInPlace } from '../../../shared/shuffle'
 import type { WordbookChoiceOption, WordbookId } from '../../../shared/types/domain'
 import { ipcFail } from '../../utils/errors'
 import { resolveBundledResource } from '../../utils/paths'
@@ -171,12 +172,5 @@ export function buildChoiceOptions(
     ...picked
   ]
 
-  // Fisher-Yates 洗牌
-  for (let i = all.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const tmp = all[i]!
-    all[i] = all[j]!
-    all[j] = tmp
-  }
-  return all
+  return shuffleInPlace(all)
 }

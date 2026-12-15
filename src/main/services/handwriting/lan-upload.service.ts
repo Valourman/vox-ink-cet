@@ -84,7 +84,7 @@ function renderMobileUploadHtml(token: string): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-  <title>拍摄手写答题纸 - CET4/6 训练器</title>
+  <title>拍摄手写答题纸 - 声墨四六级</title>
   <style>
     * { box-sizing: border-box; }
     body {

@@ -291,6 +291,28 @@ export default function App(): React.JSX.Element {
     setArenaActive(mockArenaPayload !== null)
   }, [mockArenaPayload, setArenaActive])
 
+  const mockArenaActiveRef = useRef(false)
+  mockArenaActiveRef.current = mockArenaPayload !== null
+
+  useEffect(() => {
+    void window.api.mock.setCloseGuard(mockLocked).catch(swallow('app.syncCloseGuard'))
+    return () => {
+      if (mockLocked) {
+        void window.api.mock.setCloseGuard(false).catch(swallow('app.releaseCloseGuard'))
+      }
+    }
+  }, [mockLocked])
+
+  useEffect(() => {
+    const unsub = window.api.mock.onFlushBeforeClose(() => {
+      // 全真整卷模考由 MockExamArena 自己断点落盘并 ack；单科/限时场景无断点需落盘时立即放行
+      if (!mockArenaActiveRef.current) {
+        void window.api.mock.notifyFlushDone().catch(swallow('app.notifyFlushDone'))
+      }
+    })
+    return unsub
+  }, [])
+
   const navigateTab = useCallback(
     (next: Tab) => {
       const leavingPlayer = activeSession !== null || activeSectionDrill !== null

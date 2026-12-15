@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ReadingDifficultyLevel,
   ReadingPaperSummary,
@@ -109,12 +109,25 @@ export default function ReadingLibraryPage({
     ? `${activeSession.paperId}-${activeSession.scope}-${activeSession.mode}-${activeSession.attemptId ?? 'new'}`
     : null
 
+  const mountedRef = useRef(true)
+  const loadSeqRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
   const loadPapers = useCallback(async () => {
+    const seq = ++loadSeqRef.current
     setError(null)
     try {
       const list = await call(() => window.api.reading.listPapers())
+      if (!mountedRef.current || seq !== loadSeqRef.current) return
       setPapers(list)
     } catch (e) {
+      if (!mountedRef.current || seq !== loadSeqRef.current) return
       setError(e instanceof Error ? e.message : String(e))
     }
   }, [])

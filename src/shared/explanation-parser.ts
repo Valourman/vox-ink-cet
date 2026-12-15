@@ -30,13 +30,70 @@ const ENGLISH_STOP_WORDS = new Set([
   'one', 'two', 's', 't', 're', 've', 'll', 'd', 'm', 'w'
 ])
 
+const NUMBER_WORD_MAP: Record<string, string> = {
+  two: '2',
+  three: '3',
+  four: '4',
+  five: '5',
+  six: '6',
+  seven: '7',
+  eight: '8',
+  nine: '9',
+  ten: '10',
+  eleven: '11',
+  twelve: '12',
+  thirteen: '13',
+  fourteen: '14',
+  fifteen: '15',
+  sixteen: '16',
+  seventeen: '17',
+  eighteen: '18',
+  nineteen: '19',
+  twenty: '20'
+}
+
+/**
+ * 归一化英文文本用于定位与相似度匹配：
+ * - 清洗 M:/W:/Man:/Woman: 说话人标签、破折号与省略号
+ * - 展开常见英文缩略（don't -> do not 等）
+ * - 归一化 % <-> percent 与数词 one..twenty <-> 1..20
+ */
+export function normalizeForMatch(text: string): string {
+  if (!text) return ''
+  let s = text
+    .replace(/[’‘`]/g, "'")
+    .replace(/(?:^|\s)(?:M|W|Man|Woman)\s*:\s*/gi, ' ')
+    .replace(/[—–]|(?:\.\.\.|…)/g, ' ')
+    .replace(/(\d+(?:\.\d+)?)\s*%/g, '$1 percent ')
+    .replace(/%/g, ' percent ')
+    .toLowerCase()
+
+  s = s
+    .replace(/\bper\s+cent\b/g, 'percent')
+    .replace(/\bwon't\b/g, 'will not')
+    .replace(/\bcan't\b/g, 'cannot')
+    .replace(/\bshan't\b/g, 'shall not')
+    .replace(/\blet's\b/g, 'let us')
+    .replace(/\bi'm\b/g, 'i am')
+    .replace(/\b([a-z]+)n't\b/g, '$1 not')
+    .replace(/\b([a-z]+)'re\b/g, '$1 are')
+    .replace(/\b([a-z]+)'ve\b/g, '$1 have')
+    .replace(/\b([a-z]+)'ll\b/g, '$1 will')
+    .replace(/\b([a-z]+)'d\b/g, '$1 would')
+    .replace(/\b(he|she|it|that|there|what|who|here|where|when|how)'s\b/g, '$1 is')
+
+  s = s.replace(
+    /\bone(?=\s+(?:percent|million|billion|thousand|hundred|year|years|month|months|week|weeks|day|days|hour|hours|minute|minutes|second|seconds|dollar|dollars|pound|pounds|euro|euros|third|fourth|fifth|half|quarter|time|times)\b)/g,
+    '1'
+  )
+  s = s.replace(/\b([a-z]+)\b/g, (word) => NUMBER_WORD_MAP[word] ?? word)
+  return s.replace(/\s+/g, ' ').trim()
+}
+
 /** 提取英文词元（小写，保留连字符拆分与数字，过滤纯单字母功能词） */
 export function tokenizeEnglishWords(text: string, removeStopWords = false): string[] {
   if (!text) return []
-  const cleaned = text
-    .replace(/[’‘`]/g, "'")
-    .replace(/\b(?:M|W)\s*:/gi, ' ')
-    .toLowerCase()
+  const cleaned = normalizeForMatch(text)
   const matches = cleaned.match(/[a-z0-9]+(?:'[a-z]+)?/g) ?? []
   const out: string[] = []
   for (const raw of matches) {
@@ -331,7 +388,7 @@ function parseRawDistractors(block: string | undefined): RawDistractorEntry[] {
       type,
       reason,
       borrowedQuote,
-      fullText: `${restFirst} ${reasonParts.join(' ')}`.trim()
+      fullText: reason
     }
   })
 }
@@ -386,6 +443,7 @@ function bindDistractorsToOptions(
     const entryTextForMatch = entry.reason || entry.fullText
     const entryTokens = toStemSet(entryTextForMatch, true)
     const entryAllTokens = toStemSet(entryTextForMatch, false)
+    const normEntry = normalizeForMatch(entryTextForMatch)
 
     for (const opt of pool) {
       const optLabel = opt.label.trim().toUpperCase()
@@ -409,8 +467,8 @@ function bindDistractorsToOptions(
       }
 
       // 选项整句作为子串出现在解析中时给高额加权
-      const cleanOpt = opt.content.replace(/[.?!]+$/, '').trim().toLowerCase()
-      if (cleanOpt.length >= 6 && entryTextForMatch.toLowerCase().includes(cleanOpt)) {
+      const cleanOpt = normalizeForMatch(opt.content.replace(/[.?!]+$/, ''))
+      if (cleanOpt.length >= 6 && normEntry.includes(cleanOpt)) {
         score += 1.0
       }
 
@@ -460,52 +518,274 @@ function bindDistractorsToOptions(
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
+export interface LocateEvidenceSpanOptions {
+  /** 最大连续句跨度（默认 4） */
+  maxSpan?: number
+  /** 返回最多非重叠候选数（默认 5） */
+  maxCandidates?: number
+}
+
+export interface EvidenceSpanCandidate {
+  startIndex: number
+  endIndex: number
+  anchorIndex: number
+  score: number
+  recall: number
+  precision: number
+  bigramRecall: number
+  matchedContentCount: number
+}
+
+export interface LocateEvidenceSpanResult {
+  bestScore: number
+  bestIndex: number
+  bestCandidate: EvidenceSpanCandidate | null
+  candidates: EvidenceSpanCandidate[]
+}
+
+function buildStemmedBigrams(stems: string[]): Set<string> {
+  const bigrams = new Set<string>()
+  for (let i = 0; i + 1 < stems.length; i++) {
+    bigrams.add(`${stems[i]}_${stems[i + 1]}`)
+  }
+  return bigrams
+}
+
+function computeCompactSimilarity(a: string, b: string): number {
+  const compactA = tokenizeEnglishWords(a, false).join('')
+  const compactB = tokenizeEnglishWords(b, false).join('')
+  if (compactA.length < 6 || compactB.length < 6) return 0
+  if (compactA === compactB) return 1
+
+  const shortS = compactA.length <= compactB.length ? compactA : compactB
+  const longS = compactA.length <= compactB.length ? compactB : compactA
+  if (longS.includes(shortS) && shortS.length / longS.length >= 0.65) {
+    return 0.85
+  }
+
+  const countsA = new Map<string, number>()
+  for (let i = 0; i + 1 < compactA.length; i++) {
+    const bg = compactA.slice(i, i + 2)
+    countsA.set(bg, (countsA.get(bg) ?? 0) + 1)
+  }
+  const countsB = new Map<string, number>()
+  for (let i = 0; i + 1 < compactB.length; i++) {
+    const bg = compactB.slice(i, i + 2)
+    countsB.set(bg, (countsB.get(bg) ?? 0) + 1)
+  }
+
+  let overlap = 0
+  for (const [bg, cntA] of countsA) {
+    const cntB = countsB.get(bg) ?? 0
+    if (cntB > 0) overlap += Math.min(cntA, cntB)
+  }
+  const total = compactA.length - 1 + (compactB.length - 1)
+  const dice = total > 0 ? (2 * overlap) / total : 0
+  return dice >= 0.78 ? dice : 0
+}
+
 /**
- * 计算【定位】英文句在同卷同 Section 原文中的最高词重叠率（支持跨 1–3 句滑窗）。
+ * 在原文句列表中精确定位【定位】英文句对应的最佳连续句段（1–4 句）。
+ * 支持左右端点修剪（Trimming）、recall/precision/bigramRecall 加权评分、
+ * 区间内最佳锚点选择，以及 Top-5 非重叠候选输出（供单元级顺次消歧）。
  */
-export function computeBestTranscriptOverlap(
+export function locateBestEvidenceSpan(
   locateEn: string | null,
-  transcriptTexts: string[]
-): { bestScore: number; bestIndex: number } {
-  if (!locateEn || transcriptTexts.length === 0) {
-    return { bestScore: 0, bestIndex: -1 }
+  transcriptTexts: string[],
+  options: LocateEvidenceSpanOptions = {}
+): LocateEvidenceSpanResult {
+  const empty: LocateEvidenceSpanResult = {
+    bestScore: 0,
+    bestIndex: -1,
+    bestCandidate: null,
+    candidates: []
   }
-  const locateStemSet = toStemSet(locateEn, true)
-  if (locateStemSet.size === 0) {
-    return { bestScore: 0, bestIndex: -1 }
+  if (!locateEn || transcriptTexts.length === 0) return empty
+
+  const maxSpan = Math.max(1, Math.min(6, options.maxSpan ?? 4))
+  const maxCandidates = Math.max(1, Math.min(10, options.maxCandidates ?? 5))
+
+  const contentLocateSet = toStemSet(locateEn, true)
+  const useContentOnly = contentLocateSet.size > 0
+  const locateStemSet = useContentOnly ? contentLocateSet : toStemSet(locateEn, false)
+  if (locateStemSet.size === 0) return empty
+
+  const locateOrderedStems = tokenizeEnglishWords(locateEn, false).map(lightStem)
+  const locateBigrams = buildStemmedBigrams(locateOrderedStems)
+
+  const lineStemSets = transcriptTexts.map((t) => toStemSet(t, useContentOnly))
+  const lineOrderedStems = transcriptTexts.map((t) =>
+    tokenizeEnglishWords(t, false).map(lightStem)
+  )
+
+  // 预计算每句单句命中情况（用于端点修剪与区间内 anchorIndex 挑选）
+  const lineSingleRecall: number[] = []
+  const lineSingleBigramHit: number[] = []
+  const lineScores: number[] = []
+
+  for (let i = 0; i < transcriptTexts.length; i++) {
+    const sSet = lineStemSets[i]!
+    let hit = 0
+    for (const tok of locateStemSet) {
+      if (sSet.has(tok)) hit += 1
+    }
+    const singleRecall = hit / locateStemSet.size
+    const singleBigrams = buildStemmedBigrams(lineOrderedStems[i]!)
+    let bgHit = 0
+    for (const bg of locateBigrams) {
+      if (singleBigrams.has(bg)) bgHit += 1
+    }
+    const singleBgRecall = locateBigrams.size > 0 ? bgHit / locateBigrams.size : singleRecall
+    lineSingleRecall.push(singleRecall)
+    lineSingleBigramHit.push(bgHit)
+    lineScores.push(singleRecall * 0.7 + singleBgRecall * 0.3)
   }
 
-  const lineStemSets = transcriptTexts.map((t) => toStemSet(t, true))
-  let bestScore = 0
-  let bestIndex = -1
+  type SpanEvalMetrics = {
+    hit: number
+    recall: number
+    precision: number
+    bigramRecall: number
+  }
+  const evalCache = new Map<number, SpanEvalMetrics>()
+  const totalLines = transcriptTexts.length
 
-  // 单句及 2–3 句连续窗口（应对对话多轮或断句差异）
-  for (let i = 0; i < lineStemSets.length; i++) {
+  const evalSpan = (s: number, e: number): SpanEvalMetrics => {
+    const cacheKey = s * totalLines + e
+    const cached = evalCache.get(cacheKey)
+    if (cached) return cached
+
     const union = new Set<string>()
-    for (let span = 0; span < 3 && i + span < lineStemSets.length; span++) {
-      for (const tok of lineStemSets[i + span]!) {
-        union.add(tok)
+    const mergedOrdered: string[] = []
+    for (let k = s; k <= e; k++) {
+      for (const tok of lineStemSets[k]!) union.add(tok)
+      for (const tok of lineOrderedStems[k]!) mergedOrdered.push(tok)
+    }
+    if (union.size === 0) {
+      const zero = { hit: 0, recall: 0, precision: 0, bigramRecall: 0 }
+      evalCache.set(cacheKey, zero)
+      return zero
+    }
+    let hit = 0
+    for (const tok of locateStemSet) {
+      if (union.has(tok)) hit += 1
+    }
+    const recall = hit / locateStemSet.size
+    const precision = hit / union.size
+    let bigramRecall = recall
+    if (locateBigrams.size > 0) {
+      const spanBigrams = buildStemmedBigrams(mergedOrdered)
+      let bgHit = 0
+      for (const bg of locateBigrams) {
+        if (spanBigrams.has(bg)) bgHit += 1
       }
-      if (union.size === 0) continue
-      let hit = 0
-      for (const tok of locateStemSet) {
-        if (union.has(tok)) hit += 1
+      bigramRecall = bgHit / locateBigrams.size
+    }
+    const res = { hit, recall, precision, bigramRecall }
+    evalCache.set(cacheKey, res)
+    return res
+  }
+
+  const seenSpans = new Set<string>()
+  const allCandidates: EvidenceSpanCandidate[] = []
+
+  for (let i = 0; i < transcriptTexts.length; i++) {
+    for (let span = 1; span <= maxSpan && i + span - 1 < transcriptTexts.length; span++) {
+      let s = i
+      let e = i + span - 1
+
+      // 左右端点修剪（Trimming）：裁掉对命中无实质贡献的头/尾句
+      while (s < e) {
+        const cur = evalSpan(s, e)
+        const rightSub = evalSpan(s + 1, e)
+        const leftHitDrop = cur.hit - rightSub.hit
+        const leftRecallDrop = cur.recall - rightSub.recall
+        if (
+          (leftHitDrop <= 1 && leftRecallDrop < 0.12) ||
+          (lineSingleRecall[s]! < 0.12 && lineSingleBigramHit[s]! === 0)
+        ) {
+          s += 1
+          continue
+        }
+
+        const leftSub = evalSpan(s, e - 1)
+        const rightHitDrop = cur.hit - leftSub.hit
+        const rightRecallDrop = cur.recall - leftSub.recall
+        if (
+          (rightHitDrop <= 1 && rightRecallDrop < 0.12) ||
+          (lineSingleRecall[e]! < 0.12 && lineSingleBigramHit[e]! === 0)
+        ) {
+          e -= 1
+          continue
+        }
+        break
       }
-      const recall = hit / locateStemSet.size
-      // 略微偏好更紧凑的窗口，避免把无关前导句当作锚点
-      const precision = hit / union.size
-      const rankScore = recall + precision * 0.05 - span * 0.01
-      const currentBestRank = bestScore
-      if (recall > bestScore + 0.005 || (Math.abs(recall - currentBestRank) <= 0.005 && rankScore > bestScore)) {
-        if (recall > bestScore) {
-          bestScore = recall
-          bestIndex = i
+
+      const key = `${s}:${e}`
+      if (seenSpans.has(key)) continue
+      seenSpans.add(key)
+
+      const metrics = evalSpan(s, e)
+      if (metrics.hit === 0) continue
+
+      const trimmedSpan = e - s + 1
+      const score =
+        metrics.recall * 0.58 +
+        metrics.precision * 0.18 +
+        metrics.bigramRecall * 0.24 -
+        0.015 * (trimmedSpan - 1)
+
+      // 在最佳区间内选单句匹配度最高者作为 anchorIndex
+      let anchorIndex = s
+      let bestLineScore = -1
+      for (let k = s; k <= e; k++) {
+        if (lineScores[k]! > bestLineScore) {
+          bestLineScore = lineScores[k]!
+          anchorIndex = k
         }
       }
+
+      allCandidates.push({
+        startIndex: s,
+        endIndex: e,
+        anchorIndex,
+        score: Math.max(0, score),
+        recall: metrics.recall,
+        precision: metrics.precision,
+        bigramRecall: metrics.bigramRecall,
+        matchedContentCount: metrics.hit
+      })
     }
   }
 
-  return { bestScore, bestIndex }
+  if (allCandidates.length === 0) return empty
+
+  allCandidates.sort((a, b) => {
+    if (Math.abs(b.score - a.score) > 1e-6) return b.score - a.score
+    const spanA = a.endIndex - a.startIndex
+    const spanB = b.endIndex - b.startIndex
+    if (spanA !== spanB) return spanA - spanB
+    return a.anchorIndex - b.anchorIndex
+  })
+
+  // 挑选 Top-K 非重叠候选
+  const candidates: EvidenceSpanCandidate[] = []
+  for (const cand of allCandidates) {
+    const overlaps = candidates.some(
+      (picked) => !(cand.endIndex < picked.startIndex || cand.startIndex > picked.endIndex)
+    )
+    if (overlaps) continue
+    candidates.push(cand)
+    if (candidates.length >= maxCandidates) break
+  }
+
+  const best = candidates[0] ?? null
+  return {
+    bestScore: best ? best.score : 0,
+    bestIndex: best ? best.anchorIndex : -1,
+    bestCandidate: best,
+    candidates
+  }
 }
 
 export interface ParseExplanationContext {
@@ -548,7 +828,8 @@ export function parseExplanation(
       const sym = computeSymmetricWordOverlap(answerText, opt.content)
       const fwd = computeWordOverlap(answerText, opt.content)
       const rev = computeWordOverlap(opt.content, answerText)
-      const score = Math.max(sym, Math.min(fwd, rev))
+      const compactSim = computeCompactSimilarity(answerText, opt.content)
+      const score = Math.max(sym, Math.min(fwd, rev), compactSim)
       if (score > maxOptOverlap) maxOptOverlap = score
     }
     answerAligned = maxOptOverlap >= 0.45
@@ -559,8 +840,11 @@ export function parseExplanation(
     if (!locateEn) {
       locateAligned = false
     } else {
-      const { bestScore } = computeBestTranscriptOverlap(locateEn, context.sectionTranscriptTexts)
-      locateAligned = bestScore >= 0.35
+      const spanRes = locateBestEvidenceSpan(locateEn, context.sectionTranscriptTexts)
+      const effectiveScore = spanRes.bestCandidate
+        ? Math.max(spanRes.bestScore, spanRes.bestCandidate.recall)
+        : 0
+      locateAligned = effectiveScore >= 0.35
     }
   }
 

@@ -67,7 +67,7 @@ function resolveParagraphBlocks(unit: ListeningUnitDetail): ResolvedParagraphBlo
   const usedIds = new Set<number>()
   const blocks: ResolvedParagraphBlock[] = []
 
-  unit.paragraphs.forEach((para: TranscriptParagraph, idx: number) => {
+  unit.paragraphs.forEach((para: TranscriptParagraph) => {
     const lines: TranscriptLine[] = []
     for (const id of para.transcriptIds) {
       const line = lineById.get(id)
@@ -77,9 +77,10 @@ function resolveParagraphBlocks(unit: ListeningUnitDetail): ResolvedParagraphBlo
       }
     }
     if (lines.length === 0) return
+    const nextIndex = blocks.length
     blocks.push({
-      index: idx,
-      label: `P${idx + 1}`,
+      index: nextIndex,
+      label: `P${nextIndex + 1}`,
       startMs: para.startMs,
       endMs: para.endMs,
       lines,
@@ -142,7 +143,9 @@ export interface SectionBPassageViewProps {
   bookmarkedSentenceIds: Set<number>
   locateZhBySentenceId: Record<number, string>
   evidenceBadgesBySentenceId: Record<number, { qNo: number; questionId: number }[]>
-  locateRequest?: { transcriptId: number; nonce: number } | null
+  evidenceQuestionIdsBySentenceId: Record<number, number[]>
+  activeQuestionId: number | null
+  locateRequest?: { transcriptId: number; evidenceIds: number[]; nonce: number } | null
   onSeek: (ms: number) => void
   onToggleBookmark: (sentenceId: number) => void
   onEvidenceBadgeClick?: (questionId: number) => void
@@ -157,6 +160,8 @@ export default function SectionBPassageView({
   bookmarkedSentenceIds,
   locateZhBySentenceId,
   evidenceBadgesBySentenceId,
+  evidenceQuestionIdsBySentenceId,
+  activeQuestionId,
   locateRequest,
   onSeek,
   onToggleBookmark,
@@ -172,7 +177,7 @@ export default function SectionBPassageView({
   const [highlightSignals, setHighlightSignals] = useState(true)
   const [peekingCurrent, setPeekingCurrent] = useState(false)
   const [autoScrollPaused, setAutoScrollPaused] = useState(false)
-  const [flashLineId, setFlashLineId] = useState<number | null>(null)
+  const [flashLineIds, setFlashLineIds] = useState<Set<number>>(() => new Set())
   const [lookupTarget, setLookupTarget] = useState<{
     word: string
     sourceContext?: string
@@ -245,7 +250,24 @@ export default function SectionBPassageView({
     containerRef.current?.scrollTo({ top: 0 })
   }, [unit.unitKey, resumeAutoScrollState])
 
-  useEffect(() => () => clearPauseTimer(), [clearPauseTimer])
+  useEffect(() => {
+    if (effectiveMask === 'blind') {
+      setLookupTarget(null)
+    }
+  }, [effectiveMask])
+
+  const anchorJumpTimerRef = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      clearPauseTimer()
+      if (anchorJumpTimerRef.current !== null) {
+        window.clearTimeout(anchorJumpTimerRef.current)
+        anchorJumpTimerRef.current = null
+      }
+    },
+    [clearPauseTimer]
+  )
 
   useEffect(() => {
     const container = containerRef.current
@@ -281,24 +303,39 @@ export default function SectionBPassageView({
     scrollElementToGolden(`[data-line-id="${activeId}"]`)
   }, [activeId, paraIndexByLineId, collapsedSet, scrollElementToGolden])
 
-  // 响应题目 → 原文双向定位请求（自动展开所在段落 + 滚动到 37% + 脉冲高亮）
+  // 响应题目 → 原文双向定位请求（自动展开所在段落 + 滚动到 37% + 整组脉冲高亮）
   useEffect(() => {
     if (!locateRequest) return
-    const paraIdx = paraIndexByLineId.get(locateRequest.transcriptId)
-    if (paraIdx !== undefined) {
+    const ids =
+      locateRequest.evidenceIds.length > 0
+        ? locateRequest.evidenceIds
+        : [locateRequest.transcriptId]
+    const paraToExpand = new Set<number>()
+    for (const id of ids) {
+      const idx = paraIndexByLineId.get(id)
+      if (idx !== undefined) paraToExpand.add(idx)
+    }
+    if (paraToExpand.size > 0) {
       setCollapsedSet((prev) => {
-        if (!prev.has(paraIdx)) return prev
+        let changed = false
+        for (const idx of paraToExpand) {
+          if (prev.has(idx)) {
+            changed = true
+            break
+          }
+        }
+        if (!changed) return prev
         const next = new Set(prev)
-        next.delete(paraIdx)
+        for (const idx of paraToExpand) next.delete(idx)
         return next
       })
     }
     resumeAutoScrollState()
-    setFlashLineId(locateRequest.transcriptId)
+    setFlashLineIds(new Set(ids))
     const raf = window.setTimeout(() => {
       scrollElementToGolden(`[data-line-id="${locateRequest.transcriptId}"]`)
     }, 60)
-    const timer = window.setTimeout(() => setFlashLineId(null), 1600)
+    const timer = window.setTimeout(() => setFlashLineIds(new Set()), 1600)
     return () => {
       window.clearTimeout(raf)
       window.clearTimeout(timer)
@@ -317,7 +354,11 @@ export default function SectionBPassageView({
       next.delete(block.index)
       return next
     })
-    window.setTimeout(() => {
+    if (anchorJumpTimerRef.current !== null) {
+      window.clearTimeout(anchorJumpTimerRef.current)
+    }
+    anchorJumpTimerRef.current = window.setTimeout(() => {
+      anchorJumpTimerRef.current = null
       const container = containerRef.current
       const el = container?.querySelector<HTMLElement>(`[data-para-index="${block.index}"]`)
       if (container && el) {
@@ -491,10 +532,12 @@ export default function SectionBPassageView({
           {blocks.map((block) => {
             const isActivePara = activeParaIndex === block.index
             const relStart = formatClockMs(Math.max(0, block.startMs - unit.audioStartMs))
+            const anchorDisabled = effectiveMask === 'blind' && !canSeek
             return (
               <button
                 key={block.index}
                 type="button"
+                disabled={anchorDisabled}
                 onClick={() => {
                   if (effectiveMask === 'blind') {
                     if (canSeek) onSeek(block.startMs)
@@ -504,9 +547,11 @@ export default function SectionBPassageView({
                 }}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 font-mono text-micro transition-colors tnum',
-                  isActivePara
-                    ? 'border-accent bg-accent-soft font-semibold text-accent'
-                    : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink'
+                  anchorDisabled
+                    ? 'cursor-not-allowed border-line bg-surface text-ink-3 opacity-60'
+                    : isActivePara
+                      ? 'border-accent bg-accent-soft font-semibold text-accent'
+                      : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink'
                 )}
               >
                 <span>{block.label}</span>
@@ -687,7 +732,11 @@ export default function SectionBPassageView({
                       {block.lines.map((line) => {
                         const active = line.id === activeId
                         const isBookmarked = bookmarkedSentenceIds.has(line.id)
-                        const isFlashed = flashLineId === line.id
+                        const isFlashed = showEvidenceBadges && flashLineIds.has(line.id)
+                        const isActiveQuestionEvidence =
+                          showEvidenceBadges &&
+                          activeQuestionId !== null &&
+                          (evidenceQuestionIdsBySentenceId[line.id] ?? []).includes(activeQuestionId)
                         const badges = showEvidenceBadges
                           ? evidenceBadgesBySentenceId[line.id] ?? []
                           : []
@@ -704,6 +753,7 @@ export default function SectionBPassageView({
                             tabIndex={0}
                             onClick={() => handleLineClick(line.startMs)}
                             onKeyDown={(e) => {
+                              if (e.target !== e.currentTarget) return
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault()
                                 handleLineClick(line.startMs)
@@ -714,7 +764,9 @@ export default function SectionBPassageView({
                               canSeek ? 'cursor-pointer' : 'cursor-default',
                               active
                                 ? 'border-l-accent bg-accent-soft/75'
-                                : 'border-l-transparent hover:bg-surface-sunken/70',
+                                : isActiveQuestionEvidence
+                                  ? 'border border-accent/35 border-l-accent/80 bg-accent-soft/35 hover:bg-accent-soft/50'
+                                  : 'border-l-transparent hover:bg-surface-sunken/70',
                               isFlashed && 'ring-2 ring-accent/70'
                             )}
                           >
@@ -746,7 +798,9 @@ export default function SectionBPassageView({
                                       ))}
                                     </span>
                                   )}
-                                  <SpeakerBadge speaker={speaker} />
+                                  {speaker && speaker.role !== 'male' && speaker.role !== 'female' && (
+                                    <SpeakerBadge speaker={speaker} />
+                                  )}
                                   {renderSignalHighlightedText(cleanText, highlightSignals)}
                                 </p>
 

@@ -29,6 +29,23 @@ import { cn } from '../../lib/cn'
 
 const USER_SCROLL_PAUSE_MS = 3000
 const GOLDEN_SCROLL_RATIO = 0.37
+const QUESTION_READING_HEADER_RE = /^\s*(?:questions?\s+\d+\s+to\s+\d+|question\s+\d+)\b/i
+
+function isQuestionReadingLine(
+  line: TranscriptLine,
+  bodyEndMs: number | undefined,
+  clipStartMs: number
+): boolean {
+  if (
+    typeof bodyEndMs === 'number' &&
+    Number.isFinite(bodyEndMs) &&
+    bodyEndMs > clipStartMs &&
+    line.startMs >= bodyEndMs - 100
+  ) {
+    return true
+  }
+  return QUESTION_READING_HEADER_RE.test(line.textEn)
+}
 
 /** 连续同说话人合并为一个话轮块 */
 export interface DialogueTurnGroup {
@@ -144,18 +161,15 @@ export function PreReadBanner({
     }
   }, [version, durationSec])
 
+  const isPaused = remainingSec <= 0
+
   useEffect(() => {
+    if (isPaused) return
     const timer = window.setInterval(() => {
-      setRemainingSec((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer)
-          return 0
-        }
-        return prev - 1
-      })
+      setRemainingSec((prev) => (prev <= 1 ? 0 : prev - 1))
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [version])
+  }, [version, isPaused])
 
   useEffect(() => {
     if (remainingSec > 0 || completedRef.current) return
@@ -213,6 +227,7 @@ export interface TurnRhythmBarProps {
   lines: readonly TranscriptLine[]
   clipStartMs: number
   clipEndMs: number
+  bodyEndMs?: number
   canSeek: boolean
   onSeek: (ms: number) => void
 }
@@ -221,6 +236,7 @@ export function TurnRhythmBar({
   lines,
   clipStartMs,
   clipEndMs,
+  bodyEndMs,
   canSeek,
   onSeek
 }: TurnRhythmBarProps): React.JSX.Element | null {
@@ -228,12 +244,26 @@ export function TurnRhythmBar({
     () => lines.slice().sort((a, b) => a.startMs - b.startMs || a.seq - b.seq),
     [lines]
   )
-  const turns = useMemo(() => buildDialogueTurns(sorted), [sorted])
+  const bodyLines = useMemo(
+    () => sorted.filter((l) => !isQuestionReadingLine(l, bodyEndMs, clipStartMs)),
+    [sorted, bodyEndMs, clipStartMs]
+  )
+  const turns = useMemo(() => buildDialogueTurns(bodyLines), [bodyLines])
   const dialogueTurns = useMemo(() => turns.filter((t) => t.turnNo !== null), [turns])
   const activeId = usePlayerStore((s) => pickActiveSentenceId(s.currentTimeMs, sorted))
 
   const span = Math.max(1, clipEndMs - clipStartMs)
   if (dialogueTurns.length === 0) return null
+
+  const hasReadingSlot =
+    typeof bodyEndMs === 'number' &&
+    Number.isFinite(bodyEndMs) &&
+    bodyEndMs > clipStartMs &&
+    bodyEndMs < clipEndMs
+  const readingLeftPct = hasReadingSlot
+    ? Math.max(0, Math.min(100, ((bodyEndMs - clipStartMs) / span) * 100))
+    : 100
+  const readingWidthPct = hasReadingSlot ? Math.max(0, 100 - readingLeftPct) : 0
 
   const activeTurn =
     activeId !== null
@@ -247,7 +277,9 @@ export function TurnRhythmBar({
         aria-label="对话话轮节奏色带"
         className="relative h-2.5 w-full overflow-hidden rounded-pill border border-line bg-surface-sunken"
       >
-        {dialogueTurns.map((turn, idx) => {
+        {dialogueTurns
+          .filter((turn) => turn.endMs > clipStartMs && turn.startMs < clipEndMs)
+          .map((turn, idx) => {
           const leftPct = Math.max(0, Math.min(100, ((turn.startMs - clipStartMs) / span) * 100))
           const rightPct = Math.max(
             leftPct + 0.8,
@@ -272,12 +304,21 @@ export function TurnRhythmBar({
               className={cn(
                 'absolute inset-y-0 transition-opacity duration-150',
                 canSeek ? 'cursor-pointer hover:opacity-100' : 'cursor-default',
-                isFemale ? 'bg-accent' : 'bg-ink-3',
-                isActive ? 'opacity-100 ring-1 ring-ink' : 'opacity-60'
+                isFemale ? 'bg-accent' : 'bg-ink-2',
+                isActive ? 'opacity-100 ring-1 ring-ink' : 'opacity-75'
               )}
             />
           )
         })}
+
+        {hasReadingSlot && readingWidthPct > 0.5 && (
+          <div
+            aria-hidden="true"
+            title={`考题朗读区 (${formatClockMs(Math.max(0, bodyEndMs! - clipStartMs))}–${formatClockMs(Math.max(0, clipEndMs - clipStartMs))})`}
+            style={{ left: `${readingLeftPct}%`, width: `${readingWidthPct}%` }}
+            className="pointer-events-none absolute inset-y-0 border-l border-dashed border-line-strong bg-surface-sunken/70"
+          />
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-micro text-ink-3 tnum">
@@ -299,13 +340,22 @@ export function TurnRhythmBar({
 
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1">
-            <span aria-hidden="true" className="h-2 w-2.5 rounded-xs bg-ink-3 opacity-80" />
+            <span aria-hidden="true" className="h-2 w-2.5 rounded-xs bg-ink-2" />
             男声 M
           </span>
           <span className="inline-flex items-center gap-1">
             <span aria-hidden="true" className="h-2 w-2.5 rounded-xs bg-accent" />
             女声 W
           </span>
+          {hasReadingSlot && (
+            <span className="inline-flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2.5 rounded-xs border border-dashed border-line-strong bg-surface-sunken"
+              />
+              读题区
+            </span>
+          )}
         </div>
       </div>
     </div>
@@ -333,7 +383,9 @@ export interface SectionATurnViewProps {
   bookmarkedSentenceIds: Set<number>
   locateZhBySentenceId: Record<number, string>
   evidenceBadgesBySentenceId: Record<number, { qNo: number; questionId: number }[]>
-  locateRequest?: { transcriptId: number; nonce: number } | null
+  evidenceQuestionIdsBySentenceId: Record<number, number[]>
+  activeQuestionId: number | null
+  locateRequest?: { transcriptId: number; evidenceIds: number[]; nonce: number } | null
   onSeek: (ms: number) => void
   onToggleBookmark: (sentenceId: number) => void
   onEvidenceBadgeClick?: (questionId: number) => void
@@ -348,6 +400,8 @@ export default function SectionATurnView({
   bookmarkedSentenceIds,
   locateZhBySentenceId,
   evidenceBadgesBySentenceId,
+  evidenceQuestionIdsBySentenceId,
+  activeQuestionId,
   locateRequest,
   onSeek,
   onToggleBookmark,
@@ -362,7 +416,7 @@ export default function SectionATurnView({
   const [speakerFilter, setSpeakerFilter] = useState<SpeakerFilter>('all')
   const [peekingCurrent, setPeekingCurrent] = useState(false)
   const [autoScrollPaused, setAutoScrollPaused] = useState(false)
-  const [flashLineId, setFlashLineId] = useState<number | null>(null)
+  const [flashLineIds, setFlashLineIds] = useState<Set<number>>(() => new Set())
   const [lookupTarget, setLookupTarget] = useState<{
     word: string
     sourceContext?: string
@@ -377,12 +431,26 @@ export default function SectionATurnView({
     () => unit.transcripts.slice().sort((a, b) => a.startMs - b.startMs || a.seq - b.seq),
     [unit.transcripts]
   )
-  const turns = useMemo(() => buildDialogueTurns(sorted), [sorted])
+  const { bodyLines, readingLines } = useMemo(() => {
+    const body: TranscriptLine[] = []
+    const reading: TranscriptLine[] = []
+    for (const line of sorted) {
+      if (isQuestionReadingLine(line, unit.bodyEndMs, unit.audioStartMs)) {
+        reading.push(line)
+      } else {
+        body.push(line)
+      }
+    }
+    return { bodyLines: body, readingLines: reading }
+  }, [sorted, unit.bodyEndMs, unit.audioStartMs])
+
+  const turns = useMemo(() => buildDialogueTurns(bodyLines), [bodyLines])
 
   // 性能红线：仅订阅当前句 ID，不订阅 currentTimeMs
   const activeId = usePlayerStore((s) => pickActiveSentenceId(s.currentTimeMs, sorted))
 
   const effectiveMask: TranscriptMaskLevel = isTimedLocked ? 'blind' : maskLevel
+  const showEvidence = effectiveMask !== 'blind' && !isTimedLocked
 
   const clearPauseTimer = useCallback(() => {
     if (pauseTimerRef.current !== null) {
@@ -427,6 +495,12 @@ export default function SectionATurnView({
     containerRef.current?.scrollTo({ top: 0 })
   }, [unit.unitKey, resumeAutoScrollState])
 
+  useEffect(() => {
+    if (effectiveMask === 'blind') {
+      setLookupTarget(null)
+    }
+  }, [effectiveMask])
+
   useEffect(() => () => clearPauseTimer(), [clearPauseTimer])
 
   // 手动滚动暂停跟随 3 秒
@@ -467,10 +541,21 @@ export default function SectionATurnView({
     if (!locateRequest) return
     setSpeakerFilter('all')
     resumeAutoScrollState()
-    setFlashLineId(locateRequest.transcriptId)
-    requestAnimationFrame(() => scrollRowToGoldenPosition(locateRequest.transcriptId))
-    const timer = window.setTimeout(() => setFlashLineId(null), 1600)
-    return () => window.clearTimeout(timer)
+    const ids =
+      locateRequest.evidenceIds.length > 0
+        ? locateRequest.evidenceIds
+        : [locateRequest.transcriptId]
+    setFlashLineIds(new Set(ids))
+    let rafInnerId = 0
+    const rafOuterId = requestAnimationFrame(() => {
+      rafInnerId = requestAnimationFrame(() => scrollRowToGoldenPosition(locateRequest.transcriptId))
+    })
+    const timer = window.setTimeout(() => setFlashLineIds(new Set()), 1600)
+    return () => {
+      cancelAnimationFrame(rafOuterId)
+      if (rafInnerId) cancelAnimationFrame(rafInnerId)
+      window.clearTimeout(timer)
+    }
   }, [locateRequest, resumeAutoScrollState, scrollRowToGoldenPosition])
 
   const activeLine = useMemo(
@@ -710,13 +795,11 @@ export default function SectionATurnView({
 
               if (!isDialogue) {
                 return (
-                  <div
-                    key={`nar-${groupIdx}-${turn.startMs}`}
-                    className="rounded-ctl border border-dashed border-line bg-surface-sunken/40 px-3.5 py-2"
-                  >
+                  <div key={`hdr-${groupIdx}-${turn.startMs}`} className="space-y-0.5 px-1 py-0.5">
                     {turn.lines.map((line) => {
                       const active = line.id === activeId
-                      const { speaker, cleanText } = resolveSpeaker(line.speaker, line.textEn)
+                      const isFlashed = showEvidence && flashLineIds.has(line.id)
+                      const { cleanText } = resolveSpeaker(line.speaker, line.textEn)
                       return (
                         <div
                           key={line.id}
@@ -731,13 +814,13 @@ export default function SectionATurnView({
                             }
                           }}
                           className={cn(
-                            'cursor-pointer rounded-xs px-1.5 py-1 text-fine transition-colors',
-                            active ? 'bg-accent-soft/60 text-ink' : 'text-ink-3 hover:text-ink-2'
+                            'cursor-pointer rounded-xs px-2 py-0.5 font-mono text-micro transition-colors',
+                            active ? 'bg-accent-soft/60 text-ink' : 'text-ink-3 hover:text-ink-2',
+                            isFlashed && 'ring-2 ring-accent/70'
                           )}
                         >
                           <p lang="en" data-transcript-text={cleanText} className="selectable">
-                            <SpeakerBadge speaker={speaker} />
-                            <span>{cleanText}</span>
+                            {cleanText}
                           </p>
                         </div>
                       )
@@ -749,18 +832,18 @@ export default function SectionATurnView({
               return (
                 <div
                   key={`turn-${turn.turnNo}-${turn.startMs}`}
-                  className={cn('transition-transform', isFemale && 'pl-4 sm:pl-6')}
+                  className={cn('transition-transform', isFemale && 'pl-5 sm:pl-7')}
                 >
                   <div
                     className={cn(
-                      'rounded-r-ctl border-l-2 py-2 pr-3 pl-3 transition-colors',
+                      'rounded-r-ctl border-l-[3px] py-2 pr-3 pl-3 transition-colors',
                       isFemale
                         ? hasActiveLine
                           ? 'border-l-accent bg-accent-soft/55'
-                          : 'border-l-accent/55 bg-surface-sunken/35'
+                          : 'border-l-accent/70 bg-accent-soft/25'
                         : hasActiveLine
                           ? 'border-l-ink bg-surface-sunken'
-                          : 'border-l-line-strong bg-surface-sunken/20'
+                          : 'border-l-ink-2/65 bg-surface-sunken/30'
                     )}
                   >
                     <div className="mb-1.5 flex items-center gap-2">
@@ -777,8 +860,14 @@ export default function SectionATurnView({
                       {turn.lines.map((line) => {
                         const active = line.id === activeId
                         const isBookmarked = bookmarkedSentenceIds.has(line.id)
-                        const isFlashed = flashLineId === line.id
-                        const badges = evidenceBadgesBySentenceId[line.id] ?? []
+                        const isFlashed = showEvidence && flashLineIds.has(line.id)
+                        const isActiveQuestionEvidence =
+                          showEvidence &&
+                          activeQuestionId !== null &&
+                          (evidenceQuestionIdsBySentenceId[line.id] ?? []).includes(activeQuestionId)
+                        const badges = showEvidence
+                          ? evidenceBadgesBySentenceId[line.id] ?? []
+                          : []
                         const zhText = line.textZh || locateZhBySentenceId[line.id] || null
                         const isLocateFallbackZh = !line.textZh && Boolean(locateZhBySentenceId[line.id])
                         const { cleanText } = resolveSpeaker(line.speaker, line.textEn)
@@ -791,6 +880,7 @@ export default function SectionATurnView({
                             tabIndex={0}
                             onClick={() => handleLineClick(line.startMs)}
                             onKeyDown={(e) => {
+                              if (e.target !== e.currentTarget) return
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault()
                                 handleLineClick(line.startMs)
@@ -801,7 +891,9 @@ export default function SectionATurnView({
                               canSeek ? 'cursor-pointer' : 'cursor-default',
                               active
                                 ? 'bg-accent-soft/80'
-                                : 'hover:bg-surface-sunken/75',
+                                : isActiveQuestionEvidence
+                                  ? 'border border-accent/35 bg-accent-soft/35 hover:bg-accent-soft/50'
+                                  : 'hover:bg-surface-sunken/75',
                               isFlashed && 'ring-2 ring-accent/70'
                             )}
                           >
@@ -877,6 +969,50 @@ export default function SectionATurnView({
                 </div>
               )
             })}
+
+            {readingLines.length > 0 && speakerFilter === 'all' && (
+              <div className="mt-4 rounded-ctl border border-dashed border-line bg-surface-sunken/40 px-3.5 py-2.5">
+                <div className="mb-1.5 flex items-center justify-between font-mono text-micro font-semibold text-ink-3">
+                  <span>考题朗读</span>
+                  <span className="tnum">{readingLines.length} 句</span>
+                </div>
+                <div className="space-y-1">
+                  {readingLines.map((line) => {
+                    const active = line.id === activeId
+                    const isFlashed = showEvidence && flashLineIds.has(line.id)
+                    const { cleanText } = resolveSpeaker(line.speaker, line.textEn)
+                    return (
+                      <div
+                        key={line.id}
+                        data-line-id={line.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleLineClick(line.startMs)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            handleLineClick(line.startMs)
+                          }
+                        }}
+                        className={cn(
+                          'rounded-xs px-2 py-1 text-fine transition-colors',
+                          canSeek ? 'cursor-pointer' : 'cursor-default',
+                          active ? 'bg-accent-soft/60 text-ink' : 'text-ink-3 hover:text-ink-2',
+                          isFlashed && 'ring-2 ring-accent/70'
+                        )}
+                      >
+                        <p lang="en" data-transcript-text={cleanText} className="selectable">
+                          <span>{cleanText}</span>
+                        </p>
+                        {effectiveMask === 'bilingual' && line.textZh && (
+                          <p className="selectable mt-0.5 text-micro text-ink-4">{line.textZh}</p>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

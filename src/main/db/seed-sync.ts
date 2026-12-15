@@ -27,7 +27,7 @@ export interface ReadingSyncResult {
   skippedBySignature: boolean
 }
 
-const SEED_SYNC_VERSION = 'v3'
+const SEED_SYNC_VERSION = 'v4'
 const SYNC_SIG_KEY = 'seed.syncSignature'
 const SYNC_STAT_KEY = 'seed.statSignature'
 const READING_SYNC_SIG_KEY = 'reading.syncSignature'
@@ -145,6 +145,10 @@ function openSeedDatabase(seedDbPath: string): {
       throw probeErr
     }
   } catch (primaryErr) {
+    console.warn(
+      '[seed-sync] 直接打开 seed.db 失败，降级 immutable 模式：',
+      primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
+    )
     // 2. 只读目录降级：使用 SQLite immutable=1 URI 绕过 -shm/-wal 创建
     try {
       const uri = `${pathToFileURL(resolve(seedDbPath)).href}?immutable=1`
@@ -160,7 +164,11 @@ function openSeedDatabase(seedDbPath: string): {
         }
         throw probeErr
       }
-    } catch {
+    } catch (immutableErr) {
+      console.warn(
+        '[seed-sync] immutable 模式打开失败，降级临时拷贝只读：',
+        immutableErr instanceof Error ? immutableErr.message : String(immutableErr)
+      )
       // 3. 最终降级：拷贝到系统临时目录只读打开，结束时删除临时文件
       const tmpCopy = join(
         tmpdir(),
@@ -191,7 +199,11 @@ function openSeedDatabase(seedDbPath: string): {
         }
       } catch (copyErr) {
         removeTempDbFiles(tmpCopy)
-        throw copyErr instanceof Error ? copyErr : primaryErr
+        const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr)
+        const copyMsg = copyErr instanceof Error ? copyErr.message : String(copyErr)
+        throw new Error(`无法打开 seed.db（原始错误: ${primaryMsg}；临时拷贝失败: ${copyMsg}）`, {
+          cause: copyErr
+        })
       }
     }
   }
@@ -335,7 +347,7 @@ export function syncFromSeedDatabase(
       [number],
       SeedTranscriptRow & { id: number }
     >(
-      `SELECT id, section, seq, speaker, text_en, text_zh, start_ms, end_ms, aligned
+      `SELECT id, section, seq, speaker, text_en, text_zh, start_ms, end_ms, aligned, question_id
          FROM transcripts
         WHERE paper_id = ?
         ORDER BY seq`
@@ -367,6 +379,9 @@ export function syncFromSeedDatabase(
         ORDER BY d.id`
     )
 
+    const deleteTargetDictationsByPaper = targetDb.prepare(
+      `DELETE FROM dictation_results WHERE paper_id = ?`
+    )
     const deleteTargetTranscripts = targetDb.prepare(`DELETE FROM transcripts WHERE paper_id = ?`)
 
     const insertDictation = targetDb.prepare(
@@ -375,15 +390,29 @@ export function syncFromSeedDatabase(
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
 
-    const updateTranscriptMeta = targetDb.prepare(
+    const updateTranscriptInPlace = targetDb.prepare(
       `UPDATE transcripts
-          SET text_zh = COALESCE(NULLIF(text_zh, ''), NULLIF(@text_zh, ''), text_zh),
-              speaker = COALESCE(speaker, @speaker)
-        WHERE paper_id = @paper_id
-          AND seq = @seq
+          SET speaker = @speaker,
+              text_en = @text_en,
+              text_zh = CASE
+                WHEN text_zh IS NULL OR TRIM(text_zh) = '' THEN @text_zh
+                ELSE text_zh
+              END,
+              start_ms = @start_ms,
+              end_ms = @end_ms,
+              aligned = @aligned
+        WHERE id = @id
           AND (
-            text_zh IS NOT COALESCE(NULLIF(text_zh, ''), NULLIF(@text_zh, ''), text_zh)
-            OR speaker IS NOT COALESCE(speaker, @speaker)
+            speaker IS NOT @speaker
+            OR text_en IS NOT @text_en
+            OR (
+              (text_zh IS NULL OR TRIM(text_zh) = '')
+              AND @text_zh IS NOT NULL
+              AND TRIM(@text_zh) != ''
+            )
+            OR start_ms IS NOT @start_ms
+            OR end_ms IS NOT @end_ms
+            OR aligned IS NOT @aligned
           )`
     )
 
@@ -521,25 +550,18 @@ export function syncFromSeedDatabase(
           if (res.changes > 0) updatedQuestions += res.changes
         }
 
-        // 3. 原文补齐与断句同步：当目标库无原文，或 seed 原文结构/断句/时间轴与目标库不一致时无损同步
+        // 3. 原文补齐与断句同步：结构（行数/seq/section）未变时原位更新以保持 transcript.id 稳定，结构变化时无损重建并重映射听写
         if (seedTranscripts.length > 0) {
           const targetTranscripts = selectTargetTranscripts.all(targetPaperId)
 
-          const needsRebuild =
-            targetTranscripts.length !== seedTranscripts.length ||
-            targetTranscripts.some((row, idx) => {
-              const s = seedTranscripts[idx]
-              return (
-                row.seq !== s.seq ||
-                row.section !== s.section ||
-                row.text_en !== s.text_en ||
-                row.start_ms !== s.start_ms ||
-                row.end_ms !== s.end_ms ||
-                row.aligned !== s.aligned
-              )
+          const sameStructure =
+            targetTranscripts.length === seedTranscripts.length &&
+            targetTranscripts.every((row, idx) => {
+              const s = seedTranscripts[idx]!
+              return row.seq === s.seq && row.section === s.section
             })
 
-          if (needsRebuild) {
+          if (!sameStructure) {
             const targetQMap = new Map<number, number>()
             for (const row of selectTargetQuestions.all(targetPaperId)) {
               targetQMap.set(row.q_no, row.id)
@@ -551,6 +573,9 @@ export function syncFromSeedDatabase(
             const savedDictations = selectSavedDictations.all(targetPaperId)
 
             if (targetTranscripts.length > 0) {
+              if (savedDictations.length > 0) {
+                deleteTargetDictationsByPaper.run(targetPaperId)
+              }
               deleteTargetTranscripts.run(targetPaperId)
             }
 
@@ -649,15 +674,21 @@ export function syncFromSeedDatabase(
               }
             }
           } else {
-            // 仅补全已有句子缺失的 text_zh / speaker
-            for (const t of seedTranscripts) {
-              if (t.text_zh || t.speaker) {
-                updateTranscriptMeta.run({
-                  text_zh: t.text_zh,
-                  speaker: t.speaker,
-                  paper_id: targetPaperId,
-                  seq: t.seq
-                })
+            // 结构未变：原位更新保留 transcript.id（防止前端 bookmarksByUnit 失配），同时权威同步 speaker/text_en/时间轴/空译文
+            for (let idx = 0; idx < seedTranscripts.length; idx++) {
+              const t = seedTranscripts[idx]!
+              const targetRow = targetTranscripts[idx]!
+              const info = updateTranscriptInPlace.run({
+                id: targetRow.id,
+                speaker: t.speaker,
+                text_en: t.text_en,
+                text_zh: t.text_zh,
+                start_ms: t.start_ms,
+                end_ms: t.end_ms,
+                aligned: t.aligned
+              })
+              if (info.changes > 0) {
+                filledTranscripts += info.changes
               }
             }
           }

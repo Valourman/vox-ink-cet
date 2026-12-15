@@ -1,4 +1,4 @@
-import { app, type BrowserWindow } from 'electron'
+import { app } from 'electron'
 import electronUpdater from 'electron-updater'
 import type { UpdatePhase, UpdateStatus } from '../../../shared/types/domain'
 import { setMockExamGuard } from '../../utils/window-guard'
@@ -316,6 +316,3 @@ export function installUpdate(): void {
   setMockExamGuard(false)
   setImmediate(() => autoUpdater.quitAndInstall(false, true))
 }
-
-/** 未使用的窗口参数保留给后续「更新成功提示走主进程对话框」的实现 */
-export type UpdaterWindow = BrowserWindow | null

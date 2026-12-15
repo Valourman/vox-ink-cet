@@ -1,7 +1,5 @@
 import type { ListeningDifficultyLevel } from './types/domain'
 
-export const LISTENING_DIFFICULTY_LEVELS: readonly ListeningDifficultyLevel[] = [1, 2, 3, 4, 5]
-
 export interface ListeningDifficultyDisplayInfo {
   level: ListeningDifficultyLevel
   label: string

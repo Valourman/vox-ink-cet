@@ -11,6 +11,7 @@ import {
 import type { SectionDrillMode } from '@shared/types/section-drill'
 import { call } from '../lib/ipc'
 import { formatClockMs } from '../lib/format'
+import { setForegroundAudioActive } from '../lib/audio-ducking'
 import { cn } from '../lib/cn'
 import { prefersReducedMotion } from '../lib/view-transition'
 import {
@@ -146,6 +147,7 @@ export default function ResultPage({
     pendingReplayRef.current = null
     stopEndSecRef.current = null
     setPlayingWindow(null)
+    setForegroundAudioActive('review', false)
   }, [])
 
   const startAudioWindow = useCallback(
@@ -156,14 +158,17 @@ export default function ResultPage({
       try {
         audio.currentTime = startSec
         setPlayingWindow(target)
+        setForegroundAudioActive('review', true)
         void audio.play().catch((err: unknown) => {
           stopEndSecRef.current = null
           setPlayingWindow(null)
+          setForegroundAudioActive('review', false)
           toast.error(`音频播放失败：${err instanceof Error ? err.message : String(err)}`)
         })
       } catch (err) {
         stopEndSecRef.current = null
         setPlayingWindow(null)
+        setForegroundAudioActive('review', false)
         toast.error(`音频定位失败：${err instanceof Error ? err.message : String(err)}`)
       }
     },
@@ -181,11 +186,13 @@ export default function ResultPage({
         audio.pause()
         stopEndSecRef.current = null
         setPlayingWindow(null)
+        setForegroundAudioActive('review', false)
       }
     }
     const onEnded = (): void => {
       stopEndSecRef.current = null
       setPlayingWindow(null)
+      setForegroundAudioActive('review', false)
     }
     const onLoadedMetadata = (): void => {
       const pending = pendingReplayRef.current
@@ -198,6 +205,7 @@ export default function ResultPage({
       pendingReplayRef.current = null
       stopEndSecRef.current = null
       setPlayingWindow(null)
+      setForegroundAudioActive('review', false)
       if (hadIntent) {
         toast.error('音频加载失败，请确认音频文件完整')
       }
@@ -214,6 +222,7 @@ export default function ResultPage({
       audio.removeEventListener('error', onError)
       pendingReplayRef.current = null
       stopEndSecRef.current = null
+      setForegroundAudioActive('review', false)
       audio.pause()
       audio.src = ''
       audioRef.current = null

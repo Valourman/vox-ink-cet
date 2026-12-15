@@ -6,9 +6,10 @@
  * 所有入参均由上层仓储装配自 @shared/types/section-drill。
  */
 import {
-  computeBestTranscriptOverlap,
+  locateBestEvidenceSpan,
   parseExplanation,
-  tokenizeEnglishWords
+  tokenizeEnglishWords,
+  type EvidenceSpanCandidate
 } from '../../../shared/explanation-parser'
 import {
   getSectionQuestionType,
@@ -73,9 +74,9 @@ const FALLBACK_GROUP_SIZES: Record<ExamLevel, Record<SectionCode, number[]>> = {
 const DIRECTIONS_LINE_RE =
   /^\s*(?:Section\s+[ABC]\.?|Directions\s*:?|In\s+this\s+section\b|At\s+the\s+end\s+of\s+each\b|Both\s+the\s+(?:conversation|passage|news|recording)\b|The\s+(?:recordings?|passages?|news\s+reports?|conversations?)\s+will\s+be\s+(?:played|spoken)\s+only\s+once\b|After\s+you\s+hear\s+a\s+question\b|Then\s+mark\s+the\s+corresponding\s+letter\b|Now\s+let'?s\s+begin\b|This\s+is\s+the\s+end\s+of\s+listening\b)/i
 
-/** 识别单元标头行（如 Conversation 1 / Passage 2 / Recording one / News Report 3） */
+/** 识别单元标头行（如 Conversation 1 / Passage 2 / Recording one / Recording to[2] / Conversation when[1]） */
 const UNIT_HEADER_RE =
-  /^\s*(?:News\s+Report|Conversation|Passage|Recording|Talk|Lecture)\s+(?:(\d+)|(one|two|three|four))\b/i
+  /^\s*(?:News\s+Report|Conversation|Passage|Recording|Talk|Lecture)\s+(?:(\d+)|(one|two|three|four)\b|(to|too|when)(?=\s*[.:!?]|\s*$))/i
 
 /** 识别读题导语行（如 Questions 1 to 4 are based on... / Questions 5-8 are based on...） */
 const QUESTIONS_RANGE_RE =
@@ -97,16 +98,24 @@ function isDirectionsLine(text: string): boolean {
   return DIRECTIONS_LINE_RE.test(text.trim())
 }
 
+const HEADER_ASR_WORDS: Record<string, number> = {
+  when: 1,
+  to: 2,
+  too: 2
+}
+
 function parseUnitHeaderNo(text: string): number | null {
   const m = text.trim().match(UNIT_HEADER_RE)
   if (!m) return null
-  const token = m[1] ?? m[2]
-  return token ? parseNumToken(token) : null
+  const token = m[1] ?? m[2] ?? m[3]
+  if (!token) return null
+  const lower = token.trim().toLowerCase()
+  return HEADER_ASR_WORDS[lower] ?? parseNumToken(lower)
 }
 
 function isPureUnitHeaderLine(text: string): boolean {
   const trimmed = text.trim()
-  return /^(?:News\s+Report|Conversation|Passage|Recording|Talk|Lecture)\s+(?:\d+|one|two|three|four)\s*[.:]?$/i.test(
+  return /^(?:News\s+Report|Conversation|Passage|Recording|Talk|Lecture)\s+(?:\d+|one|two|three|four|to|too|when)\s*[.:]?$/i.test(
     trimmed
   )
 }
@@ -352,56 +361,194 @@ function extractBodyTranscripts(
   return body.length > 0 ? body : unitTranscripts
 }
 
-/**
- * 基于【定位】词重叠反链派生每题 evidenceWindow：
- * - 长对话（CET6 A / CET4 B）：取触发问句 + 应答 2–3 话轮；
- * - 短文/讲座/新闻（B/C/A）：取定位句及前后各 1 句；
- * - 无匹配或串卷（isAligned === false）时返回 null。
- */
-function deriveEvidenceWindow(
-  locateEn: string | null,
-  isAligned: boolean,
-  bodyTranscripts: TranscriptLine[],
+interface UnitEvidenceCandidate {
+  span: EvidenceSpanCandidate
+  lines: TranscriptLine[]
+  anchorStartMs: number
+}
+
+function buildEvidenceWindowFromCandidate(
+  cand: UnitEvidenceCandidate,
   questionType: QuestionType
-): EvidenceWindow | null {
-  if (!isAligned || !locateEn || bodyTranscripts.length === 0) return null
+): EvidenceWindow {
+  const { span, lines } = cand
+  const anchor = lines[span.anchorIndex]!
+  const evidenceTranscriptIds = lines
+    .slice(span.startIndex, span.endIndex + 1)
+    .map((l) => l.id)
+  const anchorStartMs = lines[span.startIndex]!.startMs
+  const anchorEndMs = Math.max(lines[span.endIndex]!.endMs, anchorStartMs)
 
-  const { bestScore, bestIndex } = computeBestTranscriptOverlap(
-    locateEn,
-    bodyTranscripts.map((t) => t.textEn)
-  )
-  if (bestIndex < 0 || bestScore < 0.35) return null
-
-  const anchor = bodyTranscripts[bestIndex]!
-  let winStart = bestIndex
-  let winEnd = bestIndex
+  let winStart = span.startIndex
+  let winEnd = span.endIndex
 
   if (questionType === 'long_conversation') {
-    // Section A 长对话：包含触发问句（上一话轮）+ 核心应答 + 必要补充（共 2–3 话轮）
-    if (bestIndex > 0) {
-      const prev = bodyTranscripts[bestIndex - 1]!
-      if (prev.speaker !== anchor.speaker || prev.textEn.trim().endsWith('?')) {
-        winStart = bestIndex - 1
+    const maxCtxMs = 24_000
+    if (winStart > 0) {
+      const prev = lines[winStart - 1]!
+      const isTriggerQuestion =
+        prev.speaker !== lines[winStart]!.speaker || prev.textEn.trim().endsWith('?')
+      if (isTriggerQuestion && lines[winEnd]!.endMs - prev.startMs <= maxCtxMs) {
+        winStart -= 1
       }
     }
-    if (bestIndex + 1 < bodyTranscripts.length) {
-      const next = bodyTranscripts[bestIndex + 1]!
-      const spanMs = next.endMs - bodyTranscripts[winStart]!.startMs
-      if (winEnd - winStart < 2 && spanMs <= 22_000) {
-        winEnd = bestIndex + 1
+    if (winEnd + 1 < lines.length) {
+      const next = lines[winEnd + 1]!
+      if (winEnd - winStart + 1 < 4 && next.endMs - lines[winStart]!.startMs <= maxCtxMs) {
+        winEnd += 1
       }
     }
   } else {
-    // 短文 / 讲座 / 新闻：取定位句及前后各 1 句
-    if (bestIndex > 0) winStart = bestIndex - 1
-    if (bestIndex + 1 < bodyTranscripts.length) winEnd = bestIndex + 1
+    const maxCtxMs = 28_000
+    if (winStart > 0 && lines[winEnd]!.endMs - lines[winStart - 1]!.startMs <= maxCtxMs) {
+      winStart -= 1
+    }
+    if (winEnd + 1 < lines.length && lines[winEnd + 1]!.endMs - lines[winStart]!.startMs <= maxCtxMs) {
+      winEnd += 1
+    }
   }
 
   return {
     anchorTranscriptId: anchor.id,
-    startMs: bodyTranscripts[winStart]!.startMs,
-    endMs: Math.max(bodyTranscripts[winEnd]!.endMs, anchor.endMs)
+    evidenceTranscriptIds,
+    anchorStartMs,
+    anchorEndMs,
+    startMs: lines[winStart]!.startMs,
+    endMs: Math.max(lines[winEnd]!.endMs, anchorEndMs)
   }
+}
+
+/**
+ * 单元级单调顺次消歧并生成每题完整 EvidenceWindow：
+ * - 优先在 bodyTranscripts 中搜索；若 isAligned=true 但未命中，则在 unitTranscripts（排除读题行）兜底搜索；
+ * - 多候选分差 <= 0.08 时，通过动态规划优先满足单元内题号单调递增。
+ */
+function deriveUnitEvidenceWindows(
+  questions: Array<{ parsedExplanation: BuiltUnitQuestion['parsedExplanation'] }>,
+  bodyTranscripts: TranscriptLine[],
+  unitTranscripts: TranscriptLine[],
+  questionType: QuestionType
+): Array<EvidenceWindow | null> {
+  if (questions.length === 0) return []
+
+  const bodyTexts = bodyTranscripts.map((t) => t.textEn)
+  const fallbackLines = unitTranscripts.filter(
+    (line) =>
+      !isPureUnitHeaderLine(line.textEn) &&
+      !isDirectionsLine(line.textEn) &&
+      parseQuestionsRange(line.textEn) === null &&
+      parseQuestionHeaderNo(line.textEn) === null
+  )
+  const fallbackTexts = fallbackLines.map((t) => t.textEn)
+
+  const perQuestionCandidates: UnitEvidenceCandidate[][] = questions.map((q) => {
+    const parsed = q.parsedExplanation
+    if (!parsed || !parsed.isAligned || !parsed.locateEn) return []
+
+    const isValidCand = (c: EvidenceSpanCandidate): boolean =>
+      c.score >= 0.25 || c.recall >= 0.35
+
+    const bodyRes = locateBestEvidenceSpan(parsed.locateEn, bodyTexts, {
+      maxSpan: 4,
+      maxCandidates: 5
+    })
+    const validBody = bodyRes.candidates.filter(isValidCand)
+    if (validBody.length > 0) {
+      return validBody.map((span) => ({
+        span,
+        lines: bodyTranscripts,
+        anchorStartMs: bodyTranscripts[span.anchorIndex]!.startMs
+      }))
+    }
+
+    if (fallbackLines.length > 0) {
+      const fbRes = locateBestEvidenceSpan(parsed.locateEn, fallbackTexts, {
+        maxSpan: 4,
+        maxCandidates: 5
+      })
+      const validFb = fbRes.candidates.filter(isValidCand)
+      const pickedFb =
+        validFb.length > 0
+          ? validFb
+          : fbRes.bestCandidate && fbRes.bestCandidate.matchedContentCount >= 2
+            ? [fbRes.bestCandidate]
+            : []
+      if (pickedFb.length > 0) {
+        return pickedFb.map((span) => ({
+          span,
+          lines: fallbackLines,
+          anchorStartMs: fallbackLines[span.anchorIndex]!.startMs
+        }))
+      }
+    }
+
+    return []
+  })
+
+  // 提取有候选的题目索引，使用 DP 求满足单调递增优先的最佳候选组合（分差 <= 0.08 优先单调）
+  const activeIndices = perQuestionCandidates
+    .map((cands, idx) => (cands.length > 0 ? idx : -1))
+    .filter((idx) => idx >= 0)
+
+  const chosenCandidate = new Map<number, UnitEvidenceCandidate>()
+  if (activeIndices.length === 1) {
+    const idx = activeIndices[0]!
+    chosenCandidate.set(idx, perQuestionCandidates[idx]![0]!)
+  } else if (activeIndices.length > 1) {
+    const INVERSION_PENALTY = 0.085
+    const dp: number[][] = []
+    const parent: number[][] = []
+
+    const firstIdx = activeIndices[0]!
+    dp.push(perQuestionCandidates[firstIdx]!.map((c) => c.span.score))
+    parent.push(perQuestionCandidates[firstIdx]!.map(() => -1))
+
+    for (let step = 1; step < activeIndices.length; step++) {
+      const qIdx = activeIndices[step]!
+      const prevQIdx = activeIndices[step - 1]!
+      const curCands = perQuestionCandidates[qIdx]!
+      const prevCands = perQuestionCandidates[prevQIdx]!
+      const prevDp = dp[step - 1]!
+
+      const curDp: number[] = []
+      const curParent: number[] = []
+      for (let k = 0; k < curCands.length; k++) {
+        let bestTotal = -Infinity
+        let bestP = 0
+        for (let p = 0; p < prevCands.length; p++) {
+          const isInversion = curCands[k]!.anchorStartMs < prevCands[p]!.anchorStartMs
+          const total =
+            prevDp[p]! + curCands[k]!.span.score - (isInversion ? INVERSION_PENALTY : 0)
+          if (total > bestTotal) {
+            bestTotal = total
+            bestP = p
+          }
+        }
+        curDp.push(bestTotal)
+        curParent.push(bestP)
+      }
+      dp.push(curDp)
+      parent.push(curParent)
+    }
+
+    const lastStep = activeIndices.length - 1
+    let bestK = 0
+    for (let k = 1; k < dp[lastStep]!.length; k++) {
+      if (dp[lastStep]![k]! > dp[lastStep]![bestK]!) {
+        bestK = k
+      }
+    }
+    for (let step = lastStep; step >= 0; step--) {
+      const qIdx = activeIndices[step]!
+      chosenCandidate.set(qIdx, perQuestionCandidates[qIdx]![bestK]!)
+      bestK = parent[step]![bestK]!
+    }
+  }
+
+  return questions.map((_, idx) => {
+    const cand = chosenCandidate.get(idx)
+    return cand ? buildEvidenceWindowFromCandidate(cand, questionType) : null
+  })
 }
 
 /** 基于句间停顿 >1200ms 或考点归属自动划分自然段落 */
@@ -421,24 +568,24 @@ function buildParagraphs(
   }
 
   const rawSegments: TranscriptLine[][] = [[]]
+  let currentSegWords = 0
 
   for (let i = 0; i < bodyTranscripts.length; i++) {
     const cur = bodyTranscripts[i]!
     const prev = i > 0 ? bodyTranscripts[i - 1]! : null
     const currentSegment = rawSegments[rawSegments.length - 1]!
+    const curWords = tokenizeEnglishWords(cur.textEn).length
 
     if (prev && currentSegment.length >= 2) {
       const gapMs = cur.startMs - prev.endMs
-      const segWords = currentSegment.reduce(
-        (acc, line) => acc + tokenizeEnglishWords(line.textEn).length,
-        0
-      )
-      if (gapMs > 1200 && segWords >= 20) {
+      if (gapMs > 1200 && currentSegWords >= 20) {
         rawSegments.push([cur])
+        currentSegWords = curWords
         continue
       }
     }
     currentSegment.push(cur)
+    currentSegWords += curWords
   }
 
   // 若整篇停顿紧凑只切成 1 段且句数较多（>= 8），按句数或考点均衡切分为 2–4 段
@@ -534,6 +681,7 @@ function computeUnitTimeBounds(
     startMs: number | null
     endMs: number | null
     bodyEndMs: number | null
+    lastQEndMs: number | null
   }> = groups.map((group, idx) => {
     const unitNo = idx + 1
     const firstQ = group[0]!
@@ -550,10 +698,6 @@ function computeUnitTimeBounds(
       return qn !== null && qn >= firstQ.qNo && qn <= lastQ.qNo
     })
 
-    // 查找本组对应的标头行（Conversation/Passage/Recording N）
-    const matchedHeaderLine =
-      headerLines.find((h) => parseUnitHeaderNo(h.textEn) === unitNo) ?? headerLines[idx]
-
     if (isSharedWindowMode) {
       const sharedStart = firstQ.audioStartMs
       const sharedEnd = firstQ.audioEndMs
@@ -564,13 +708,18 @@ function computeUnitTimeBounds(
             : qHeaderLines.length > 0 && qHeaderLines[0]!.startMs > sharedStart
               ? qHeaderLines[0]!.startMs
               : sharedEnd
-        return { startMs: sharedStart, endMs: sharedEnd, bodyEndMs }
+        return { startMs: sharedStart, endMs: sharedEnd, bodyEndMs, lastQEndMs: sharedEnd }
       }
-      // paper_id=78 Q19-22 NULL 区间：暂留 null，第二轮利用前后单元边界与原文标头回填
+      // paper_id=78 Q19-22 NULL 区间：仅使用时间戳合理且严格匹配 unitNo 的标头，严禁盲目 fallback 到 headerLines[idx]
+      const upperLimit = matchedRangeLine?.startMs ?? qHeaderLines[0]?.startMs ?? Infinity
+      const matchedHeaderLine = headerLines.find(
+        (h) => parseUnitHeaderNo(h.textEn) === unitNo && h.startMs < upperLimit - 2000
+      )
       return {
         startMs: matchedHeaderLine ? matchedHeaderLine.startMs : null,
         endMs: null,
-        bodyEndMs: matchedRangeLine ? matchedRangeLine.startMs : null
+        bodyEndMs: matchedRangeLine ? matchedRangeLine.startMs : null,
+        lastQEndMs: null
       }
     }
 
@@ -599,6 +748,12 @@ function computeUnitTimeBounds(
       matchedRangeLine?.startMs ??
       (qHeaderLines.length > 0 ? qHeaderLines[0]!.startMs : firstQStartMs)
 
+    // 仅允许时间戳落在合理窗口内（早于本组读题起点）且严格匹配 unitNo 的标头生效
+    const headerUpperLimit = bodyEndMs ?? firstQStartMs ?? Infinity
+    const matchedHeaderLine = headerLines.find(
+      (h) => parseUnitHeaderNo(h.textEn) === unitNo && h.startMs < headerUpperLimit - 2000
+    )
+
     const startMs =
       idx === 0
         ? (matchedHeaderLine?.startMs ?? cleanedTranscripts[0]?.startMs ?? firstQStartMs)
@@ -606,21 +761,32 @@ function computeUnitTimeBounds(
 
     const endMs = lastQEndMs !== null ? lastQEndMs + 12_000 : null
 
-    return { startMs, endMs, bodyEndMs }
+    return { startMs, endMs, bodyEndMs, lastQEndMs }
   })
 
   // 第二轮：填补相邻单元缺失的 startMs / endMs 并消除重叠
   const bounds: UnitTimeBounds[] = []
   for (let i = 0; i < prelim.length; i++) {
     const cur = prelim[i]!
+    const prevPrelim = i > 0 ? prelim[i - 1]! : null
     const prevBound = i > 0 ? bounds[i - 1]! : null
     const nextPrelim = i + 1 < prelim.length ? prelim[i + 1]! : null
 
     let startMs = cur.startMs
     if (startMs === null) {
       if (prevBound) {
-        // 寻找紧接在上一单元最后读题之后的标头或第一句正文
-        const afterPrev = cleanedTranscripts.find((t) => t.startMs >= prevBound.audioEndMs - 11_000 && !isDirectionsLine(t.textEn) && parseQuestionHeaderNo(t.textEn) === null)
+        // 寻找紧接在上一组最后一题读题结束后的第一条正文句（或标头句）
+        const searchAnchorMs =
+          prevPrelim?.lastQEndMs !== null && prevPrelim?.lastQEndMs !== undefined
+            ? prevPrelim.lastQEndMs - 500
+            : Math.max(prevBound.bodyEndMs + 1000, prevBound.audioEndMs - 12_500)
+        const afterPrev = cleanedTranscripts.find(
+          (t) =>
+            t.startMs >= searchAnchorMs &&
+            !isDirectionsLine(t.textEn) &&
+            parseQuestionsRange(t.textEn) === null &&
+            parseQuestionHeaderNo(t.textEn) === null
+        )
         startMs = afterPrev ? afterPrev.startMs : prevBound.audioEndMs
       } else {
         startMs = cleanedTranscripts[0]?.startMs ?? 0
@@ -629,7 +795,17 @@ function computeUnitTimeBounds(
 
     // 若本单元 startMs 反而早于上一单元的 bodyEndMs（极端重复标头），强制拉到上一单元之后
     if (prevBound && startMs <= prevBound.bodyEndMs) {
-      const afterPrev = cleanedTranscripts.find((t) => t.startMs > prevBound.audioEndMs - 11_000)
+      const searchAnchorMs =
+        prevPrelim?.lastQEndMs !== null && prevPrelim?.lastQEndMs !== undefined
+          ? prevPrelim.lastQEndMs - 500
+          : Math.max(prevBound.bodyEndMs + 1000, prevBound.audioEndMs - 12_500)
+      const afterPrev = cleanedTranscripts.find(
+        (t) =>
+          t.startMs > searchAnchorMs &&
+          !isDirectionsLine(t.textEn) &&
+          parseQuestionsRange(t.textEn) === null &&
+          parseQuestionHeaderNo(t.textEn) === null
+      )
       startMs = afterPrev ? afterPrev.startMs : prevBound.audioEndMs
     }
 
@@ -740,37 +916,41 @@ export function buildPaperListeningUnits(
       const unitNo = i + 1
       const nextStartMs = i + 1 < timeBounds.length ? timeBounds[i + 1]!.audioStartMs : Infinity
 
-      // 裁剪该单元时间范围内的原文行（左侧给 1500ms 容差，避免首词微偏丢失）
+      // 裁剪该单元时间范围内的原文行（左侧给 1500ms 容差，避免首词微偏丢失；相邻单元交界左闭右开防重复归属）
       const prevEndBoundary = i > 0 ? timeBounds[i - 1]!.audioEndMs : -Infinity
+      const hasNextUnit = i + 1 < groups.length
       const unitTranscripts = cleanedTranscripts
         .filter((t) => {
           const mid = (t.startMs + t.endMs) / 2
           const lowerBound = Math.max(prevEndBoundary, bound.audioStartMs - 1500)
-          const upperBound = Math.min(nextStartMs - 200, bound.audioEndMs + 1000)
-          return mid >= lowerBound && mid <= upperBound
+          const upperBound = Math.min(nextStartMs - 300, bound.audioEndMs + 1000)
+          return hasNextUnit
+            ? mid >= lowerBound && mid < upperBound
+            : mid >= lowerBound && mid <= upperBound
         })
         .map(toTranscriptLine)
 
       const bodyTranscripts = extractBodyTranscripts(unitTranscripts, bound.bodyEndMs)
 
-      const builtQuestions: BuiltUnitQuestion[] = group.map((q) => {
-        const parsedExplanation = parseExplanation(q.explanation, {
+      const parsedList = group.map((q) =>
+        parseExplanation(q.explanation, {
           options: q.options,
           answerLabel: q.answerLabel,
           sectionTranscriptTexts
         })
-        const evidenceWindow = deriveEvidenceWindow(
-          parsedExplanation?.locateEn ?? null,
-          parsedExplanation?.isAligned ?? false,
-          bodyTranscripts,
-          questionType
-        )
-        return {
-          ...q,
-          parsedExplanation,
-          evidenceWindow
-        }
-      })
+      )
+      const evidenceWindows = deriveUnitEvidenceWindows(
+        parsedList.map((parsedExplanation) => ({ parsedExplanation })),
+        bodyTranscripts,
+        unitTranscripts,
+        questionType
+      )
+
+      const builtQuestions: BuiltUnitQuestion[] = group.map((q, qIdx) => ({
+        ...q,
+        parsedExplanation: parsedList[qIdx] ?? null,
+        evidenceWindow: evidenceWindows[qIdx] ?? null
+      }))
 
       const paragraphs = buildParagraphs(bodyTranscripts, builtQuestions)
 

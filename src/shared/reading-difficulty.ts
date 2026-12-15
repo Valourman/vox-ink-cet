@@ -1,7 +1,5 @@
 import type { ReadingDifficultyLevel } from './types/domain'
 
-export const READING_DIFFICULTY_LEVELS: readonly ReadingDifficultyLevel[] = [1, 2, 3]
-
 export interface ReadingDifficultyDisplayInfo {
   label: string
   shortLabel: string

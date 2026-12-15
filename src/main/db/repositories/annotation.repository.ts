@@ -2,24 +2,20 @@ import type Database from 'better-sqlite3'
 import { getDb, getDbGeneration } from '../index'
 import { ipcFail } from '../../utils/errors'
 import { escapeLike } from './common'
-import type {
-  AnnotationColorLabels,
-  TextAnnotationColor,
-  TextAnnotationCreateInput,
-  TextAnnotationItem,
-  TextAnnotationListQuery,
-  TextAnnotationTargetType,
-  TextAnnotationUpdateInput
+import {
+  DEFAULT_ANNOTATION_COLOR_LABELS,
+  type AnnotationColorLabels,
+  type TextAnnotationColor,
+  type TextAnnotationCreateInput,
+  type TextAnnotationItem,
+  type TextAnnotationListQuery,
+  type TextAnnotationTargetType,
+  type TextAnnotationUpdateInput
 } from '../../../shared/types/domain'
 
 export const SETTINGS_KEY_ANNOTATION_COLOR_LABELS = 'annotations.colorLabels'
 
-export const DEFAULT_ANNOTATION_COLOR_LABELS: AnnotationColorLabels = {
-  amber: '同义替换',
-  rose: '干扰陷阱',
-  teal: '长难句',
-  violet: '熟词僻义'
-}
+export { DEFAULT_ANNOTATION_COLOR_LABELS }
 
 interface AnnotationRow {
   id: number
