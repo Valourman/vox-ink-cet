@@ -88,5 +88,38 @@ export default tseslint.config(
       ]
     }
   },
+  {
+    files: ['src/main/ipc/*.ipc.ts'],
+    ignores: ['src/main/ipc/helpers.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.object.name='ipcMain'][callee.property.name='handle']",
+          message: '请统一使用 helpers.ts 的 typedValidatedHandle / typedValidatedHandleAsync 注册 IPC 通道'
+        }
+      ]
+    }
+  },
+  {
+    files: ['src/main/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname
+      }
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': [
+        'error',
+        {
+          checksVoidReturn: {
+            arguments: false
+          }
+        }
+      ]
+    }
+  },
   prettier
 )

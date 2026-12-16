@@ -25,6 +25,22 @@ function Get-DurationMs([string]$path) {
   try { return [math]::Round([double]($raw | Select-Object -First 1) * 1000) } catch { return $null }
 }
 
+function Get-DecodedDurationMs([string]$path) {
+  $lines = & ffmpeg -hide_banner -nostdin -i $path -f null - 2>&1 | ForEach-Object { $_.ToString() }
+  $text = $lines -join "`n"
+  $matches = [regex]::Matches($text, 'time=(\d+):(\d+):(\d+(?:\.\d+)?)')
+  if ($matches.Count -eq 0) { return $null }
+  $last = $matches[$matches.Count - 1]
+  try {
+    $h = [int]$last.Groups[1].Value
+    $m = [int]$last.Groups[2].Value
+    $s = [double]$last.Groups[3].Value
+    return [math]::Round(($h * 3600 + $m * 60 + $s) * 1000)
+  } catch {
+    return $null
+  }
+}
+
 # 1. 收集待处理文件
 $jobs = New-Object System.Collections.ArrayList
 foreach ($level in $levels) {
@@ -121,11 +137,23 @@ for ($i = 0; $i -lt $jobs.Count; $i += $batchSize) {
     }
 
     $delta = [math]::Abs($outMs - $srcMs)
+    $status = 'OK'
+    $reportedDelta = $delta
     if ($delta -gt 100) {
-      Remove-Item $outPath -Force
-      Write-Host ("[opus] FAIL_DURATION {0} Δ{1}ms" -f $relative, $delta) -ForegroundColor Yellow
-      [void]$report.Add([pscustomobject]@{ File = $relative; Status = 'FAIL_DURATION'; BeforeKB = [math]::Round($f.Length / 1KB); AfterKB = 0; DeltaMs = $delta })
-      continue
+      $decodedMs = Get-DecodedDurationMs $f.FullName
+      if ($null -ne $decodedMs) {
+        $decodedDelta = [math]::Abs($outMs - $decodedMs)
+        if ($decodedDelta -le 100) {
+          $status = 'OK_DECODED_MATCH'
+          $reportedDelta = $decodedDelta
+        }
+      }
+      if ($status -ne 'OK_DECODED_MATCH') {
+        Remove-Item $outPath -Force
+        Write-Host ("[opus] FAIL_DURATION {0} Δ{1}ms" -f $relative, $delta) -ForegroundColor Yellow
+        [void]$report.Add([pscustomobject]@{ File = $relative; Status = 'FAIL_DURATION'; BeforeKB = [math]::Round($f.Length / 1KB); AfterKB = 0; DeltaMs = $delta })
+        continue
+      }
     }
 
     $beforeKB = [math]::Round($f.Length / 1KB)
@@ -133,8 +161,12 @@ for ($i = 0; $i -lt $jobs.Count; $i += $batchSize) {
     $totalBefore += $f.Length
     $totalAfter += (Get-Item $outPath).Length
     Remove-Item $f.FullName -Force
-    [void]$report.Add([pscustomobject]@{ File = $relative; Status = 'OK'; BeforeKB = $beforeKB; AfterKB = $afterKB; DeltaMs = $delta })
-    Write-Host ("[opus] {0}  {1} KB -> {2} KB (Δ{3}ms)" -f $relative, $beforeKB, $afterKB, $delta) -ForegroundColor DarkGray
+    [void]$report.Add([pscustomobject]@{ File = $relative; Status = $status; BeforeKB = $beforeKB; AfterKB = $afterKB; DeltaMs = $reportedDelta })
+    if ($status -eq 'OK_DECODED_MATCH') {
+      Write-Host ("[opus] OK_DECODED_MATCH {0}  {1} KB -> {2} KB (容器头={3}ms, 真实解码={4}ms, Δ{5}ms)" -f $relative, $beforeKB, $afterKB, $srcMs, $decodedMs, $reportedDelta) -ForegroundColor Cyan
+    } else {
+      Write-Host ("[opus] {0}  {1} KB -> {2} KB (Δ{3}ms)" -f $relative, $beforeKB, $afterKB, $reportedDelta) -ForegroundColor DarkGray
+    }
   }
 }
 
@@ -142,7 +174,7 @@ $reportPath = Join-Path $ProjectRoot 'release/opus-reencode-report.csv'
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $reportPath) | Out-Null
 $report | Export-Csv -Path $reportPath -NoTypeInformation -Encoding UTF8
 
-$okCount = ($report | Where-Object { $_.Status -eq 'OK' }).Count
+$okCount = ($report | Where-Object { $_.Status -in 'OK', 'OK_DECODED_MATCH' }).Count
 $failCount = ($report | Where-Object { $_.Status -like 'FAIL*' }).Count
 Write-Host ("[opus] 完成：成功 {0} 个，失败 {1} 个；本次 {2} MB -> {3} MB（节省 {4} MB）" -f `
   $okCount, $failCount, [math]::Round($totalBefore / 1MB, 2), [math]::Round($totalAfter / 1MB, 2), [math]::Round(($totalBefore - $totalAfter) / 1MB, 2)) -ForegroundColor Green

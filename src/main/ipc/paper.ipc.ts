@@ -1,10 +1,9 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { IPC } from '../../shared/ipc-channels'
 import { paperRepo } from '../db/repositories/paper.repository'
 import { hydratePaperDetailAudio } from '../services/media/audio-resolver.service'
-import { guard, ipcFail } from '../utils/errors'
-import { parseOrFail, typedValidatedHandle } from './helpers'
+import { ipcFail } from '../utils/errors'
+import { typedValidatedHandle, voidInputSchema } from './helpers'
 
 /**
  * 试卷通道。三段式：① Zod 校验入参 → ② 调仓储 → ③ 结构化错误。
@@ -33,16 +32,15 @@ const recordLoopInput = z
 const deleteLoopInput = z.object({ id: z.number().int().positive() })
 
 export function registerPaperIpc(): void {
-  ipcMain.handle(IPC.PAPER_LIST, () => guard(() => paperRepo.list()))
-
-  ipcMain.handle(IPC.PAPER_DETAIL, (_event, raw: unknown) =>
-    guard(() => {
-      const { paperId } = parseOrFail(detailInput, raw, 'paperId 必须为正整数')
-      const detail = paperRepo.findDetail(paperId)
-      if (!detail) ipcFail('NOT_FOUND', `试卷 ${paperId} 不存在`)
-      return hydratePaperDetailAudio(detail, paperRepo.getAudioSourceMap([detail.paper.id]))
-    })
+  typedValidatedHandle(IPC.PAPER_LIST, voidInputSchema, '试卷列表参数不合法', () =>
+    paperRepo.list()
   )
+
+  typedValidatedHandle(IPC.PAPER_DETAIL, detailInput, 'paperId 必须为正整数', ({ paperId }) => {
+    const detail = paperRepo.findDetail(paperId)
+    if (!detail) ipcFail('NOT_FOUND', `试卷 ${paperId} 不存在`)
+    return hydratePaperDetailAudio(detail, paperRepo.getAudioSourceMap([detail.paper.id]))
+  })
 
   typedValidatedHandle(
     IPC.PAPER_LIST_LOOP_HISTORY,

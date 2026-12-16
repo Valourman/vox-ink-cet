@@ -6,7 +6,7 @@ on:
 
 jobs:
   verify:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,8 +17,24 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test
+      - run: npm audit --omit=dev --audit-level=high
+
+  package-smoke:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm run build
       - name: Smoke electron-builder config (no audio)
-        run: npx electron-builder --win --dir --publish=never --config.compression=store --config.directories.output=release/ci-smoke
+        run: npx electron-builder --dir --publish=never --config.compression=store --config.directories.output=release/ci-smoke
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

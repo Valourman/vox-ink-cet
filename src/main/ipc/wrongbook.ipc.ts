@@ -1,16 +1,16 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { IPC } from '../../shared/ipc-channels'
 import { paperRepo } from '../db/repositories/paper.repository'
 import { wrongBookRepo } from '../db/repositories/wrongbook.repository'
 import { hydrateWrongBookAudio } from '../services/media/audio-resolver.service'
-import { guard } from '../utils/errors'
-import { parseOrFail } from './helpers'
+import { typedValidatedHandle } from './helpers'
 
 /**
  * 全科错题本通道。三段式：① Zod 校验入参 → ② 调仓储 → ③ 结构化错误。
  * 复习场景允许下发 answerLabel（作答前的防作弊约束不在此列）。
  */
+
+const voidSchema = z.undefined().optional() as unknown as z.ZodType<void>
 
 const mastered = z.union([z.literal(0), z.literal(1), z.literal(2)])
 
@@ -137,86 +137,74 @@ const recordReviewInput = z
   })
 
 export function registerWrongBookIpc(): void {
-  ipcMain.handle(IPC.WRONGBOOK_LIST, (_event, raw?: unknown) =>
-    guard(() => {
-      const q = parseOrFail(listInput, raw, 'WrongBookQuery 不合法') ?? {}
-      const items = wrongBookRepo.list(q)
-      const paperIds = items.map((it) => it.paperId).filter((id): id is number => id !== undefined)
-      return hydrateWrongBookAudio(items, paperRepo.getAudioSourceMap(paperIds))
-    })
-  )
+  typedValidatedHandle(IPC.WRONGBOOK_LIST, listInput, 'WrongBookQuery 不合法', (q) => {
+    const items = wrongBookRepo.list(q ?? {})
+    const paperIds = items.map((it) => it.paperId).filter((id): id is number => id !== undefined)
+    return hydrateWrongBookAudio(items, paperRepo.getAudioSourceMap(paperIds))
+  })
 
-  ipcMain.handle(IPC.WRONGBOOK_UPDATE, (_event, raw: unknown) =>
-    guard(() => {
-      const { questionId, patch } = parseOrFail(updateInput, raw, 'questionId 与 patch 不合法')
+  typedValidatedHandle(
+    IPC.WRONGBOOK_UPDATE,
+    updateInput,
+    'questionId 与 patch 不合法',
+    ({ questionId, patch }) => {
       wrongBookRepo.update(questionId, patch)
-    })
+    }
   )
 
-  ipcMain.handle(IPC.WRONGBOOK_ADD_BATCH, (_event, raw: unknown) =>
-    guard(() => {
-      const { questionIds, defaultTag } = parseOrFail(
-        addBatchInput,
-        raw,
-        'questionIds 与 defaultTag 不合法'
-      )
-      return wrongBookRepo.addBatch(questionIds, defaultTag)
-    })
+  typedValidatedHandle(
+    IPC.WRONGBOOK_ADD_BATCH,
+    addBatchInput,
+    'questionIds 与 defaultTag 不合法',
+    ({ questionIds, defaultTag }) => wrongBookRepo.addBatch(questionIds, defaultTag)
   )
 
-  ipcMain.handle(IPC.WRONGBOOK_SUMMARY, () => guard(() => wrongBookRepo.getSummary()))
-
-  ipcMain.handle(IPC.WRONGBOOK_LIST_READING, (_event, raw?: unknown) =>
-    guard(() => {
-      const filter = parseOrFail(listReadingInput, raw, 'ReadingWrongBookFilter 不合法')
-      return wrongBookRepo.listReading(filter)
-    })
+  typedValidatedHandle(IPC.WRONGBOOK_SUMMARY, voidSchema, '错题本概览参数不合法', () =>
+    wrongBookRepo.getSummary()
   )
 
-  ipcMain.handle(IPC.WRONGBOOK_UPDATE_READING, (_event, raw: unknown) =>
-    guard(() => {
-      const { questionId, patch } = parseOrFail(
-        updateReadingInput,
-        raw,
-        '阅读错题 questionId 与 patch 不合法'
-      )
+  typedValidatedHandle(
+    IPC.WRONGBOOK_LIST_READING,
+    listReadingInput,
+    'ReadingWrongBookFilter 不合法',
+    (filter) => wrongBookRepo.listReading(filter)
+  )
+
+  typedValidatedHandle(
+    IPC.WRONGBOOK_UPDATE_READING,
+    updateReadingInput,
+    '阅读错题 questionId 与 patch 不合法',
+    ({ questionId, patch }) => {
       wrongBookRepo.updateReading(questionId, patch)
-    })
+    }
   )
 
-  ipcMain.handle(IPC.WRONGBOOK_ADD_READING_BATCH, (_event, raw: unknown) =>
-    guard(() => {
-      const { questionIds, defaultTag } = parseOrFail(
-        addReadingBatchInput,
-        raw,
-        '阅读错题 questionIds 与 defaultTag 不合法'
-      )
-      return wrongBookRepo.addReadingBatch(questionIds, defaultTag)
-    })
+  typedValidatedHandle(
+    IPC.WRONGBOOK_ADD_READING_BATCH,
+    addReadingBatchInput,
+    '阅读错题 questionIds 与 defaultTag 不合法',
+    ({ questionIds, defaultTag }) => wrongBookRepo.addReadingBatch(questionIds, defaultTag)
   )
 
-  ipcMain.handle(IPC.WRONGBOOK_LIST_WT, (_event, raw?: unknown) =>
-    guard(() => {
-      const filter = parseOrFail(listWtInput, raw, 'WtReviewFilter 不合法')
-      return wrongBookRepo.listWtReviews(filter)
-    })
+  typedValidatedHandle(IPC.WRONGBOOK_LIST_WT, listWtInput, 'WtReviewFilter 不合法', (filter) =>
+    wrongBookRepo.listWtReviews(filter)
   )
 
-  ipcMain.handle(IPC.WRONGBOOK_UPDATE_WT, (_event, raw: unknown) =>
-    guard(() => {
-      const { submissionId, patch } = parseOrFail(
-        updateWtInput,
-        raw,
-        '写译复盘 submissionId 与 patch 不合法'
-      )
+  typedValidatedHandle(
+    IPC.WRONGBOOK_UPDATE_WT,
+    updateWtInput,
+    '写译复盘 submissionId 与 patch 不合法',
+    ({ submissionId, patch }) => {
       wrongBookRepo.updateWtReview(submissionId, patch)
-    })
+    }
   )
 
-  ipcMain.handle(IPC.WRONGBOOK_RECORD_REVIEW, (_event, raw: unknown) =>
-    guard(() => {
-      const input = parseOrFail(recordReviewInput, raw, '错题复习记录参数不合法')
+  typedValidatedHandle(
+    IPC.WRONGBOOK_RECORD_REVIEW,
+    recordReviewInput,
+    '错题复习记录参数不合法',
+    (input) => {
       wrongBookRepo.recordReview(input)
-    })
+    }
   )
 }

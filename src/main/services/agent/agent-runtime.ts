@@ -216,7 +216,7 @@ export function runIpcAiStream(
   const controller = registerAbortController(requestId)
   streamControllers.set(requestId, controller)
 
-  ;(async () => {
+  void (async () => {
     let doneSent = false
     const buffers: Record<AiStreamChannel, string> = {
       content: '',

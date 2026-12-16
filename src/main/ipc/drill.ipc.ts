@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { IPC } from '../../shared/ipc-channels'
 import { TOPIC_CODES } from '../../shared/topics'
@@ -15,8 +14,7 @@ import {
   resolveAudioUrl
 } from '../services/media/audio-resolver.service'
 import { scanPaperOptions } from '../services/vocab/option-scan.service'
-import { guard } from '../utils/errors'
-import { parseOrFail } from './helpers'
+import { typedValidatedHandle } from './helpers'
 
 const levelSchema = z.enum(['CET4', 'CET6'])
 const sectionSchema = z.enum(['A', 'B', 'C'])
@@ -39,7 +37,11 @@ const submitInputSchema = z.object({
     .array(
       z.object({
         questionId: z.number().int().positive(),
-        selectedLabel: z.enum(['A', 'B', 'C', 'D']).nullable().optional()
+        selectedLabel: z
+          .enum(['A', 'B', 'C', 'D'])
+          .nullable()
+          .optional()
+          .transform((v) => v ?? null)
       })
     )
     .max(100)
@@ -50,6 +52,7 @@ const historyInputSchema = z
     limit: z.number().int().min(1).max(200).optional()
   })
   .optional()
+  .transform((v) => v ?? {})
 
 const optionalLevelInputSchema = z
   .object({
@@ -150,67 +153,56 @@ function hydrateSectionStartPayload(payload: SectionDrillStartPayload): SectionD
 }
 
 export function registerDrillIpc(): void {
-  ipcMain.handle(IPC.DRILL_COMPOSE, (_event, raw: unknown) =>
-    guard(() => {
-      const filter = parseOrFail(composeInputSchema, raw, '组卷参数不合法')
-      const composed = drillRepo.compose(filter)
-      const sourceMap = paperRepo.getAudioSourceMap(composed.items.map((it) => it.paperId))
-      return hydrateDrillComposeAudio(composed, sourceMap)
-    })
+  typedValidatedHandle(IPC.DRILL_COMPOSE, composeInputSchema, '组卷参数不合法', (filter) => {
+    const composed = drillRepo.compose(filter)
+    const sourceMap = paperRepo.getAudioSourceMap(composed.items.map((it) => it.paperId))
+    return hydrateDrillComposeAudio(composed, sourceMap)
+  })
+
+  typedValidatedHandle(IPC.DRILL_SUBMIT, submitInputSchema, '提交组卷作答参数不合法', (payload) =>
+    drillRepo.submit(payload.sessionId, payload.answers)
   )
 
-  ipcMain.handle(IPC.DRILL_SUBMIT, (_event, raw: unknown) =>
-    guard(() => {
-      const payload = parseOrFail(submitInputSchema, raw, '提交组卷作答参数不合法')
-      const sanitizedAnswers = payload.answers.map((a) => ({
-        questionId: a.questionId,
-        selectedLabel: a.selectedLabel ?? null
-      }))
-      return drillRepo.submit(payload.sessionId, sanitizedAnswers)
-    })
+  typedValidatedHandle(IPC.DRILL_HISTORY, historyInputSchema, '组卷历史查询参数不合法', (parsed) => {
+    const limit = parsed.limit ?? 20
+    return drillRepo.listHistory(limit)
+  })
+
+  typedValidatedHandle(
+    IPC.DRILL_TOPICS,
+    optionalLevelInputSchema,
+    '主题统计查询参数不合法',
+    (parsed) => drillRepo.topicStats(parsed?.level)
   )
 
-  ipcMain.handle(IPC.DRILL_HISTORY, (_event, raw?: unknown) =>
-    guard(() => {
-      const parsed = parseOrFail(historyInputSchema, raw, '组卷历史查询参数不合法')
-      const limit = parsed?.limit ?? 20
-      return drillRepo.listHistory(limit)
-    })
+  typedValidatedHandle(
+    IPC.DRILL_SECTION_OVERVIEW,
+    optionalLevelInputSchema,
+    '专项总览查询参数不合法',
+    (parsed) => sectionDrillRepo.getSectionOverview(parsed?.level ?? 'CET6')
   )
 
-  ipcMain.handle(IPC.DRILL_TOPICS, (_event, raw?: unknown) =>
-    guard(() => {
-      const parsed = parseOrFail(optionalLevelInputSchema, raw, '主题统计查询参数不合法')
-      return drillRepo.topicStats(parsed?.level)
-    })
+  typedValidatedHandle(
+    IPC.DRILL_LIST_UNITS,
+    listUnitsInputSchema,
+    '专项篇章列表查询参数不合法',
+    (filter) => sectionDrillRepo.listUnits(filter)
   )
 
-  ipcMain.handle(IPC.DRILL_SECTION_OVERVIEW, (_event, raw?: unknown) =>
-    guard(() => {
-      const parsed = parseOrFail(optionalLevelInputSchema, raw, '专项总览查询参数不合法')
-      return sectionDrillRepo.getSectionOverview(parsed?.level ?? 'CET6')
-    })
-  )
-
-  ipcMain.handle(IPC.DRILL_LIST_UNITS, (_event, raw: unknown) =>
-    guard(() => {
-      const filter = parseOrFail(listUnitsInputSchema, raw, '专项篇章列表查询参数不合法')
-      return sectionDrillRepo.listUnits(filter)
-    })
-  )
-
-  ipcMain.handle(IPC.DRILL_START_UNITS, (_event, raw: unknown) =>
-    guard(() => {
-      const input = parseOrFail(startUnitsInputSchema, raw, '启动专项训练参数不合法')
+  typedValidatedHandle(
+    IPC.DRILL_START_UNITS,
+    startUnitsInputSchema,
+    '启动专项训练参数不合法',
+    (input) => {
       const payload = sectionDrillRepo.startUnits(input)
       return hydrateSectionStartPayload(payload)
-    })
+    }
   )
 
-  ipcMain.handle(IPC.DRILL_SUBMIT_UNITS, (_event, raw: unknown) =>
-    guard(() => {
-      const input = parseOrFail(submitUnitsInputSchema, raw, '提交专项训练作答参数不合法')
-      return sectionDrillRepo.submitUnits(input)
-    })
+  typedValidatedHandle(
+    IPC.DRILL_SUBMIT_UNITS,
+    submitUnitsInputSchema,
+    '提交专项训练作答参数不合法',
+    (input) => sectionDrillRepo.submitUnits(input)
   )
 }

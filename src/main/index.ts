@@ -95,6 +95,30 @@ function installDynamicCspHeader(): void {
   })
 }
 
+function installMediaPermissionGuard(): void {
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) => {
+    return (
+      permission === 'media' &&
+      (!details.mediaType || details.mediaType === 'audio') &&
+      isAppRendererRequest(requestingOrigin)
+    )
+  })
+
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    if (permission !== 'media') {
+      callback(false)
+      return
+    }
+    const mediaTypes = 'mediaTypes' in details ? details.mediaTypes : undefined
+    const isAudioOnly =
+      !mediaTypes ||
+      mediaTypes.length === 0 ||
+      (mediaTypes.includes('audio') && !mediaTypes.includes('video'))
+    const requestUrl = details.requestingUrl || wc.getURL()
+    callback(isAudioOnly && isAppRendererRequest(requestUrl))
+  })
+}
+
 function createWindow(): void {
   const isDark = nativeTheme.shouldUseDarkColors
   const icon = resolveWindowIcon()
@@ -106,8 +130,19 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: getDefaultWindowBackgroundColor(isDark),
-    titleBarStyle: 'hidden',
-    ...(process.platform === 'win32' ? { titleBarOverlay: getDefaultTitleBarOverlay(isDark) } : {}),
+    ...(process.platform === 'darwin'
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 14, y: 16 }
+        }
+      : process.platform === 'linux'
+        ? {
+            titleBarStyle: 'default' as const
+          }
+        : {
+            titleBarStyle: 'hidden' as const,
+            titleBarOverlay: getDefaultTitleBarOverlay(isDark)
+          }),
     title: '声墨四六级',
     ...(icon ? { icon } : {}),
     webPreferences: {
@@ -264,6 +299,7 @@ if (!gotSingleInstanceLock) {
     .whenReady()
     .then(() => {
       installDynamicCspHeader()
+      installMediaPermissionGuard()
 
       // 先建连接跑迁移，再注册 IPC / 建窗口：渲染进程一挂载就会调 paper:list
       try {

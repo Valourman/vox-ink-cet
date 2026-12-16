@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { SectionCode, SectionGroup, TranscriptLine } from '@shared/types/domain'
 import { swallow } from '@shared/swallow'
 import { MIN_LOOP_MS, usePlayerStore } from '../../stores/player.store'
+import { selectMockLocked, useMockLockStore } from '../../stores/mock-lock.store'
 import { useSettingsStore } from '../../stores/settings.store'
 import { playerEngine } from '../../lib/player-engine'
 import { pickActiveSentenceId } from './pickActiveSentence'
@@ -29,6 +30,7 @@ import DictationSectionSummary from './DictationSectionSummary'
 import { diffDictation, type DictationResult } from '../../lib/dictation'
 import SpeakerBadge from './SpeakerBadge'
 import { resolveSpeaker } from './speaker'
+import ShadowingBar from './ShadowingBar'
 
 /** 用户手动滚动后，自动滚动让位多久（毫秒） */
 const USER_SCROLL_PAUSE_MS = 3000
@@ -193,6 +195,7 @@ export default function TranscriptPanel({
   const activeId = usePlayerStore((state) => pickActiveSentenceId(state.currentTimeMs, sorted))
 
   const globalHideTranscript = useSettingsStore((state) => state.hideTranscript)
+  const mockLocked = useMockLockStore(selectMockLocked)
   const [temporaryShow, setTemporaryShow] = useState(false)
   const isMaskControlled = maskLevel !== undefined
   const isBlindBase = isMaskControlled ? maskLevel === 'blind' : globalHideTranscript
@@ -230,6 +233,8 @@ export default function TranscriptPanel({
   const [dictationResults, setDictationResults] = useState<Record<number, DictationResult>>({})
   const [focusedDictationId, setFocusedDictationId] = useState<number | null>(null)
   const [dismissedSummaries, setDismissedSummaries] = useState<Set<string>>(() => new Set())
+  const [shadowingLineId, setShadowingLineId] = useState<number | null>(null)
+  const canShadow = !forceHideTranscript && !mockLocked && !isHidden && !dictationMode
 
   const clearPauseTimer = useCallback(() => {
     if (pauseTimerRef.current !== null) {
@@ -283,6 +288,7 @@ export default function TranscriptPanel({
     setDictationResults({})
     setFocusedDictationId(null)
     setDismissedSummaries(new Set())
+    setShadowingLineId(null)
     containerRef.current?.scrollTo({ top: 0 })
   }, [sorted, resumeAutoScrollState])
 
@@ -295,6 +301,13 @@ export default function TranscriptPanel({
     setFocusedDictationId(null)
     resumeAutoScrollState()
   }, [forceHideTranscript, resumeAutoScrollState])
+
+  // 模考锁定、盲听遮罩或进入听写模式时自动关闭并清理跟读录音
+  useEffect(() => {
+    if (!canShadow) {
+      setShadowingLineId(null)
+    }
+  }, [canShadow])
 
   useEffect(() => () => clearPauseTimer(), [clearPauseTimer])
 
@@ -899,6 +912,7 @@ export default function TranscriptPanel({
                         ? evidenceBadgesBySentenceId?.[line.id]
                         : undefined
                       const isBookmarked = Boolean(bookmarkedSentenceIds?.has(line.id))
+                      const isShadowing = canShadow && shadowingLineId === line.id
                       const directZh = line.textZh?.trim() || null
                       const locateZh = !directZh
                         ? locateZhBySentenceId?.[line.id]?.trim() || null
@@ -1016,28 +1030,62 @@ export default function TranscriptPanel({
                                 {renderSentenceExtra && renderSentenceExtra(line)}
                               </div>
 
-                              {onToggleBookmark && (
-                                <button
-                                  type="button"
-                                  aria-label={isBookmarked ? '取消难点书签' : '标记为难点句'}
-                                  aria-pressed={isBookmarked}
-                                  title={isBookmarked ? '取消难点书签 (M)' : '标记为难点句 (M)'}
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    onToggleBookmark(line.id)
-                                  }}
-                                  className={cn(
-                                    'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border transition-opacity',
-                                    isBookmarked
-                                      ? 'border-warn/40 bg-warn-soft text-warn opacity-100'
-                                      : 'border-transparent text-ink-4 opacity-0 hover:border-line hover:bg-surface hover:text-ink-2 group-hover:opacity-100 focus-visible:opacity-100'
+                              {(canShadow || onToggleBookmark) && (
+                                <div className="mt-0.5 flex shrink-0 items-center gap-1">
+                                  {canShadow && (
+                                    <button
+                                      type="button"
+                                      aria-label={isShadowing ? '收起跟读' : '单句跟读'}
+                                      aria-expanded={isShadowing}
+                                      title={isShadowing ? '收起跟读对比条' : '展开单句跟读对比'}
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setShadowingLineId((prev) =>
+                                          prev === line.id ? null : line.id
+                                        )
+                                      }}
+                                      className={cn(
+                                        'flex h-7 items-center rounded-sm border px-2 text-micro font-medium transition-opacity',
+                                        isShadowing
+                                          ? 'border-accent/45 bg-accent-soft text-accent opacity-100'
+                                          : 'border-transparent text-ink-3 opacity-0 hover:border-line hover:bg-surface hover:text-ink group-hover:opacity-100 focus-visible:opacity-100'
+                                      )}
+                                    >
+                                      跟读
+                                    </button>
                                   )}
-                                >
-                                  <BookmarkIcon size="xs" />
-                                </button>
+                                  {onToggleBookmark && (
+                                    <button
+                                      type="button"
+                                      aria-label={isBookmarked ? '取消难点书签' : '标记为难点句'}
+                                      aria-pressed={isBookmarked}
+                                      title={isBookmarked ? '取消难点书签 (M)' : '标记为难点句 (M)'}
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        onToggleBookmark(line.id)
+                                      }}
+                                      className={cn(
+                                        'flex h-7 w-7 shrink-0 items-center justify-center rounded-sm border transition-opacity',
+                                        isBookmarked
+                                          ? 'border-warn/40 bg-warn-soft text-warn opacity-100'
+                                          : 'border-transparent text-ink-4 opacity-0 hover:border-line hover:bg-surface hover:text-ink-2 group-hover:opacity-100 focus-visible:opacity-100'
+                                      )}
+                                    >
+                                      <BookmarkIcon size="xs" />
+                                    </button>
+                                  )}
+                                </div>
                               )}
                             </div>
                           </div>
+                          {isShadowing && (
+                            <ShadowingBar
+                              line={line}
+                              disabled={!canShadow}
+                              onSeek={onSeek}
+                              onClose={() => setShadowingLineId(null)}
+                            />
+                          )}
                         </li>
                       )
                     })}

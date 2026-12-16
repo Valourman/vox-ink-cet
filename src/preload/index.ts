@@ -386,3 +386,33 @@ const api = {
 export type PreloadApi = typeof api
 
 contextBridge.exposeInMainWorld('api', api)
+
+interface PreloadDocumentLike {
+  documentElement?: { dataset: Record<string, string | undefined> } | null
+}
+
+interface PreloadWindowLike {
+  addEventListener: (
+    type: 'DOMContentLoaded',
+    listener: () => void,
+    options: { once: boolean }
+  ) => void
+}
+
+const preloadGlobal = globalThis as unknown as {
+  document?: PreloadDocumentLike
+  window?: PreloadWindowLike
+}
+
+const applyPlatformDataset = (): void => {
+  const docElement = preloadGlobal.document?.documentElement
+  if (docElement) {
+    docElement.dataset.platform = process.platform
+  }
+}
+
+if (preloadGlobal.document?.documentElement) {
+  applyPlatformDataset()
+} else {
+  preloadGlobal.window?.addEventListener('DOMContentLoaded', applyPlatformDataset, { once: true })
+}

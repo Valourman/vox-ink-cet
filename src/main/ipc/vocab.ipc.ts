@@ -1,6 +1,6 @@
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
-import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { BrowserWindow, dialog } from 'electron'
 import { z } from 'zod'
 import { IPC } from '../../shared/ipc-channels'
 import { vocabRepo } from '../db/repositories/vocab.repository'
@@ -13,9 +13,11 @@ import { lookupWordAiEnriched, lookupWordEnriched } from '../services/vocab/voca
 import { translateExampleWithAi } from '../services/vocab/vocab-ai-lookup.service'
 import { isAborted, toAiFailure } from '../services/agent/agent-runtime'
 import { scanPaperOptions } from '../services/vocab/option-scan.service'
-import { IpcFailure, guard, guardAsync, ipcFail } from '../utils/errors'
-import { parseOrFail } from './helpers'
+import { IpcFailure, ipcFail } from '../utils/errors'
+import { typedValidatedHandle, typedValidatedHandleAsync } from './helpers'
 import type { WordbookId } from '../../shared/types/domain'
+
+const voidSchema = z.undefined().optional() as unknown as z.ZodType<void>
 
 const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024
 
@@ -225,40 +227,41 @@ const exportBookSchema = z.object({
 })
 
 export function registerVocabIpc(): void {
-  ipcMain.handle(IPC.VOCAB_ADD, (_e, raw: unknown) =>
-    guard(() => vocabRepo.add(parseOrFail(addInputSchema, raw, '添加生词参数不合法')))
+  typedValidatedHandle(IPC.VOCAB_ADD, addInputSchema, '添加生词参数不合法', (input) =>
+    vocabRepo.add(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_ADD_BATCH, (_e, raw: unknown) =>
-    guard(() => vocabRepo.addBatch(parseOrFail(addBatchInputSchema, raw, '批量添加生词参数不合法').items))
+  typedValidatedHandle(IPC.VOCAB_ADD_BATCH, addBatchInputSchema, '批量添加生词参数不合法', (input) =>
+    vocabRepo.addBatch(input.items)
   )
 
-  ipcMain.handle(IPC.VOCAB_LIST, (_e, raw: unknown) =>
-    guard(() => vocabRepo.list(parseOrFail(listInputSchema, raw, '生词查询参数不合法')))
+  typedValidatedHandle(IPC.VOCAB_LIST, listInputSchema, '生词查询参数不合法', (input) =>
+    vocabRepo.list(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_LOOKUP, (_e, raw: unknown) =>
-    guard(() => lookupWordEnriched(parseOrFail(lookupInputSchema, raw, '查词参数不合法')))
+  typedValidatedHandle(IPC.VOCAB_LOOKUP, lookupInputSchema, '查词参数不合法', (input) =>
+    lookupWordEnriched(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_LOOKUP_HISTORY, (_e, raw: unknown) =>
-    guard(() =>
-      vocabRepo.listLookupHistory(
-        parseOrFail(lookupHistoryInputSchema, raw, '查词足迹查询参数不合法')
-      )
-    )
+  typedValidatedHandle(
+    IPC.VOCAB_LOOKUP_HISTORY,
+    lookupHistoryInputSchema,
+    '查词足迹查询参数不合法',
+    (input) => vocabRepo.listLookupHistory(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_CLEAR_LOOKUP_HISTORY, (_e, raw: unknown) =>
-    guard(() => {
-      const parsed = parseOrFail(clearLookupHistoryInputSchema, raw, '清空查词足迹参数不合法')
-      return vocabRepo.clearLookupHistory(parsed?.wordLower)
-    })
+  typedValidatedHandle(
+    IPC.VOCAB_CLEAR_LOOKUP_HISTORY,
+    clearLookupHistoryInputSchema,
+    '清空查词足迹参数不合法',
+    (parsed) => vocabRepo.clearLookupHistory(parsed?.wordLower)
   )
 
-  ipcMain.handle(IPC.VOCAB_LOOKUP_AI, (_e, raw: unknown) =>
-    guardAsync(async () => {
-      const parsed = parseOrFail(lookupAiInputSchema, raw, 'AI 查词参数不合法')
+  typedValidatedHandleAsync(
+    IPC.VOCAB_LOOKUP_AI,
+    lookupAiInputSchema,
+    'AI 查词参数不合法',
+    async (parsed) => {
       try {
         return await lookupWordAiEnriched(parsed)
       } catch (error) {
@@ -268,12 +271,15 @@ export function registerVocabIpc(): void {
         const failure = toAiFailure(error)
         throw failure ?? new IpcFailure('ABORTED', '已取消 AI 查词')
       }
-    }, 'UNKNOWN')
+    },
+    'UNKNOWN'
   )
 
-  ipcMain.handle(IPC.VOCAB_TRANSLATE_EXAMPLE, (_e, raw: unknown) =>
-    guardAsync(async () => {
-      const parsed = parseOrFail(translateExampleInputSchema, raw, '例句翻译参数不合法')
+  typedValidatedHandleAsync(
+    IPC.VOCAB_TRANSLATE_EXAMPLE,
+    translateExampleInputSchema,
+    '例句翻译参数不合法',
+    async (parsed) => {
       try {
         return await translateExampleWithAi(parsed)
       } catch (error) {
@@ -283,96 +289,109 @@ export function registerVocabIpc(): void {
         const failure = toAiFailure(error)
         throw failure ?? new IpcFailure('ABORTED', '已取消例句翻译')
       }
-    }, 'UNKNOWN')
+    },
+    'UNKNOWN'
   )
 
-  ipcMain.handle(IPC.VOCAB_SCAN_OPTIONS, (_e, raw: unknown) =>
-    guard(() => scanPaperOptions(parseOrFail(scanOptionsInputSchema, raw, '扫描选项参数不合法').paperId))
+  typedValidatedHandle(
+    IPC.VOCAB_SCAN_OPTIONS,
+    scanOptionsInputSchema,
+    '扫描选项参数不合法',
+    ({ paperId }) => scanPaperOptions(paperId)
   )
 
-  ipcMain.handle(IPC.VOCAB_REVIEW, (_e, raw: unknown) =>
-    guard(() => vocabRepo.review(parseOrFail(reviewInputSchema, raw, '生词复习参数不合法')))
+  typedValidatedHandle(IPC.VOCAB_REVIEW, reviewInputSchema, '生词复习参数不合法', (input) =>
+    vocabRepo.review(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_DELETE, (_e, raw: unknown) =>
-    guard(() => vocabRepo.delete(parseOrFail(deleteInputSchema, raw, '删除生词参数不合法').id))
+  typedValidatedHandle(IPC.VOCAB_DELETE, deleteInputSchema, '删除生词参数不合法', ({ id }) => {
+    vocabRepo.delete(id)
+  })
+
+  typedValidatedHandle(IPC.VOCAB_LIST_BOOKS, voidSchema, '获取词书列表参数不合法', () =>
+    wordbookRepo.listBooks()
   )
 
-  ipcMain.handle(IPC.VOCAB_LIST_BOOKS, () => guard(() => wordbookRepo.listBooks()))
-
-  ipcMain.handle(IPC.VOCAB_START_SESSION, (_e, raw: unknown) =>
-    guard(() =>
-      wordbookRepo.startSession(parseOrFail(startBookSessionSchema, raw, '开始词书训练参数不合法'))
-    )
+  typedValidatedHandle(
+    IPC.VOCAB_START_SESSION,
+    startBookSessionSchema,
+    '开始词书训练参数不合法',
+    (input) => wordbookRepo.startSession(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_SUBMIT_BOOK_REVIEW, (_e, raw: unknown) =>
-    guard(() =>
-      wordbookRepo.submitBookReview(
-        parseOrFail(submitBookReviewSchema, raw, '提交词书复习参数不合法')
-      )
-    )
+  typedValidatedHandle(
+    IPC.VOCAB_SUBMIT_BOOK_REVIEW,
+    submitBookReviewSchema,
+    '提交词书复习参数不合法',
+    (input) => wordbookRepo.submitBookReview(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_MARK_FAMILIAR, (_e, raw: unknown) =>
-    guard(() => {
-      const { bookId, word } = parseOrFail(markFamiliarSchema, raw, '标熟单词参数不合法')
-      return wordbookRepo.markFamiliar(bookId as WordbookId, word)
-    })
+  typedValidatedHandle(
+    IPC.VOCAB_MARK_FAMILIAR,
+    markFamiliarSchema,
+    '标熟单词参数不合法',
+    ({ bookId, word }) => wordbookRepo.markFamiliar(bookId as WordbookId, word)
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_CREATE, (_e, raw: unknown) =>
-    guard(() =>
-      wordbookRepo.createCustomBook(
-        parseOrFail(customBookCreateSchema, raw, '创建自定义词书参数不合法')
-      )
-    )
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_CREATE,
+    customBookCreateSchema,
+    '创建自定义词书参数不合法',
+    (input) => wordbookRepo.createCustomBook(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_UPDATE, (_e, raw: unknown) =>
-    guard(() =>
-      wordbookRepo.updateCustomBook(
-        parseOrFail(customBookUpdateSchema, raw, '更新自定义词书参数不合法')
-      )
-    )
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_UPDATE,
+    customBookUpdateSchema,
+    '更新自定义词书参数不合法',
+    (input) => wordbookRepo.updateCustomBook(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_DELETE, (_e, raw: unknown) =>
-    guard(() => {
-      const { bookId } = parseOrFail(bookIdOnlySchema, raw, '删除自定义词书参数不合法')
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_DELETE,
+    bookIdOnlySchema,
+    '删除自定义词书参数不合法',
+    ({ bookId }) => {
       wordbookRepo.deleteCustomBook(bookId)
-    })
+    }
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_LIST_ENTRIES, (_e, raw: unknown) =>
-    guard(() =>
-      wordbookRepo.listBookEntries(parseOrFail(listBookEntriesSchema, raw, '查询词条列表参数不合法'))
-    )
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_LIST_ENTRIES,
+    listBookEntriesSchema,
+    '查询词条列表参数不合法',
+    (input) => wordbookRepo.listBookEntries(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_UPSERT_ENTRY, (_e, raw: unknown) =>
-    guard(() => {
-      const { bookId, entry } = parseOrFail(upsertBookEntrySchema, raw, '保存词条参数不合法')
-      return wordbookRepo.upsertBookEntry(bookId, entry)
-    })
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_UPSERT_ENTRY,
+    upsertBookEntrySchema,
+    '保存词条参数不合法',
+    ({ bookId, entry }) => wordbookRepo.upsertBookEntry(bookId, entry)
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_DELETE_ENTRY, (_e, raw: unknown) =>
-    guard(() => {
-      const { bookId, word } = parseOrFail(deleteBookEntrySchema, raw, '删除词条参数不合法')
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_DELETE_ENTRY,
+    deleteBookEntrySchema,
+    '删除词条参数不合法',
+    ({ bookId, word }) => {
       wordbookRepo.deleteBookEntry(bookId, word)
-    })
+    }
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_PARSE_IMPORT, (_e, raw: unknown) =>
-    guard(() => {
-      const { rawText, format } = parseOrFail(parseImportSchema, raw, '解析导入文本参数不合法')
-      return parseCustomWordbookText(rawText, format ?? 'auto')
-    }, 'VALIDATION')
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_PARSE_IMPORT,
+    parseImportSchema,
+    '解析导入文本参数不合法',
+    ({ rawText, format }) => parseCustomWordbookText(rawText, format ?? 'auto'),
+    'VALIDATION'
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_PICK_IMPORT_FILE, (event) =>
-    guardAsync(async () => {
+  typedValidatedHandleAsync(
+    IPC.VOCAB_BOOK_PICK_IMPORT_FILE,
+    voidSchema,
+    '选择词表文件参数不合法',
+    async (_input, event) => {
       const win = BrowserWindow.fromWebContents(event.sender)
       const options: Electron.OpenDialogOptions = {
         title: '选择词表文件',
@@ -417,38 +436,37 @@ export function registerVocabIpc(): void {
         format,
         rawText
       }
-    }, 'UNKNOWN')
+    },
+    'UNKNOWN'
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_IMPORT_ENTRIES, (_e, raw: unknown) =>
-    guard(() => {
-      const { bookId, entries, overwriteExisting } = parseOrFail(
-        importEntriesSchema,
-        raw,
-        '批量导入词条参数不合法'
-      )
-      return wordbookRepo.importEntries(bookId, entries, overwriteExisting)
-    })
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_IMPORT_ENTRIES,
+    importEntriesSchema,
+    '批量导入词条参数不合法',
+    ({ bookId, entries, overwriteExisting }) =>
+      wordbookRepo.importEntries(bookId, entries, overwriteExisting)
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_IMPORT_FROM_PERSONAL, (_e, raw: unknown) =>
-    guard(() =>
-      wordbookRepo.importFromPersonalVocab(
-        parseOrFail(importFromPersonalSchema, raw, '从生词本导入参数不合法')
-      )
-    )
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_IMPORT_FROM_PERSONAL,
+    importFromPersonalSchema,
+    '从生词本导入参数不合法',
+    (input) => wordbookRepo.importFromPersonalVocab(input)
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_RESET_PROGRESS, (_e, raw: unknown) =>
-    guard(() => {
-      const { bookId } = parseOrFail(bookIdOnlySchema, raw, '重置词书进度参数不合法')
-      return wordbookRepo.resetBookProgress(bookId)
-    })
+  typedValidatedHandle(
+    IPC.VOCAB_BOOK_RESET_PROGRESS,
+    bookIdOnlySchema,
+    '重置词书进度参数不合法',
+    ({ bookId }) => wordbookRepo.resetBookProgress(bookId)
   )
 
-  ipcMain.handle(IPC.VOCAB_BOOK_EXPORT, (event, raw: unknown) =>
-    guardAsync(async () => {
-      const { bookId, format } = parseOrFail(exportBookSchema, raw, '导出词书参数不合法')
+  typedValidatedHandleAsync(
+    IPC.VOCAB_BOOK_EXPORT,
+    exportBookSchema,
+    '导出词书参数不合法',
+    async ({ bookId, format }, event) => {
       const entries = wordbookRepo.listAllBookEntriesForExport(bookId)
       const book = wordbookRepo.listBooks().find((b) => b.id === bookId)
       const safeName = (book?.title || bookId).replace(/[\\/:*?"<>|]/g, '_')
@@ -478,6 +496,7 @@ export function registerVocabIpc(): void {
         filePath: res.filePath,
         count: entries.length
       }
-    }, 'UNKNOWN')
+    },
+    'UNKNOWN'
   )
 }

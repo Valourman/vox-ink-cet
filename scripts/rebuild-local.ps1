@@ -1,5 +1,7 @@
 ﻿param(
-  [switch]$KeepLatestOnly = $false
+  [switch]$KeepLatestOnly = $false,
+  [switch]$PruneVersions = $false,
+  [int]$KeepVersionDirs = 2
 )
 
 $ErrorActionPreference = 'Stop'
@@ -91,6 +93,40 @@ if (Test-Path $releaseRoot) {
       } catch {
         Write-Host "[rebuild:local] 跳过占用目录: $full ($($_.Exception.Message))" -ForegroundColor Yellow
       }
+    }
+  }
+
+  $versionDirs = @(Get-ChildItem -Path $releaseRoot -Directory |
+    Where-Object { $_.Name -match '^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$' })
+  if ($versionDirs.Count -gt 0) {
+    if ($PruneVersions) {
+      $keepVerCount = [Math]::Max(0, $KeepVersionDirs)
+      $sortedVersionDirs = $versionDirs | Sort-Object -Descending @(
+        @{ Expression = {
+            if ($_.Name -match '^v?(\d+)\.(\d+)\.(\d+)') {
+              [version]::new([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
+            } else {
+              [version]::new(0, 0, 0)
+            }
+          }
+        },
+        @{ Expression = { $_.LastWriteTime } }
+      )
+      $toRemove = $sortedVersionDirs | Select-Object -Skip $keepVerCount
+      foreach ($vd in $toRemove) {
+        try {
+          Remove-Item -Path $vd.FullName -Recurse -Force -ErrorAction Stop
+          Write-Host "[rebuild:local] 已清理旧发版目录: $($vd.FullName)" -ForegroundColor DarkGray
+        } catch {
+          Write-Host "[rebuild:local] 跳过占用发版目录: $($vd.FullName) ($($_.Exception.Message))" -ForegroundColor Yellow
+        }
+      }
+    } else {
+      $totalBytes = ($versionDirs | ForEach-Object {
+        (Get-ChildItem -Path $_.FullName -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+      } | Measure-Object -Sum).Sum
+      $totalMb = [math]::Round(($totalBytes / 1MB), 1)
+      Write-Host "[rebuild:local] 检测到 $($versionDirs.Count) 个正式发版目录 (共 ${totalMb} MB)，未开启 -PruneVersions 已跳过清理；如需清理请传 -PruneVersions [-KeepVersionDirs $KeepVersionDirs]" -ForegroundColor DarkGray
     }
   }
 }

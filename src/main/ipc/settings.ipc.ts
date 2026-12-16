@@ -1,10 +1,8 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { IPC } from '../../shared/ipc-channels'
 import { settingsRepo } from '../db/repositories/settings.repository'
-import { guard, ipcFail } from '../utils/errors'
-import { parseOrFail } from './helpers'
-import type { AiConfigInput } from '../../shared/types/domain'
+import { ipcFail } from '../utils/errors'
+import { typedValidatedHandle, voidInputSchema } from './helpers'
 
 /**
  * `settings:set` 的直写白名单。
@@ -169,27 +167,31 @@ const aiConfigInputSchema = z.object({
 })
 
 export function registerSettingsIpc(): void {
-  ipcMain.handle(IPC.SETTINGS_GET, (_e, raw: unknown) =>
-    guard(() => {
-      const { key } = parseOrFail(settingsGetSchema, raw, 'settings:get 参数不合法')
-      return settingsRepo.get(key)
-    })
+  typedValidatedHandle(IPC.SETTINGS_GET, settingsGetSchema, 'settings:get 参数不合法', ({ key }) =>
+    settingsRepo.get(key)
   )
 
-  ipcMain.handle(IPC.SETTINGS_SET, (_e, raw: unknown) =>
-    guard(() => {
-      const { key, value } = parseOrFail(settingsSetSchema, raw, 'settings:set 参数不合法')
+  typedValidatedHandle(
+    IPC.SETTINGS_SET,
+    settingsSetSchema,
+    'settings:set 参数不合法',
+    ({ key, value }) => {
       settingsRepo.set(key, value)
-    })
+    }
   )
 
-  ipcMain.handle(IPC.SETTINGS_GET_PUBLIC_AI_CONFIG, () =>
-    guard(() => settingsRepo.getPublicAiConfig())
+  typedValidatedHandle(
+    IPC.SETTINGS_GET_PUBLIC_AI_CONFIG,
+    voidInputSchema,
+    '获取 AI 配置参数不合法',
+    () => settingsRepo.getPublicAiConfig()
   )
 
-  ipcMain.handle(IPC.SETTINGS_SET_AI_CONFIG, (_e, raw: unknown) =>
-    guard(() => {
-      const input: AiConfigInput = parseOrFail(aiConfigInputSchema, raw, 'AI 配置参数不合法')
+  typedValidatedHandle(
+    IPC.SETTINGS_SET_AI_CONFIG,
+    aiConfigInputSchema,
+    'AI 配置参数不合法',
+    (input) => {
       if (input.baseUrl !== undefined) {
         assertValidHttpUrl(input.baseUrl, 'baseUrl')
       }
@@ -198,6 +200,6 @@ export function registerSettingsIpc(): void {
       }
       settingsRepo.setAiConfig(input)
       return settingsRepo.getPublicAiConfig()
-    })
+    }
   )
 }

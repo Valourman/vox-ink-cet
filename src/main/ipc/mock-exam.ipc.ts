@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { IPC, IPC_EVENTS } from '../../shared/ipc-channels'
 import { mockExamRepo } from '../db/repositories/mock-exam.repository'
@@ -10,18 +9,11 @@ import {
   releaseAbortController,
   toAiFailure
 } from '../services/agent/agent-runtime'
-import { guard, guardAsync } from '../utils/errors'
-import { parseOrFail } from './helpers'
+import { typedValidatedHandle, typedValidatedHandleAsync } from './helpers'
 import { notifyMockFlushDone, setMockExamGuard } from '../utils/window-guard'
-import type {
-  MockDraftPayload,
-  MockExamPayload,
-  MockLobbyOverview,
-  MockScoreReportData,
-  MockSetSelfScoreInput,
-  MockStartInput,
-  MockSubmitInput
-} from '../../shared/types/domain'
+import type { MockStartInput } from '../../shared/types/domain'
+
+const voidSchema = z.undefined().optional() as unknown as z.ZodType<void>
 
 const startSchema = z
   .object({
@@ -46,6 +38,17 @@ const startSchema = z
       }
     }
   })
+  .transform(
+    (val): MockStartInput => ({
+      level: val.level ?? 'CET6',
+      sourceType: val.sourceType ?? 'official',
+      mode: val.mode ?? 'strict',
+      year: val.year,
+      month: val.month,
+      setNo: val.setNo,
+      resumeSessionId: val.resumeSessionId
+    })
+  )
 
 const draftAnswerRecordSchema = z
   .record(z.string().max(64), z.string().max(16).nullable())
@@ -106,61 +109,49 @@ const closeGuardSchema = z.object({
 })
 
 export function registerMockExamIpc(): void {
-  ipcMain.handle(IPC.MOCK_LIST_PAPERS, (): MockLobbyOverview =>
-    guard(() => mockExamRepo.getLobbyOverview())
+  typedValidatedHandle(
+    IPC.MOCK_LIST_PAPERS,
+    voidSchema,
+    '获取模考大厅概览参数不合法',
+    () => mockExamRepo.getLobbyOverview()
   )
 
-  ipcMain.handle(IPC.MOCK_START, (_e, raw: unknown): MockExamPayload =>
-    guard(() => {
-      const parsed = parseOrFail(startSchema, raw, '开考全真模考参数不合法')
-      const input: MockStartInput = {
-        level: parsed.level ?? 'CET6',
-        sourceType: parsed.sourceType ?? 'official',
-        mode: parsed.mode ?? 'strict',
-        year: parsed.year,
-        month: parsed.month,
-        setNo: parsed.setNo,
-        resumeSessionId: parsed.resumeSessionId
-      }
-      const payload = mockExamRepo.startSession(input)
-      return {
-        ...payload,
-        listening: hydratePaperDetailAudio(
-          payload.listening,
-          paperRepo.getAudioSourceMap([payload.listening.paper.id])
-        )
-      }
-    })
-  )
-
-  ipcMain.handle(IPC.MOCK_SAVE_CHECKPOINT, (_e, raw: unknown): void =>
-    guard(() => {
-      const { sessionId, draft } = parseOrFail(checkpointSchema, raw, '保存模考断点参数不合法')
-      mockExamRepo.saveCheckpoint(sessionId, draft as unknown as MockDraftPayload)
-    })
-  )
-
-  ipcMain.handle(IPC.MOCK_SUBMIT, (_e, raw: unknown): MockScoreReportData =>
-    guard(() => {
-      const input = parseOrFail(submitSchema, raw, '提交全真模考参数不合法')
-      return mockExamRepo.submitSession(input as unknown as MockSubmitInput)
-    })
-  )
-
-  ipcMain.handle(IPC.MOCK_GET_RESULT, (_e, raw: unknown): MockScoreReportData =>
-    guard(() => {
-      const { sessionId } = parseOrFail(sessionIdSchema, raw, '查询模考成绩单参数不合法')
-      return mockExamRepo.getResult(sessionId)
-    })
-  )
-
-  ipcMain.handle(IPC.MOCK_GRADE_SUBJECTIVE, (event, raw: unknown): Promise<MockScoreReportData> =>
-    guardAsync(async () => {
-      const { sessionId, requestId } = parseOrFail(
-        gradeSubjectiveSchema,
-        raw,
-        '模考 AI 批改参数不合法'
+  typedValidatedHandle(IPC.MOCK_START, startSchema, '开考全真模考参数不合法', (input) => {
+    const payload = mockExamRepo.startSession(input)
+    return {
+      ...payload,
+      listening: hydratePaperDetailAudio(
+        payload.listening,
+        paperRepo.getAudioSourceMap([payload.listening.paper.id])
       )
+    }
+  })
+
+  typedValidatedHandle(
+    IPC.MOCK_SAVE_CHECKPOINT,
+    checkpointSchema,
+    '保存模考断点参数不合法',
+    ({ sessionId, draft }) => {
+      mockExamRepo.saveCheckpoint(sessionId, draft)
+    }
+  )
+
+  typedValidatedHandle(IPC.MOCK_SUBMIT, submitSchema, '提交全真模考参数不合法', (input) =>
+    mockExamRepo.submitSession(input)
+  )
+
+  typedValidatedHandle(
+    IPC.MOCK_GET_RESULT,
+    sessionIdSchema,
+    '查询模考成绩单参数不合法',
+    ({ sessionId }) => mockExamRepo.getResult(sessionId)
+  )
+
+  typedValidatedHandleAsync(
+    IPC.MOCK_GRADE_SUBJECTIVE,
+    gradeSubjectiveSchema,
+    '模考 AI 批改参数不合法',
+    async ({ sessionId, requestId }, event) => {
       const sender = event.sender
       const controller = requestId ? registerAbortController(requestId) : undefined
       try {
@@ -179,33 +170,31 @@ export function registerMockExamIpc(): void {
       } finally {
         if (requestId) releaseAbortController(requestId, controller)
       }
-    }, 'UNKNOWN')
+    },
+    'UNKNOWN'
   )
 
-  ipcMain.handle(IPC.MOCK_SET_SELF_SCORE, (_e, raw: unknown): MockScoreReportData =>
-    guard(() => {
-      const input = parseOrFail(selfScoreSchema, raw, '模考离线自评分数不合法')
-      return mockExamRepo.setSelfScore(input as MockSetSelfScoreInput)
-    })
+  typedValidatedHandle(
+    IPC.MOCK_SET_SELF_SCORE,
+    selfScoreSchema,
+    '模考离线自评分数不合法',
+    (input) => mockExamRepo.setSelfScore(input)
   )
 
-  ipcMain.handle(IPC.MOCK_ABANDON, (_e, raw: unknown): void =>
-    guard(() => {
-      const { sessionId } = parseOrFail(sessionIdSchema, raw, '放弃模考参数不合法')
-      mockExamRepo.abandonSession(sessionId)
-    })
-  )
+  typedValidatedHandle(IPC.MOCK_ABANDON, sessionIdSchema, '放弃模考参数不合法', ({ sessionId }) => {
+    mockExamRepo.abandonSession(sessionId)
+  })
 
-  ipcMain.handle(IPC.MOCK_SET_CLOSE_GUARD, (_e, raw: unknown): void =>
-    guard(() => {
-      const { active } = parseOrFail(closeGuardSchema, raw, '设置模考关闭保护参数不合法')
+  typedValidatedHandle(
+    IPC.MOCK_SET_CLOSE_GUARD,
+    closeGuardSchema,
+    '设置模考关闭保护参数不合法',
+    ({ active }) => {
       setMockExamGuard(active)
-    })
+    }
   )
 
-  ipcMain.handle(IPC.MOCK_FLUSH_ACK, (): void =>
-    guard(() => {
-      notifyMockFlushDone()
-    })
-  )
+  typedValidatedHandle(IPC.MOCK_FLUSH_ACK, voidSchema, '模考刷新确认参数不合法', () => {
+    notifyMockFlushDone()
+  })
 }

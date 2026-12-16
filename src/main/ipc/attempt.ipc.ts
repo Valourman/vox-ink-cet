@@ -1,10 +1,9 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { IPC } from '../../shared/ipc-channels'
 import { attemptRepo } from '../db/repositories/attempt.repository'
 import { paperRepo } from '../db/repositories/paper.repository'
-import { guard, ipcFail } from '../utils/errors'
-import { parseOrFail } from './helpers'
+import { ipcFail } from '../utils/errors'
+import { typedValidatedHandle } from './helpers'
 
 /**
  * 作答通道。三段式：① Zod 校验入参 → ② 调仓储 → ③ 结构化错误。
@@ -35,10 +34,11 @@ const submitInput = z.object({
 })
 
 export function registerAttemptIpc(): void {
-  ipcMain.handle(IPC.ATTEMPT_START, (_event, raw: unknown) =>
-    guard(() => {
-      const { paperId, mode } = parseOrFail(startInput, raw, 'paperId 与 mode 不合法')
-
+  typedValidatedHandle(
+    IPC.ATTEMPT_START,
+    startInput,
+    'paperId 与 mode 不合法',
+    ({ paperId, mode }) => {
       const detail = paperRepo.findDetail(paperId)
       if (!detail) ipcFail('NOT_FOUND', `试卷 ${paperId} 不存在`)
       const totalCount = detail.paper.questionCount
@@ -46,35 +46,39 @@ export function registerAttemptIpc(): void {
 
       const attemptId = attemptRepo.create(paperId, mode, totalCount)
       return { attemptId, totalCount }
-    })
+    }
   )
 
-  ipcMain.handle(IPC.ATTEMPT_SUBMIT, (_event, raw: unknown) =>
-    guard(() => {
-      const { attemptId, answers } = parseOrFail(submitInput, raw, 'attemptId 与 answers 不合法')
-
+  typedValidatedHandle(
+    IPC.ATTEMPT_SUBMIT,
+    submitInput,
+    'attemptId 与 answers 不合法',
+    ({ attemptId, answers }) => {
       attemptRepo.submit(attemptId, answers)
 
       const result = attemptRepo.findResult(attemptId)
       if (!result) ipcFail('NOT_FOUND', `作答 ${attemptId} 的结果不存在`)
       return result
-    })
+    }
   )
 
-  ipcMain.handle(IPC.ATTEMPT_RESULT, (_event, raw: unknown) =>
-    guard(() => {
-      const { attemptId } = parseOrFail(attemptIdInput, raw, 'attemptId 必须为正整数')
-
+  typedValidatedHandle(
+    IPC.ATTEMPT_RESULT,
+    attemptIdInput,
+    'attemptId 必须为正整数',
+    ({ attemptId }) => {
       const result = attemptRepo.findResult(attemptId)
       if (!result) ipcFail('NOT_FOUND', `作答 ${attemptId} 不存在或尚未提交`)
       return result
-    })
+    }
   )
 
-  ipcMain.handle(IPC.ATTEMPT_ABANDON, (_event, raw: unknown) =>
-    guard(() => {
-      const { attemptId } = parseOrFail(attemptIdInput, raw, 'attemptId 必须为正整数')
+  typedValidatedHandle(
+    IPC.ATTEMPT_ABANDON,
+    attemptIdInput,
+    'attemptId 必须为正整数',
+    ({ attemptId }) => {
       attemptRepo.abandon(attemptId)
-    })
+    }
   )
 }

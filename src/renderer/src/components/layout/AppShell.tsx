@@ -128,10 +128,10 @@ export function AppShell<T extends string = string>({
 
   return (
     <div className="flex h-full flex-col bg-canvas text-ink">
-      {/* T2 自定义标题栏区域：右侧预留 Windows 窗口控制按钮安全宽度 */}
+      {/* T2 自定义标题栏区域：按平台预留 Windows/macOS/Linux 窗口控制按钮安全宽度 */}
       <header
         data-app-header="true"
-        className="vt-app-header app-drag-region app-titlebar-safe-end relative z-[40] flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface pl-3"
+        className="vt-app-header app-drag-region app-titlebar-safe-start app-titlebar-safe-end relative z-[40] flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface pl-3"
       >
         {/* 左区：侧栏折叠开关 + 品牌标识 + 当前语境（整组 no-drag，消除按钮间隙误拖；中部空白仍可拖拽） */}
         <div className="app-no-drag flex min-w-0 items-center gap-2.5">

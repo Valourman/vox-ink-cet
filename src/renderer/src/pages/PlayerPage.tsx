@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AttemptMode,
-  AttemptResult,
   OptionLabel,
   PaperDetail,
-  PaperOptionScanResult,
   PaperSummary,
   SectionCode,
   TranscriptLine
@@ -32,6 +30,9 @@ import {
 import { findNextStart, findPrevStart, toSentenceStarts } from '../lib/sentences'
 import { useMockRules } from '../lib/mock-rules'
 import { useAnnotationContext } from '../hooks/useAnnotationContext'
+import { usePaperAttemptLifecycle } from '../hooks/player/usePaperAttemptLifecycle'
+import { useOptionPreScan } from '../hooks/player/useOptionPreScan'
+import { usePlayerAiExplain } from '../hooks/player/usePlayerAiExplain'
 import { usePlayerStore } from '../stores/player.store'
 import { useAttemptStore } from '../stores/attempt.store'
 import { useSettingsStore } from '../stores/settings.store'
@@ -126,13 +127,6 @@ export default function PlayerPage({
   const [reviewingAfterSubmit, setReviewingAfterSubmit] = useState(false)
   /** 非模考态下的三态学习模式：精学做题 / 二刷解析 / 专注精听 */
   const [studyMode, setStudyMode] = useState<PlayerStudyMode>('practice')
-  /** 保存本轮交卷结果，供二刷解析模式高亮答案与本地解析 */
-  const [lastSubmittedResult, setLastSubmittedResult] = useState<AttemptResult | null>(null)
-  /** 二刷解析模式下的单题 AI 解析流式预览状态 */
-  const [aiExplainByQId, setAiExplainByQId] = useState<
-    Record<number, { loading: boolean; text: string; error: string | null }>
-  >({})
-  const aiExplainReqMapRef = useRef<Map<string, number>>(new Map())
 
   const effectiveMode: AttemptMode = reviewingAfterSubmit ? 'practice' : mode
   const rules = useMockRules(effectiveMode, isAudioEnded)
@@ -140,22 +134,8 @@ export default function PlayerPage({
   const isAnalysisMode = effectiveStudyMode === 'analysis'
   const isReadonlyMode = effectiveStudyMode === 'readonly'
 
-  /** 浏览模式（只读看题） / 答题模式 */
-  const [answering, setAnswering] = useState(false)
-  const [starting, setStarting] = useState(false)
-  const [startError, setStartError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState<string | null>(null)
-  const [result, setResult] = useState<AttemptResult | null>(null)
   const [confirmExitMockOpen, setConfirmExitMockOpen] = useState(false)
   const [confirmExitPracticeOpen, setConfirmExitPracticeOpen] = useState(false)
-
-  /** 选项扫描与听前辅助弹窗状态 */
-  const [optionScan, setOptionScan] = useState<PaperOptionScanResult | null>(null)
-  const [scanLoading, setScanLoading] = useState(false)
-  const [scanError, setScanError] = useState<string | null>(null)
-  const [vocabModalOpen, setVocabModalOpen] = useState(false)
-  const [aiPreviewSection, setAiPreviewSection] = useState<SectionCode | null>(null)
 
   const answers = useAttemptStore((s) => s.answers)
   const currentIndex = useAttemptStore((s) => s.currentIndex)
@@ -183,43 +163,86 @@ export default function PlayerPage({
     }
   }, [hasLoopActive])
 
-  /** 当前会话 id。放 ref 是为了让卸载清理读到最新值而不触发重渲染 */
-  const attemptIdRef = useRef<number | null>(null)
-  const submittedRef = useRef(false)
   const mountedRef = useRef(true)
-  const paperIdRef = useRef(paperId)
-  paperIdRef.current = paperId
   const loadSeqRef = useRef(0)
   const rightColRef = useRef<HTMLDivElement | null>(null)
-  /** 全真模考每卷只自动启动一次，避免退出模考或 start 失败时陷入死循环 */
-  const autoStartedMockRef = useRef(false)
   const audioReadyRef = useRef(false)
   const pendingInitialLoopRef = useRef<{ startMs: number; endMs: number } | null>(initialLoopRange)
   const onConsumeInitialLoopRef = useRef(onConsumeInitialLoopRange)
   onConsumeInitialLoopRef.current = onConsumeInitialLoopRange
   const reportedLoopKeysRef = useRef<Set<string>>(new Set())
 
-  const abandonIfNeeded = useCallback(() => {
-    const id = attemptIdRef.current
-    if (id === null || submittedRef.current) return
-    attemptIdRef.current = null
-    void call(() => window.api.attempt.abandon(id)).catch(swallow('player.abandonUnmount'))
-  }, [])
-
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      abandonIfNeeded()
-      usePlayerStore.getState().reset()
     }
-  }, [abandonIfNeeded])
+  }, [])
 
-  useEffect(() => {
-    const onBeforeUnload = (): void => abandonIfNeeded()
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [abandonIfNeeded])
+  const detail = state.status === 'ready' ? state.detail : null
+
+  const questions = useMemo(() => {
+    if (!detail) return []
+    return detail.sections
+      .flatMap((section) => section.questions)
+      .slice()
+      .sort((a, b) => a.qNo - b.qNo)
+  }, [detail])
+
+  const questionIds = useMemo(() => questions.map((question) => question.id), [questions])
+
+  const {
+    answering,
+    starting,
+    startError,
+    submitting,
+    submitError,
+    result,
+    lastSubmittedResult,
+    abandonIfNeeded,
+    startAttempt,
+    submitAttempt,
+    exitAnswering,
+    clearResultForReview,
+    resetLifecycle
+  } = usePaperAttemptLifecycle({
+    paperId,
+    effectiveMode,
+    ready: state.status === 'ready',
+    questionIds,
+    onStartBefore: () => {
+      setIsAudioEnded(false)
+      setAutoConfirmSubmit(false)
+    },
+    onStartSuccess: () => {
+      setNarrowTab('questions')
+    },
+    onExitAnswering: () => {
+      setIsAudioEnded(false)
+      setAutoConfirmSubmit(false)
+    },
+    onSubmitted
+  })
+
+  const {
+    optionScan,
+    scanLoading,
+    scanError,
+    vocabModalOpen,
+    setVocabModalOpen,
+    aiPreviewSection,
+    setAiPreviewSection,
+    loadOptionScan,
+    resetOptionPreScan
+  } = useOptionPreScan({
+    paperId,
+    ready: state.status === 'ready',
+    allowOptionAid: rules.allowOptionAid
+  })
+
+  const { aiExplainByQId, triggerAiQuestionExplain, resetAiExplain } = usePlayerAiExplain({
+    isMock: rules.isMock
+  })
 
   const loadPaperDetail = useCallback(() => {
     const seq = ++loadSeqRef.current
@@ -227,25 +250,14 @@ export default function PlayerPage({
     setAudioError(null)
     setIsAudioEnded(false)
     setAutoConfirmSubmit(false)
-    setResult(null)
-    setLastSubmittedResult(null)
-    setAiExplainByQId({})
-    aiExplainReqMapRef.current.clear()
+    resetLifecycle()
+    resetAiExplain()
     setReviewingAfterSubmit(false)
     setStudyMode('practice')
-    setOptionScan(null)
-    setScanError(null)
-    setVocabModalOpen(false)
-    setAiPreviewSection(null)
-    setAnswering(false)
-    setSubmitError(null)
-    setStartError(null)
+    resetOptionPreScan()
     setConfirmExitMockOpen(false)
     setConfirmExitPracticeOpen(false)
     setNarrowTab(mode === 'mock' ? 'questions' : 'transcript')
-    attemptIdRef.current = null
-    submittedRef.current = false
-    autoStartedMockRef.current = false
     audioReadyRef.current = false
     usePlayerStore.getState().reset()
     useAttemptStore.getState().reset()
@@ -263,7 +275,7 @@ export default function PlayerPage({
           message: error instanceof Error ? error.message : String(error)
         })
       })
-  }, [paperId, mode])
+  }, [paperId, mode, resetLifecycle, resetAiExplain, resetOptionPreScan])
 
   useEffect(() => {
     loadPaperDetail()
@@ -271,16 +283,6 @@ export default function PlayerPage({
       loadSeqRef.current += 1
     }
   }, [loadPaperDetail])
-
-  const detail = state.status === 'ready' ? state.detail : null
-
-  const questions = useMemo(() => {
-    if (!detail) return []
-    return detail.sections
-      .flatMap((section) => section.questions)
-      .slice()
-      .sort((a, b) => a.qNo - b.qNo)
-  }, [detail])
 
   const sheetItems = useMemo<AnswerSheetItem[]>(() => {
     if (!detail) return []
@@ -321,32 +323,6 @@ export default function PlayerPage({
     20
   )
 
-  const loadOptionScan = useCallback(async () => {
-    if (!rules.allowOptionAid) return
-    setScanLoading(true)
-    setScanError(null)
-    try {
-      const res = await call(() => window.api.vocab.scanOptions(paperId))
-      if (mountedRef.current && paperIdRef.current === paperId) {
-        setOptionScan(res)
-      }
-    } catch (error) {
-      if (mountedRef.current && paperIdRef.current === paperId) {
-        setScanError(error instanceof Error ? error.message : String(error))
-      }
-    } finally {
-      if (mountedRef.current && paperIdRef.current === paperId) {
-        setScanLoading(false)
-      }
-    }
-  }, [paperId, rules.allowOptionAid])
-
-  useEffect(() => {
-    if (state.status === 'ready' && rules.allowOptionAid) {
-      void loadOptionScan()
-    }
-  }, [state.status, rules.allowOptionAid, loadOptionScan])
-
   const currentQuestionSection = useMemo<SectionCode>(() => {
     if (!detail || !currentQuestion) return 'A'
     for (const sec of detail.sections) {
@@ -356,60 +332,6 @@ export default function PlayerPage({
     }
     return 'A'
   }, [detail, currentQuestion])
-
-  const startAttempt = useCallback(async () => {
-    if (questions.length === 0) return
-    setStarting(true)
-    setStartError(null)
-    setIsAudioEnded(false)
-    setAutoConfirmSubmit(false)
-    try {
-      const { attemptId } = await call(() =>
-        window.api.attempt.start({ paperId, mode: effectiveMode })
-      )
-      if (!mountedRef.current || paperIdRef.current !== paperId) {
-        void call(() => window.api.attempt.abandon(attemptId)).catch(swallow('player.abandonStale'))
-        return
-      }
-      attemptIdRef.current = attemptId
-      submittedRef.current = false
-      useAttemptStore.getState().begin(
-        attemptId,
-        paperId,
-        questions.map((question) => question.id)
-      )
-      setAnswering(true)
-      setNarrowTab('questions')
-      if (effectiveMode === 'mock') {
-        playerEngine.setRate(1)
-        playerEngine.seekMs(0)
-        playerEngine.play()
-      }
-    } catch (error) {
-      if (mountedRef.current && paperIdRef.current === paperId) {
-        setStartError(error instanceof Error ? error.message : String(error))
-      }
-    } finally {
-      if (mountedRef.current && paperIdRef.current === paperId) {
-        setStarting(false)
-      }
-    }
-  }, [paperId, effectiveMode, questions])
-
-  useEffect(() => {
-    if (
-      effectiveMode === 'mock' &&
-      state.status === 'ready' &&
-      !autoStartedMockRef.current &&
-      !answering &&
-      !starting &&
-      !attemptIdRef.current &&
-      questions.length > 0
-    ) {
-      autoStartedMockRef.current = true
-      void startAttempt()
-    }
-  }, [effectiveMode, state.status, answering, starting, questions.length, startAttempt])
 
   const handleAudioFinish = useCallback(() => {
     if (rules.isMock) {
@@ -544,55 +466,6 @@ export default function PlayerPage({
     applyPendingInitialLoop()
   }, [rules.isMock, answering, applyPendingInitialLoop])
 
-  const submitAttempt = useCallback(async () => {
-    const id = attemptIdRef.current ?? useAttemptStore.getState().attemptId
-    if (id === null) {
-      setSubmitError('作答会话已失效，请退出答题后重新开始。')
-      return
-    }
-    if (submitting) return
-    setSubmitting(true)
-    setSubmitError(null)
-    try {
-      const payload = useAttemptStore.getState().buildAnswers()
-      const submitted = await call(() =>
-        window.api.attempt.submit({ attemptId: id, answers: payload })
-      )
-      if (!mountedRef.current) return
-      submittedRef.current = true
-      runViewTransition({
-        kind: 'leave-paper',
-        skipIfModalOpen: false,
-        update: () => {
-          setLastSubmittedResult(submitted)
-          setResult(submitted)
-          setAnswering(false)
-          onSubmitted?.()
-        }
-      })
-      toast.success('已交卷，成绩单已生成')
-    } catch (error) {
-      if (!mountedRef.current) return
-      const message = error instanceof Error ? error.message : String(error)
-      const conflict = (error as { code?: string }).code === 'CONFLICT'
-      setSubmitError(conflict ? `交卷被拦截：${message}` : `交卷失败：${message}`)
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false)
-      }
-    }
-  }, [submitting, onSubmitted])
-
-  const exitAnswering = useCallback(() => {
-    abandonIfNeeded()
-    playerEngine.pause()
-    useAttemptStore.getState().reset()
-    setSubmitError(null)
-    setIsAudioEnded(false)
-    setAutoConfirmSubmit(false)
-    setAnswering(false)
-  }, [abandonIfNeeded])
-
   const handleStudyModeChange = useCallback(
     (next: PlayerStudyMode) => {
       // 模考隔离红线：mock 锁定期间严禁切换到解析或专注精听
@@ -627,80 +500,6 @@ export default function PlayerPage({
     }
     return map
   }, [isAnalysisMode, questions, allSentences])
-
-  useEffect(() => {
-    const offChunk = window.api.ai.onChunk((payload) => {
-      const qId = aiExplainReqMapRef.current.get(payload.requestId)
-      if (qId === undefined || !mountedRef.current) return
-      setAiExplainByQId((prev) => {
-        const cur = prev[qId] ?? { loading: true, text: '', error: null }
-        return {
-          ...prev,
-          [qId]: { ...cur, loading: true, text: cur.text + payload.delta, error: null }
-        }
-      })
-    })
-    const offDone = window.api.ai.onDone((payload) => {
-      const qId = aiExplainReqMapRef.current.get(payload.requestId)
-      if (qId === undefined || !mountedRef.current) return
-      aiExplainReqMapRef.current.delete(payload.requestId)
-      setAiExplainByQId((prev) => {
-        const cur = prev[qId] ?? { loading: false, text: '', error: null }
-        return {
-          ...prev,
-          [qId]: {
-            loading: false,
-            text: cur.text,
-            error: payload.error ?? null
-          }
-        }
-      })
-    })
-    return () => {
-      offChunk()
-      offDone()
-    }
-  }, [])
-
-  const triggerAiQuestionExplain = useCallback(
-    (questionId: number) => {
-      if (rules.isMock) return
-      const reqId = `player_analysis_${questionId}_${Date.now()}`
-      aiExplainReqMapRef.current.set(reqId, questionId)
-      setAiExplainByQId((prev) => ({
-        ...prev,
-        [questionId]: { loading: true, text: '', error: null }
-      }))
-      void call(() => window.api.ai.explainQuestion(questionId, reqId))
-        .then((res) => {
-          if (!mountedRef.current) return
-          if (res.cached && res.cachedContent) {
-            aiExplainReqMapRef.current.delete(reqId)
-            setAiExplainByQId((prev) => ({
-              ...prev,
-              [questionId]: {
-                loading: false,
-                text: res.cachedContent ?? '',
-                error: null
-              }
-            }))
-          }
-        })
-        .catch((err: unknown) => {
-          aiExplainReqMapRef.current.delete(reqId)
-          if (!mountedRef.current) return
-          setAiExplainByQId((prev) => ({
-            ...prev,
-            [questionId]: {
-              loading: false,
-              text: prev[questionId]?.text ?? '',
-              error: err instanceof Error ? err.message : String(err)
-            }
-          }))
-        })
-    },
-    [rules.isMock]
-  )
 
   // 快捷键：挂载时绑定、卸载时解绑，Escape 先检查 hasOpenPopover() 防误清 A-B 复读
   useEffect(() => {
@@ -808,8 +607,7 @@ export default function PlayerPage({
             kind: 'enter-paper',
             update: () => {
               setReviewingAfterSubmit(true)
-              setResult(null)
-              setAnswering(false)
+              clearResultForReview()
               setNarrowTab('questions')
             }
           })

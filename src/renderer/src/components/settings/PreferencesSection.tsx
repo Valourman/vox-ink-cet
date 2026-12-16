@@ -51,6 +51,7 @@ import {
 
 interface PreferencesSectionProps {
   lockPreferences: boolean
+  onReopenOnboarding?: () => void
 }
 
 const DEFAULT_COLOR_LABELS: AnnotationColorLabels = {
@@ -72,7 +73,8 @@ const ANNOTATION_COLOR_META: Array<{
 ]
 
 export function PreferencesSection({
-  lockPreferences
+  lockPreferences,
+  onReopenOnboarding
 }: PreferencesSectionProps): React.JSX.Element {
   const {
     hideTranscript,
@@ -108,7 +110,8 @@ export function PreferencesSection({
     vocabNeuralVoiceUK,
     setVocabNeuralVoiceUK,
     vocabAiTtsVoice,
-    setVocabAiTtsVoice
+    setVocabAiTtsVoice,
+    resetOnboarding
   } = useSettingsStore(
     useShallow((s) => ({
       hideTranscript: s.hideTranscript,
@@ -144,7 +147,8 @@ export function PreferencesSection({
       vocabNeuralVoiceUK: s.vocabNeuralVoiceUK,
       setVocabNeuralVoiceUK: s.setVocabNeuralVoiceUK,
       vocabAiTtsVoice: s.vocabAiTtsVoice,
-      setVocabAiTtsVoice: s.setVocabAiTtsVoice
+      setVocabAiTtsVoice: s.setVocabAiTtsVoice,
+      resetOnboarding: s.resetOnboarding
     }))
   )
 
@@ -313,6 +317,26 @@ export function PreferencesSection({
             首页「今日学习总控台」将按此目标统计今日达标进度。
           </p>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-ctl border border-line bg-surface-sunken/50 px-3.5 py-2.5">
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-fine font-medium text-ink">备考初始化向导</p>
+          <p className="text-caption text-ink-3">
+            重新选择 CET-4 / CET-6 备考级别、目标考期与每日专注目标。
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={lockPreferences}
+          onClick={() => {
+            resetOnboarding()
+            onReopenOnboarding?.()
+          }}
+        >
+          重新打开新手引导
+        </Button>
       </div>
 
       <Divider />

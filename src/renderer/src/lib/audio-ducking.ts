@@ -1,6 +1,6 @@
 import type { AmbientDuckingMode } from '@shared/types/domain'
 
-export type ForegroundAudioSource = 'player' | 'mock' | 'wrongbook' | 'speech' | 'review'
+export type ForegroundAudioSource = 'player' | 'mock' | 'wrongbook' | 'speech' | 'review' | 'shadowing'
 
 export const DUCKING_RESTORE_DELAY_MS = 250
 export const DUCKING_SCALE = 0.3

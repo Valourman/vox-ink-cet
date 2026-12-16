@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { diffCalendarDays, formatLocalDate } from '@shared/date'
+import { computeDailyStudyPlan } from '@shared/study-plan'
 import { swallow } from '@shared/swallow'
 import type {
   DrillComposeResult,
@@ -14,7 +15,8 @@ import type { WrongBookSummary } from '@shared/types/wrongbook'
 import { cn } from '../../lib/cn'
 import { call } from '../../lib/ipc'
 import { useSettingsStore } from '../../stores/settings.store'
-import { Badge, Button, ChevronRightIcon, Collapsible, Surface, toast } from '../ui'
+import { Badge, Button, ChevronRightIcon, Collapsible, Surface, TargetIcon, toast } from '../ui'
+import { StudyPlanDrawer } from './StudyPlanDrawer'
 
 interface TodayDashboardBarProps {
   statsOverview: StatsOverview | null
@@ -54,6 +56,7 @@ export function TodayDashboardBar({
   const [wbSummary, setWbSummary] = useState<WrongBookSummary | null>(null)
   const [drilling, setDrilling] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  const [planOpen, setPlanOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -96,6 +99,27 @@ export function TodayDashboardBar({
       wbSummary.writingTranslation.pending
     )
   }, [wbSummary])
+
+  const studyPlan = useMemo(
+    () =>
+      computeDailyStudyPlan({
+        countdownDays,
+        dailyGoalMinutes,
+        wrongBookSummary: wbSummary,
+        statsOverview,
+        weakSection: weakSpot
+      }),
+    [countdownDays, dailyGoalMinutes, wbSummary, statsOverview, weakSpot]
+  )
+
+  const handleOpenSectionTarget = (section: SectionCode): void => {
+    const target = { section, mode: 'intensive' as const }
+    if (onOpenSectionDrill) {
+      onOpenSectionDrill(target)
+    } else {
+      window.dispatchEvent(new CustomEvent('cet6:open-section-drill', { detail: target }))
+    }
+  }
 
   const handleSmartDrill = async (): Promise<void> => {
     if (drilling || !hasPapers) return
@@ -198,15 +222,25 @@ export function TodayDashboardBar({
               </span>
             )}
           </div>
-          <Button
-            size="xs"
-            variant="ghost"
-            aria-expanded={false}
-            onClick={() => setCollapsed(false)}
-          >
-            <ChevronRightIcon size="xs" />
-            <span>展开看板</span>
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPlanOpen(true)}
+              className="inline-flex items-center gap-1 rounded-pill border border-accent/35 bg-accent/10 px-2.5 py-0.5 text-caption font-medium text-accent transition-colors hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              <TargetIcon size="xs" />
+              <span>今日计划</span>
+            </button>
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-expanded={false}
+              onClick={() => setCollapsed(false)}
+            >
+              <ChevronRightIcon size="xs" />
+              <span>展开看板</span>
+            </Button>
+          </div>
         </div>
       ) : (
         <Collapsible open={!collapsed}>
@@ -302,22 +336,24 @@ export function TodayDashboardBar({
               )}
             </div>
 
-            {/* 薄弱专项深链与智能推题 + 收起按钮 */}
+            {/* 薄弱专项深链与智能推题 + 今日计划 + 收起按钮 */}
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPlanOpen(true)}
+                className="inline-flex min-h-7 items-center gap-1.5 rounded-pill border border-accent/35 bg-accent/10 px-3 py-1 text-caption font-medium text-accent transition-colors hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <TargetIcon size="xs" />
+                <span>今日计划</span>
+                <span className="text-accent/80">· {studyPlan.phase.label}</span>
+              </button>
               {weakSpot ? (
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={!hasPapers}
                   title={!hasPapers ? '题库为空，请先导入真题素材' : '前往听力专项中心针对性强化薄弱项'}
-                  onClick={() => {
-                    const target = { section: weakSpot.code, mode: 'intensive' as const }
-                    if (onOpenSectionDrill) {
-                      onOpenSectionDrill(target)
-                    } else {
-                      window.dispatchEvent(new CustomEvent('cet6:open-section-drill', { detail: target }))
-                    }
-                  }}
+                  onClick={() => handleOpenSectionTarget(weakSpot.code)}
                 >
                   薄弱突破：{SECTION_NAME[weakSpot.code] ?? weakSpot.code} (
                   {Math.round(weakSpot.accuracy * 100)}%) · 专项精听
@@ -347,6 +383,18 @@ export function TodayDashboardBar({
           </div>
         </Collapsible>
       )}
+      <StudyPlanDrawer
+        open={planOpen}
+        onClose={() => setPlanOpen(false)}
+        plan={studyPlan}
+        examTargetDate={examTargetDate}
+        hasPapers={hasPapers}
+        drilling={drilling}
+        onOpenGoalSettings={onOpenGoalSettings}
+        onNavigateTab={onNavigateTab}
+        onStartSmartDrill={() => void handleSmartDrill()}
+        onOpenSectionDrill={handleOpenSectionTarget}
+      />
     </Surface>
   )
 }

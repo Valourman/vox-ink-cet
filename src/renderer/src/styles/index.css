@@ -1254,7 +1254,7 @@ input[type='range'].ui-slider::-moz-range-thumb {
  * 8. 应用骨架、T2 自定义标题栏安全区、View Transitions 与 Scroll-driven PageHeader
  * ============================================================================ */
 
-/* T2 自定义标题栏：拖拽区与 Windows Caption Controls 右侧安全区 */
+/* T2 自定义标题栏：拖拽区与跨平台窗口控制按钮安全区 */
 .app-drag-region {
   -webkit-app-region: drag;
   app-region: drag;
@@ -1268,7 +1268,7 @@ input[type='range'].ui-slider::-moz-range-thumb {
   app-region: no-drag;
 }
 
-.app-titlebar-safe-end {
+:root:not([data-platform='darwin']):not([data-platform='linux']) .app-titlebar-safe-end {
   padding-inline-end: max(
     calc(
       100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100% - 138px)) +
@@ -1276,6 +1276,15 @@ input[type='range'].ui-slider::-moz-range-thumb {
     ),
     calc(138px + var(--space-3))
   );
+}
+
+:root[data-platform='darwin'] .app-titlebar-safe-end,
+:root[data-platform='linux'] .app-titlebar-safe-end {
+  padding-inline-end: var(--space-3);
+}
+
+:root[data-platform='darwin'] .app-titlebar-safe-start {
+  padding-inline-start: 78px;
 }
 
 .app-titlebar-drag-strip {

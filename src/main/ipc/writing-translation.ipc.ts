@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { IPC, IPC_EVENTS } from '../../shared/ipc-channels'
 import { wtSubmissionRepo } from '../db/repositories/writing-translation.repository'
@@ -14,20 +13,11 @@ import {
   startLanUploadSession,
   stopLanUploadSession
 } from '../services/handwriting/lan-upload.service'
-import { guard, guardAsync, ipcFail } from '../utils/errors'
-import { parseOrFail } from './helpers'
-import type {
-  WtAiCoachInput,
-  WtAiCoachResult,
-  WtDatasetMeta,
-  WtLanImagePayload,
-  WtLanUploadSession,
-  WtOcrImageInput,
-  WtOcrImageResult,
-  WtSetDetail,
-  WtSetSummary,
-  WtSubmissionRecord
-} from '../../shared/types/domain'
+import { guard, ipcFail } from '../utils/errors'
+import { typedValidatedHandle, typedValidatedHandleAsync } from './helpers'
+import type { WtLanImagePayload } from '../../shared/types/domain'
+
+const voidSchema = z.undefined().optional() as unknown as z.ZodType<void>
 
 const setKeySchema = z.object({
   setKey: z.string().trim().min(1).max(32)
@@ -85,55 +75,50 @@ const stopLanUploadSchema = z
   .optional()
 
 export function registerWritingTranslationIpc(): void {
-  ipcMain.handle(IPC.WT_LIST_SETS, (): WtSetSummary[] => guard(() => listWtSets()))
-
-  ipcMain.handle(IPC.WT_GET_SET, (_e, raw: unknown): WtSetDetail =>
-    guard(() => {
-      const { setKey } = parseOrFail(setKeySchema, raw, '获取写作翻译套卷参数不合法')
-      const detail = getWtSetById(setKey)
-      if (!detail) {
-        ipcFail('NOT_FOUND', `未找到写作翻译套卷：${setKey}`)
-      }
-      return detail
-    })
+  typedValidatedHandle(IPC.WT_LIST_SETS, voidSchema, '获取写作翻译套卷列表参数不合法', () =>
+    listWtSets()
   )
 
-  ipcMain.handle(IPC.WT_GET_VOCAB_GUIDE, (): WtDatasetMeta =>
-    guard(() => getWtVocabAndStrategy())
+  typedValidatedHandle(IPC.WT_GET_SET, setKeySchema, '获取写作翻译套卷参数不合法', ({ setKey }) => {
+    const detail = getWtSetById(setKey)
+    if (!detail) {
+      ipcFail('NOT_FOUND', `未找到写作翻译套卷：${setKey}`)
+    }
+    return detail
+  })
+
+  typedValidatedHandle(IPC.WT_GET_VOCAB_GUIDE, voidSchema, '获取写作翻译词汇指南参数不合法', () =>
+    getWtVocabAndStrategy()
   )
 
-  ipcMain.handle(IPC.WT_SAVE_SUBMISSION, (_e, raw: unknown): WtSubmissionRecord =>
-    guard(() => {
-      const input = parseOrFail(saveSubmissionSchema, raw, '保存写作翻译作答参数不合法')
-      return wtSubmissionRepo.save(input)
-    })
+  typedValidatedHandle(
+    IPC.WT_SAVE_SUBMISSION,
+    saveSubmissionSchema,
+    '保存写作翻译作答参数不合法',
+    (input) => wtSubmissionRepo.save(input)
   )
 
-  ipcMain.handle(IPC.WT_LIST_SUBMISSIONS, (_e, raw: unknown): WtSubmissionRecord[] =>
-    guard(() => {
-      const { setKey, taskType } = parseOrFail(
-        listSubmissionsSchema,
-        raw,
-        '查询写作翻译历史参数不合法'
-      )
-      return wtSubmissionRepo.listBySet(setKey, taskType)
-    })
+  typedValidatedHandle(
+    IPC.WT_LIST_SUBMISSIONS,
+    listSubmissionsSchema,
+    '查询写作翻译历史参数不合法',
+    ({ setKey, taskType }) => wtSubmissionRepo.listBySet(setKey, taskType)
   )
 
-  ipcMain.handle(IPC.WT_DELETE_SUBMISSION, (_e, raw: unknown): void =>
-    guard(() => {
-      const { id } = parseOrFail(deleteSubmissionSchema, raw, '删除作答记录参数不合法')
+  typedValidatedHandle(
+    IPC.WT_DELETE_SUBMISSION,
+    deleteSubmissionSchema,
+    '删除作答记录参数不合法',
+    ({ id }) => {
       wtSubmissionRepo.remove(id)
-    })
+    }
   )
 
-  ipcMain.handle(IPC.WT_AI_COACH, async (event, raw: unknown): Promise<WtAiCoachResult> =>
-    guardAsync(async () => {
-      const input = parseOrFail(
-        aiCoachSchema,
-        raw,
-        'AI 写作翻译指导参数不合法'
-      ) as WtAiCoachInput
+  typedValidatedHandleAsync(
+    IPC.WT_AI_COACH,
+    aiCoachSchema,
+    'AI 写作翻译指导参数不合法',
+    async (input, event) => {
       const reqId =
         input.requestId || `wt_${input.setKey}_${input.taskType}_${input.mode}_${Date.now()}`
 
@@ -166,12 +151,15 @@ export function registerWritingTranslationIpc(): void {
         if (failure) throw failure
         throw err
       }
-    }, 'UNKNOWN')
+    },
+    'UNKNOWN'
   )
 
-  ipcMain.handle(IPC.WT_OCR_IMAGE, async (_e, raw: unknown): Promise<WtOcrImageResult> =>
-    guardAsync(async () => {
-      const input = parseOrFail(ocrImageSchema, raw, '手写识图参数不合法') as WtOcrImageInput
+  typedValidatedHandleAsync(
+    IPC.WT_OCR_IMAGE,
+    ocrImageSchema,
+    '手写识图参数不合法',
+    async (input) => {
       try {
         return await recognizeHandwritingImage(input)
       } catch (err) {
@@ -179,25 +167,30 @@ export function registerWritingTranslationIpc(): void {
         if (failure) throw failure
         throw err
       }
-    }, 'UNKNOWN')
+    },
+    'UNKNOWN'
   )
 
-  ipcMain.handle(IPC.WT_START_LAN_UPLOAD, (event): Promise<WtLanUploadSession> =>
-    guardAsync(
-      () =>
-        startLanUploadSession((payload: WtLanImagePayload) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send(IPC_EVENTS.WT_LAN_IMAGE_RECEIVED, payload)
-          }
-        }),
-      'UNKNOWN'
-    )
+  typedValidatedHandleAsync(
+    IPC.WT_START_LAN_UPLOAD,
+    voidSchema,
+    '启动局域网传图参数不合法',
+    (_input, event) =>
+      startLanUploadSession((payload: WtLanImagePayload) => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send(IPC_EVENTS.WT_LAN_IMAGE_RECEIVED, payload)
+        }
+      }),
+    'UNKNOWN'
   )
 
-  ipcMain.handle(IPC.WT_STOP_LAN_UPLOAD, (_e, raw?: unknown): void =>
-    guard(() => {
-      const parsed = parseOrFail(stopLanUploadSchema, raw, '停止局域网传图参数不合法')
+  typedValidatedHandle(
+    IPC.WT_STOP_LAN_UPLOAD,
+    stopLanUploadSchema,
+    '停止局域网传图参数不合法',
+    (parsed) => {
       stopLanUploadSession(parsed?.sessionId)
-    }, 'UNKNOWN')
+    },
+    'UNKNOWN'
   )
 }

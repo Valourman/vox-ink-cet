@@ -1,5 +1,5 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import type { z } from 'zod'
+import { z } from 'zod'
 import type { IpcInvokeChannel, IpcInvokeMap } from '../../shared/ipc-contract'
 import { guard, guardAsync, ipcFail, type IpcErrorCode } from '../utils/errors'
 
@@ -11,6 +11,11 @@ import { guard, guardAsync, ipcFail, type IpcErrorCode } from '../utils/errors'
  * 2. 运行期强制经 `parseOrFail` 完成 Zod 校验，失败统一抛 `[VALIDATION]`；
  * 3. 未分类异常统一经 `guard` / `guardAsync` 按 `fallback` 归类。
  */
+
+/** 无入参（`input: void`）通道复用的空入参 Zod schema */
+export const voidInputSchema: z.ZodType<void> = z
+  .undefined()
+  .optional() as unknown as z.ZodType<void>
 
 /** Zod 校验失败 → `[VALIDATION] 提示（字段: 原因）` */
 export function parseOrFail<T>(schema: z.ZodType<T>, raw: unknown, hint: string): T {

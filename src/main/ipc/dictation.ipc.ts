@@ -1,9 +1,7 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { IPC } from '../../shared/ipc-channels'
 import { dictationRepo } from '../db/repositories/dictation.repository'
-import { guard } from '../utils/errors'
-import { parseOrFail } from './helpers'
+import { typedValidatedHandle } from './helpers'
 
 const submitInputSchema = z
   .object({
@@ -23,17 +21,11 @@ const statsInputSchema = z
   .strict()
 
 export function registerDictationIpc(): void {
-  ipcMain.handle(IPC.DICTATION_SUBMIT, (_event, raw: unknown) =>
-    guard(() => {
-      const input = parseOrFail(submitInputSchema, raw, '听写提交参数不合法')
-      return dictationRepo.submit(input)
-    })
+  typedValidatedHandle(IPC.DICTATION_SUBMIT, submitInputSchema, '听写提交参数不合法', (input) =>
+    dictationRepo.submit(input)
   )
 
-  ipcMain.handle(IPC.DICTATION_STATS, (_event, raw: unknown) =>
-    guard(() => {
-      const { paperId } = parseOrFail(statsInputSchema, raw, '听写统计参数不合法')
-      return dictationRepo.getStats(paperId)
-    })
+  typedValidatedHandle(IPC.DICTATION_STATS, statsInputSchema, '听写统计参数不合法', ({ paperId }) =>
+    dictationRepo.getStats(paperId)
   )
 }

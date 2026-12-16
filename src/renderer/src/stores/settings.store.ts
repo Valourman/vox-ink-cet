@@ -93,6 +93,7 @@ export const DEFAULT_AMBIENT_TRACKS: Record<string, AmbientTrackPreference> = {
 
 export type TranscriptMaskLevel = 'blind' | 'en' | 'bilingual'
 export type SectionDrillLevel = 'CET6' | 'CET4'
+export type TargetExamLevel = 'CET4' | 'CET6'
 
 export interface LastPracticeRecord {
   paperId: number
@@ -173,6 +174,10 @@ export interface SettingsState {
   sectionPreReadEnabled: boolean
   /** 听力专项中心当前选择的考试级别（CET-6 / CET-4） */
   sectionDrillLevel: SectionDrillLevel
+  /** 新手引导是否已完成（或已跳过） */
+  onboardingCompleted: boolean
+  /** 目标备考级别（CET-4 / CET-6） */
+  targetExamLevel: TargetExamLevel
   setHideTranscript: (hide: boolean) => void
   setHideStem: (hide: boolean) => void
   setHighlightOptionFocus: (enabled: boolean) => void
@@ -230,6 +235,9 @@ export interface SettingsState {
   setTranscriptMaskLevel: (level: TranscriptMaskLevel) => void
   setSectionPreReadEnabled: (enabled: boolean) => void
   setSectionDrillLevel: (level: SectionDrillLevel) => void
+  setOnboardingCompleted: (completed: boolean) => void
+  setTargetExamLevel: (level: TargetExamLevel) => void
+  resetOnboarding: () => void
 }
 
 let customIdSeq = 0
@@ -398,6 +406,10 @@ function isSectionDrillLevel(val: unknown): val is SectionDrillLevel {
   return val === 'CET6' || val === 'CET4'
 }
 
+function isTargetExamLevel(val: unknown): val is TargetExamLevel {
+  return val === 'CET4' || val === 'CET6'
+}
+
 function cloneDefaultAmbientTracks(): Record<string, AmbientTrackPreference> {
   const result: Record<string, AmbientTrackPreference> = {}
   for (const [id, pref] of Object.entries(DEFAULT_AMBIENT_TRACKS)) {
@@ -528,6 +540,16 @@ export function mergeSettingsState(
   const sectionDrillLevel: SectionDrillLevel = isSectionDrillLevel(raw.sectionDrillLevel)
     ? raw.sectionDrillLevel
     : currentState.sectionDrillLevel
+  const targetExamLevel: TargetExamLevel = isTargetExamLevel(raw.targetExamLevel)
+    ? raw.targetExamLevel
+    : currentState.targetExamLevel
+  // 老用户免打扰：历史存储未记录 onboardingCompleted，但已有练习记录或考期设置时自动视为已完成
+  const onboardingCompleted =
+    typeof raw.onboardingCompleted === 'boolean'
+      ? raw.onboardingCompleted
+      : lastPractice !== null || examTargetDate.trim().length > 0
+        ? true
+        : currentState.onboardingCompleted
   const vocabPronounceAccent: PronounceAccent = isPronounceAccent(raw.vocabPronounceAccent)
     ? raw.vocabPronounceAccent
     : currentState.vocabPronounceAccent
@@ -626,7 +648,9 @@ export function mergeSettingsState(
     customShortcuts,
     transcriptMaskLevel,
     sectionPreReadEnabled,
-    sectionDrillLevel
+    sectionDrillLevel,
+    onboardingCompleted,
+    targetExamLevel
   }
 }
 
@@ -698,6 +722,8 @@ export const useSettingsStore = create<SettingsState>()(
       transcriptMaskLevel: 'en',
       sectionPreReadEnabled: true,
       sectionDrillLevel: 'CET6',
+      onboardingCompleted: false,
+      targetExamLevel: 'CET6',
       setHideTranscript: (hideTranscript) => set({ hideTranscript }),
       setHideStem: (hideStem) => set({ hideStem }),
       setHighlightOptionFocus: (highlightOptionFocus) => set({ highlightOptionFocus }),
@@ -1082,7 +1108,13 @@ export const useSettingsStore = create<SettingsState>()(
       setSectionDrillLevel: (level) => {
         if (!isSectionDrillLevel(level)) return
         set({ sectionDrillLevel: level })
-      }
+      },
+      setOnboardingCompleted: (onboardingCompleted) => set({ onboardingCompleted }),
+      setTargetExamLevel: (targetExamLevel) => {
+        if (!isTargetExamLevel(targetExamLevel)) return
+        set({ targetExamLevel })
+      },
+      resetOnboarding: () => set({ onboardingCompleted: false })
     }),
     {
       name: SETTINGS_STORAGE_KEY,

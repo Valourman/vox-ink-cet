@@ -1,7 +1,7 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow } from 'electron'
 import { IPC, IPC_EVENTS } from '../../shared/ipc-channels'
 import type { UpdateStatus } from '../../shared/types/domain'
-import { guard, guardAsync, ipcFail } from '../utils/errors'
+import { ipcFail } from '../utils/errors'
 import { isMockExamGuardActive } from '../utils/window-guard'
 import {
   checkForUpdates,
@@ -9,6 +9,7 @@ import {
   initUpdateService,
   installUpdate
 } from '../services/updater/updater.service'
+import { typedValidatedHandle, typedValidatedHandleAsync, voidInputSchema } from './helpers'
 
 export function registerUpdateIpc(): void {
   const broadcast = (status: UpdateStatus): void => {
@@ -17,26 +18,38 @@ export function registerUpdateIpc(): void {
     }
   }
 
-  ipcMain.handle(IPC.UPDATE_CHECK, () =>
-    guardAsync(async () => {
+  typedValidatedHandleAsync(
+    IPC.UPDATE_CHECK,
+    voidInputSchema,
+    '检查更新参数不合法',
+    async () => {
       initUpdateService({ onStatus: broadcast })
       return checkForUpdates()
-    }, 'UPSTREAM')
+    },
+    'UPSTREAM'
   )
 
-  ipcMain.handle(IPC.UPDATE_DOWNLOAD, () =>
-    guardAsync(async () => {
+  typedValidatedHandleAsync(
+    IPC.UPDATE_DOWNLOAD,
+    voidInputSchema,
+    '下载更新参数不合法',
+    async () => {
       initUpdateService({ onStatus: broadcast })
       return downloadUpdate()
-    }, 'UPSTREAM')
+    },
+    'UPSTREAM'
   )
 
-  ipcMain.handle(IPC.UPDATE_INSTALL, () =>
-    guard(() => {
+  typedValidatedHandle(
+    IPC.UPDATE_INSTALL,
+    voidInputSchema,
+    '安装更新参数不合法',
+    () => {
       if (isMockExamGuardActive()) {
         ipcFail('CONFLICT', '模考或限时作答进行中，请先交卷或退出考场')
       }
       installUpdate()
-    }, 'UPSTREAM')
+    },
+    'UPSTREAM'
   )
 }

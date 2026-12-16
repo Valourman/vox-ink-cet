@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { swallow } from '@shared/swallow'
 import type {
   MockDraftPayload,
@@ -12,17 +12,16 @@ import { cn } from '../../lib/cn'
 import { setForegroundAudioActive } from '../../lib/audio-ducking'
 import { prefersReducedMotion } from '../../lib/view-transition'
 import { useAnnotationContext } from '../../hooks/useAnnotationContext'
+import { useMockDraftAutosave } from '../../hooks/mock/useMockDraftAutosave'
 import { AmbientMixerPopover } from '../layout'
 import { formatCountdownSec } from '../../lib/format'
 import { AnnotationPenButton } from '../annotation'
 import ReadingExamPane, { type ReadingCollapsedPane } from '../reading/ReadingExamPane'
 import HandwritingUploadModal from '../writing-translation/HandwritingUploadModal'
 import {
-  AlertTriangleIcon,
   Badge,
   Button,
   ChevronRightIcon,
-  ClockIcon,
   Dialog,
   FlagIcon,
   InlineAlert,
@@ -32,6 +31,7 @@ import {
   Textarea,
   toast
 } from '../ui'
+import { MockStageClock, STAGE3_CARD2_SEC, type MockStageClockHandle } from './MockStageClock'
 
 interface MockExamArenaProps {
   payload: MockExamPayload
@@ -40,208 +40,11 @@ interface MockExamArenaProps {
   onOpenSettings?: () => void
 }
 
-const STAGE1_WRITING_SEC = 30 * 60
-const STRICT_CARD1_COLLECT_SEC = 5
-const STAGE3_CARD2_SEC = 70 * 60
-
 type Card2Tab = ReadingSectionCode | 'translation'
-
-interface MockExamTimerHandle {
-  getSnapshot: () => {
-    stageElapsedMs: MockDraftPayload['stageElapsedMs']
-    listeningBufferRemainingSec: number
-  }
-}
 
 function countEnglishWords(text: string): number {
   const t = text.trim()
   return t ? t.split(/\s+/).filter(Boolean).length : 0
-}
-
-/** 独立叶计时器：隔离每秒刷新，避免整个考场与 30 题阅读区每秒重渲染，且不在 state updater 中触发副作用 */
-function MockExamTimer({
-  stage,
-  isStrict,
-  initialStageElapsedMs,
-  initialListeningBufferSec,
-  initialAudioTimeSec,
-  audioEnded,
-  audioDurationSec,
-  audioRef,
-  submittingRef,
-  onStageTimeout,
-  onCollectCard1Timeout,
-  onCard2Timeout,
-  ref
-}: {
-  stage: MockExamStage
-  isStrict: boolean
-  initialStageElapsedMs: MockDraftPayload['stageElapsedMs']
-  initialListeningBufferSec?: number
-  initialAudioTimeSec: number
-  audioEnded: boolean
-  audioDurationSec: number
-  audioRef: RefObject<HTMLAudioElement | null>
-  submittingRef: RefObject<boolean>
-  onStageTimeout: (nextStage: MockExamStage) => void
-  onCollectCard1Timeout: () => void
-  onCard2Timeout: () => void
-  ref?: Ref<MockExamTimerHandle>
-}): React.JSX.Element {
-  const restoredBufferSec =
-    initialListeningBufferSec !== undefined &&
-    initialListeningBufferSec > 0 &&
-    initialListeningBufferSec <= STRICT_CARD1_COLLECT_SEC
-      ? Math.floor(initialListeningBufferSec)
-      : STRICT_CARD1_COLLECT_SEC
-
-  const [elapsedMs, setElapsedMs] = useState(initialStageElapsedMs)
-  const [collectRemainingSec, setCollectRemainingSec] = useState(restoredBufferSec)
-  const [audioSec, setAudioSec] = useState(() => Math.floor(initialAudioTimeSec))
-
-  const elapsedMsRef = useRef(initialStageElapsedMs)
-  const collectRemainingRef = useRef(restoredBufferSec)
-  const prevAudioEndedRef = useRef(audioEnded)
-  const firedRef = useRef({
-    writing: false,
-    collectCard1: false,
-    reading_translation: false
-  })
-
-  const onStageTimeoutRef = useRef(onStageTimeout)
-  onStageTimeoutRef.current = onStageTimeout
-  const onCollectCard1TimeoutRef = useRef(onCollectCard1Timeout)
-  onCollectCard1TimeoutRef.current = onCollectCard1Timeout
-  const onCard2TimeoutRef = useRef(onCard2Timeout)
-  onCard2TimeoutRef.current = onCard2Timeout
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      getSnapshot: () => ({
-        stageElapsedMs: { ...elapsedMsRef.current },
-        listeningBufferRemainingSec:
-          stage === 'listening' && isStrict && audioEnded ? collectRemainingRef.current : 0
-      })
-    }),
-    [stage, isStrict, audioEnded]
-  )
-
-  useEffect(() => {
-    const justEnded = !prevAudioEndedRef.current && audioEnded
-    prevAudioEndedRef.current = audioEnded
-    if (stage === 'listening' && isStrict && justEnded) {
-      collectRemainingRef.current = STRICT_CARD1_COLLECT_SEC
-      setCollectRemainingSec(STRICT_CARD1_COLLECT_SEC)
-      firedRef.current.collectCard1 = false
-    }
-  }, [stage, isStrict, audioEnded])
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (submittingRef.current) return
-
-      if (stage === 'writing') {
-        const nextW = elapsedMsRef.current.writing + 1000
-        elapsedMsRef.current = { ...elapsedMsRef.current, writing: nextW }
-        setElapsedMs(elapsedMsRef.current)
-
-        if (isStrict && nextW >= STAGE1_WRITING_SEC * 1000 && !firedRef.current.writing) {
-          firedRef.current.writing = true
-          onStageTimeoutRef.current('listening')
-        }
-      } else if (stage === 'listening') {
-        const nextL = elapsedMsRef.current.listening + 1000
-        elapsedMsRef.current = { ...elapsedMsRef.current, listening: nextL }
-        setElapsedMs(elapsedMsRef.current)
-
-        if (audioEnded) {
-          if (isStrict) {
-            const nextCollect = Math.max(0, collectRemainingRef.current - 1)
-            collectRemainingRef.current = nextCollect
-            setCollectRemainingSec(nextCollect)
-
-            if (nextCollect === 0 && !firedRef.current.collectCard1) {
-              firedRef.current.collectCard1 = true
-              onCollectCard1TimeoutRef.current()
-            }
-          }
-        } else {
-          const el = audioRef.current
-          if (el && el.readyState >= 1) {
-            setAudioSec(Math.floor(el.currentTime || 0))
-          }
-        }
-      } else if (stage === 'reading_translation') {
-        const nextRt = elapsedMsRef.current.reading_translation + 1000
-        elapsedMsRef.current = { ...elapsedMsRef.current, reading_translation: nextRt }
-        setElapsedMs(elapsedMsRef.current)
-
-        if (
-          isStrict &&
-          nextRt >= STAGE3_CARD2_SEC * 1000 &&
-          !firedRef.current.reading_translation
-        ) {
-          firedRef.current.reading_translation = true
-          onCard2TimeoutRef.current()
-        }
-      }
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [stage, isStrict, audioEnded, audioRef, submittingRef])
-
-  let label: string
-  let clock: string
-  let urgent: boolean
-
-  if (stage === 'writing') {
-    const elapsedSec = Math.floor(elapsedMs.writing / 1000)
-    const rem = Math.max(0, STAGE1_WRITING_SEC - elapsedSec)
-    label = isStrict ? '写作倒计时' : '写作用时'
-    clock = isStrict ? formatCountdownSec(rem) : formatCountdownSec(elapsedSec)
-    urgent = isStrict && rem <= 300
-  } else if (stage === 'listening') {
-    if (audioEnded) {
-      if (isStrict) {
-        label = `正在收缴答题卡 1（${collectRemainingSec}s）`
-        clock = ''
-        urgent = true
-      } else {
-        const elapsedSec = Math.floor(elapsedMs.listening / 1000)
-        label = '播音已结束'
-        clock = formatCountdownSec(elapsedSec)
-        urgent = false
-      }
-    } else {
-      const remAudio = Math.max(0, audioDurationSec - audioSec)
-      label = '听力剩余播音'
-      clock = formatCountdownSec(remAudio)
-      urgent = false
-    }
-  } else {
-    const elapsedSec = Math.floor(elapsedMs.reading_translation / 1000)
-    const rem = Math.max(0, STAGE3_CARD2_SEC - elapsedSec)
-    label = isStrict ? '答题卡 2 倒计时' : '卡 2 用时'
-    clock = isStrict ? formatCountdownSec(rem) : formatCountdownSec(elapsedSec)
-    urgent = isStrict && rem <= 300
-  }
-
-  return (
-    <div
-      className={cn(
-        'inline-flex items-center gap-2 rounded-ctl border px-3 py-1 font-mono text-fine font-semibold tnum',
-        urgent ? 'border-bad bg-bad-soft text-bad' : 'border-line bg-surface-sunken text-ink'
-      )}
-    >
-      {urgent ? (
-        <AlertTriangleIcon size="xs" className="text-bad" />
-      ) : (
-        <ClockIcon size="xs" className="text-ink-3" />
-      )}
-      <span className={cn(clock ? 'text-caption font-normal text-ink-3' : '')}>{label}</span>
-      {clock && <span>{clock}</span>}
-    </div>
-  )
 }
 
 /** 独立音频进度叶组件：仅在时间推进时局部重绘进度条，不触发考场重渲染 */
@@ -367,22 +170,14 @@ export default function MockExamArena({
       payload.draft.stageElapsedMs.reading_translation >= STAGE3_CARD2_SEC * 1000
   )
   const [exiting, setExiting] = useState(false)
-  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null)
   const [handwritingTarget, setHandwritingTarget] = useState<'writing' | 'translation' | null>(null)
 
   const audioRef = useRef<HTMLAudioElement | null>(null)
-  const timerRef = useRef<MockExamTimerHandle | null>(null)
-  const draftVersionRef = useRef(0)
-  const syncedVersionRef = useRef(0)
-  const draftEffectMountedRef = useRef(false)
+  const timerRef = useRef<MockStageClockHandle | null>(null)
   const submittingRef = useRef(false)
   const exitedRef = useRef(false)
   const maxReachedAudioTimeRef = useRef(initialAudioTimeSec)
   const restoredSeekRef = useRef(false)
-  const mountedRef = useRef(true)
-  const lastPersistedTimingKeyRef = useRef(
-    `${payload.draft.stageElapsedMs.writing}:${payload.draft.stageElapsedMs.listening}:${payload.draft.stageElapsedMs.reading_translation}:${initialAudioEnded ? 1 : 0}:${Math.floor(initialAudioTimeSec)}`
-  )
 
   const getCurrentDraft = useCallback(
     (overrideStage?: MockExamStage): MockDraftPayload => {
@@ -418,90 +213,23 @@ export default function MockExamArena({
   const getCurrentDraftRef = useRef(getCurrentDraft)
   getCurrentDraftRef.current = getCurrentDraft
 
-  useEffect(() => {
-    if (!draftEffectMountedRef.current) {
-      draftEffectMountedRef.current = true
-      return
-    }
-    draftVersionRef.current += 1
-  }, [stage, audioEnded, writingText, translationText, listeningAnswers, readingAnswers, flagged])
-
-  const buildTimingKey = (draft: MockDraftPayload): string =>
-    `${draft.stageElapsedMs.writing}:${draft.stageElapsedMs.listening}:${draft.stageElapsedMs.reading_translation}:${draft.listeningAudioEnded ? 1 : 0}:${draft.listeningAudioTimeSec ?? 0}`
-
-  const hasUnsavedChanges = useCallback((): boolean => {
-    if (draftVersionRef.current > syncedVersionRef.current) return true
-    const current = getCurrentDraftRef.current()
-    return buildTimingKey(current) !== lastPersistedTimingKeyRef.current
-  }, [])
-
-  const persistCheckpoint = useCallback(
-    async (overrideStage?: MockExamStage): Promise<boolean> => {
-      const versionAtStart = draftVersionRef.current
-      try {
-        const snapshot = getCurrentDraftRef.current(overrideStage)
-        await call(() => window.api.mock.saveCheckpoint(payload.sessionId, snapshot))
-        if (draftVersionRef.current === versionAtStart) {
-          syncedVersionRef.current = versionAtStart
-        }
-        lastPersistedTimingKeyRef.current = buildTimingKey(snapshot)
-        if (mountedRef.current) {
-          setLastSavedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
-        }
-        return true
-      } catch {
-        return false
-      }
-    },
-    [payload.sessionId]
-  )
-
-  // 每 15 秒自动断点防丢保存（覆盖作答变更、计时推进与音频进度）+ 主进程关窗拦截落盘
-  useEffect(() => {
-    mountedRef.current = true
-    const audioEl = audioRef.current
-    void window.api.mock.setCloseGuard(true).catch(swallow('mockArena.enableCloseGuard'))
-
-    const timer = window.setInterval(() => {
-      if (!submittingRef.current && !exitedRef.current && hasUnsavedChanges()) {
-        void persistCheckpoint()
-      }
-    }, 15_000)
-
-    const onBeforeUnload = (): void => {
-      if (!submittingRef.current && !exitedRef.current && hasUnsavedChanges()) {
-        void persistCheckpoint()
-      }
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-
-    const unsubFlush = window.api.mock.onFlushBeforeClose(() => {
-      void (async () => {
-        if (!submittingRef.current && !exitedRef.current) {
-          let saved = await persistCheckpoint()
-          if (!saved) {
-            saved = await persistCheckpoint()
-          }
-          if (!saved && mountedRef.current) {
-            toast.error('关闭前保存模考进度失败，请稍后重试或检查本地存储权限')
-          }
-        }
-        await window.api.mock.notifyFlushDone().catch(swallow('mockArena.notifyFlushDone'))
-      })()
-    })
-
-    return () => {
-      mountedRef.current = false
-      window.clearInterval(timer)
-      window.removeEventListener('beforeunload', onBeforeUnload)
-      unsubFlush()
-      void window.api.mock.setCloseGuard(false).catch(swallow('mockArena.disableCloseGuard'))
-      audioEl?.pause()
-      if (!submittingRef.current && !exitedRef.current && hasUnsavedChanges()) {
-        void persistCheckpoint()
-      }
-    }
-  }, [persistCheckpoint, hasUnsavedChanges])
+  const { lastSavedAt, persistCheckpoint, markSynced, mountedRef } = useMockDraftAutosave({
+    sessionId: payload.sessionId,
+    initialStageElapsedMs: payload.draft.stageElapsedMs,
+    initialAudioEnded,
+    initialAudioTimeSec,
+    getCurrentDraft,
+    stage,
+    audioEnded,
+    writingText,
+    translationText,
+    listeningAnswers,
+    readingAnswers,
+    flagged,
+    audioRef,
+    submittingRef,
+    exitedRef
+  })
 
   const handleFinalSubmit = useCallback(async () => {
     if (submittingRef.current) return
@@ -520,7 +248,7 @@ export default function MockExamArena({
           draft: getCurrentDraftRef.current()
         })
       )
-      syncedVersionRef.current = draftVersionRef.current
+      markSynced()
       void window.api.mock.setCloseGuard(false).catch(swallow('mockArena.disableCloseGuardOnSubmit'))
       toast.success('全真模考交卷成功！已生成 710 分成绩单与四维诊断')
       onSubmitted(report)
@@ -532,7 +260,7 @@ export default function MockExamArena({
     } finally {
       if (mountedRef.current) setSubmitting(false)
     }
-  }, [payload.sessionId, onSubmitted])
+  }, [payload.sessionId, onSubmitted, markSynced, mountedRef])
 
   const transitionToStage = useCallback(
     (nextStage: MockExamStage) => {
@@ -677,7 +405,7 @@ export default function MockExamArena({
           <AnnotationPenButton compact />
           <AmbientMixerPopover compact />
 
-          <MockExamTimer
+          <MockStageClock
             ref={timerRef}
             stage={stage}
             isStrict={isStrict}

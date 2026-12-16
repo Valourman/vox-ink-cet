@@ -1,0 +1,196 @@
+name: Release
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.4.2; defaults to current tag or v<package.json version>)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  check-assets:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.verify.outputs.should_build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Inject audio bundle and verify assets
+        id: verify
+        shell: bash
+        env:
+          AUDIO_BUNDLE_URL: ${{ secrets.AUDIO_BUNDLE_URL }}
+        run: |
+          if [ -n "${AUDIO_BUNDLE_URL:-}" ]; then
+            echo "Downloading audio bundle from AUDIO_BUNDLE_URL..."
+            curl -fsSL "$AUDIO_BUNDLE_URL" -o audio-bundle.archive
+            case "$AUDIO_BUNDLE_URL" in
+              *.tar.gz|*.tgz)
+                tar -xzf audio-bundle.archive
+                ;;
+              *.tar.zst)
+                tar --zstd -xf audio-bundle.archive
+                ;;
+              *.tar.xz)
+                tar -xJf audio-bundle.archive
+                ;;
+              *.tar)
+                tar -xf audio-bundle.archive
+                ;;
+              *.zip|*)
+                if command -v unzip >/dev/null 2>&1; then
+                  unzip -oq audio-bundle.archive
+                else
+                  tar -xf audio-bundle.archive
+                fi
+                ;;
+            esac
+            rm -f audio-bundle.archive
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            echo "::notice::secrets.AUDIO_BUNDLE_URL is not configured; skipping cloud installer build (release assets are uploaded locally)."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          else
+            echo "::warning::secrets.AUDIO_BUNDLE_URL is not configured; checking workspace assets directly."
+          fi
+
+          if ! node scripts/check-assets.mjs; then
+            echo "::error::Audio/seed asset check failed. Configure secrets.AUDIO_BUNDLE_URL or provide complete assets in workspace. Refusing to build audio-less installers."
+            exit 1
+          fi
+          echo "should_build=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check-assets
+    if: needs.check-assets.outputs.should_build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Inject audio bundle and verify assets
+        shell: bash
+        env:
+          AUDIO_BUNDLE_URL: ${{ secrets.AUDIO_BUNDLE_URL }}
+        run: |
+          if [ -n "${AUDIO_BUNDLE_URL:-}" ]; then
+            echo "Downloading audio bundle from AUDIO_BUNDLE_URL..."
+            curl -fsSL "$AUDIO_BUNDLE_URL" -o audio-bundle.archive
+            case "$AUDIO_BUNDLE_URL" in
+              *.tar.gz|*.tgz)
+                tar -xzf audio-bundle.archive
+                ;;
+              *.tar.zst)
+                tar --zstd -xf audio-bundle.archive
+                ;;
+              *.tar.xz)
+                tar -xJf audio-bundle.archive
+                ;;
+              *.tar)
+                tar -xf audio-bundle.archive
+                ;;
+              *.zip|*)
+                if command -v unzip >/dev/null 2>&1; then
+                  unzip -oq audio-bundle.archive
+                else
+                  tar -xf audio-bundle.archive
+                fi
+                ;;
+            esac
+            rm -f audio-bundle.archive
+          fi
+
+          if ! node scripts/check-assets.mjs; then
+            echo "::error::Audio/seed asset check failed. Refusing to build audio-less installers."
+            exit 1
+          fi
+
+      - run: npm run build
+
+      - name: Package Windows installer
+        if: matrix.os == 'windows-latest'
+        run: npx electron-builder --win --publish=never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' && 'true' || 'false' }}
+
+      - name: Package macOS installer
+        if: matrix.os == 'macos-latest'
+        run: npx electron-builder --mac --publish=never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' && 'true' || 'false' }}
+
+      - name: Package Linux installer
+        if: matrix.os == 'ubuntu-latest'
+        run: npx electron-builder --linux --publish=never
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets-${{ matrix.os }}
+          path: |
+            release/**/*.exe
+            release/**/*.exe.blockmap
+            release/**/*.dmg
+            release/**/*.dmg.blockmap
+            release/**/*.zip
+            release/**/*.zip.blockmap
+            release/**/*.AppImage
+            release/**/latest*.yml
+            !release/**/win-unpacked/**
+            !release/**/mac*/**
+            !release/**/linux-unpacked/**
+          if-no-files-found: error
+
+  release:
+    needs: [check-assets, build]
+    if: needs.check-assets.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-assets-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+              TAG="${{ github.ref_name }}"
+            else
+              PKG_VER="$(node -p "require('./package.json').version")"
+              TAG="v${PKG_VER}"
+            fi
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Draft Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: VoxInk ${{ steps.meta.outputs.tag }}
+          draft: true
+          generate_release_notes: true
+          files: artifacts/*
