@@ -29,8 +29,8 @@ npm run db:generate   # 改完 schema.ts 后生成迁移 SQL
 npm run format        # prettier 格式化 src 与 scripts
 ```
 
-门禁是 **`npm run lint`（0 errors 且 0 warnings）+ `npm run typecheck` + `npm run test`**（CI 见 `.github/workflows/ci.yml`）。
-`eslint.config.mjs` 把《分层边界》落成机器规则，新增跨层 import 会直接 error。
+门禁是 **`npm run lint`（0 errors 且 0 warnings）+ `npm run typecheck` + `npm run test`**（CI 见 `.github/workflows/ci.yml`，含 `verify` 与 Windows / macOS / Linux 三端 `package-smoke` 矩阵；标签发布流水线见 `.github/workflows/release.yml`）。
+`eslint.config.mjs` 把《分层边界》、`src/main/ipc/*.ipc.ts` 禁止直调 `ipcMain.handle`（须走 `typedValidatedHandle` / `typedValidatedHandleAsync`）及 `src/main/**/*.ts` type-aware 规则（`no-floating-promises` / `no-misused-promises`）落成机器规则，违规会直接 error。
 
 ## 分层边界（违反会打包失败或架构失控）
 
@@ -51,17 +51,17 @@ renderer ──► shared ◄── main ──► (better-sqlite3 / node:fs / e
 ## 目录速查
 
 ```
-src/main/           主进程
-  ipc/              19 个领域 *.ipc.ts + helpers.ts（typedValidatedHandle(Async)）+ index.ts（registerAllIpc）
+src/main/           主进程（index.ts 含跨平台标题栏适配与 installMediaPermissionGuard 音频最小权限守卫）
+  ipc/              19 个领域 *.ipc.ts + helpers.ts（100% typedValidatedHandle(Async)，ESLint 禁止裸 ipcMain.handle）+ index.ts（registerAllIpc）
   db/               schema.ts（唯一 30 表源）→ migrations/*.sql（18 份）→ seed-sync.ts → repositories/*（18 个单例 + common.ts，随 getDb() 自动感知连接重绑）
   services/         scoring / llm（openai.provider + ai.service）/ agent（prompts + OCR/各科分析）/ media（audio-resolver + ambient + pronounce + tts-providers）/ drill / reading / writing-translation / mock / handwriting（局域网上传）/ data（备份导出）/ updater（差量更新）/ srs / vocab
   protocol/         audio.protocol.ts：cet6-audio:// 自定义协议（realpathSync + 扩展名白名单 + Range 206），不用 file://
   utils/            paths.ts（资源路径统一入口）、numbers.ts（clampFinite/clampInt）、hash.ts、errors.ts（10 个错误码）、secure-storage.ts、titlebar-overlay.ts、window-guard.ts
-src/preload/        index.ts（基于 IpcInvokeMap 的 typedInvoke 暴露 18 个命名空间），index.d.ts 自动派生 PreloadApi，无需手改
-src/renderer/src/   navigation/tabs.tsx / pages（14 个页面）/ components（16 个子目录）/ stores（7 个 Zustand store）/ hooks / lib / styles / assets/fonts（本地 OFL .woff2）
-src/shared/         ipc-channels.ts（123 通道）、ipc-contract.ts（IpcInvokeMap）、types/（domain / section-drill / wrongbook）、date.ts、key-sanitizer.ts、grading-meta-strip.ts、listening-difficulty.ts、reading-difficulty.ts、replay-windows.ts、option-preview-heuristics.ts、explanation-parser.ts、topics.ts、audio-url.ts、shuffle.ts、swallow.ts、text.ts
-scripts/            顶层构建/导出脚本（build-dict / build-wordbooks / check-assets / export-seed-db / fetch-syllabus / fix-wordbook-examples / rebuild-local.ps1）、audio/*、ingest/*（含 lazynote-client 与 4 个 integrate-lazynote-*）、dev/*，不参与打包
-tests/              30 个 *.test.ts，node 环境
+src/preload/        index.ts（基于 IpcInvokeMap 的 typedInvoke 暴露 18 个命名空间 + 写入 data-platform），index.d.ts 自动派生 PreloadApi，无需手改
+src/renderer/src/   navigation/tabs.tsx / pages（14 个页面）/ components（17 个子目录，含 onboarding/OnboardingWizardModal、transcript/ShadowingBar、library/StudyPlanDrawer、mock-exam/MockStageClock）/ stores（8 个 Zustand store，含 navigation.store.ts 判别联合状态机）/ hooks（含 useShadowingRecorder、player/*、vocab/usePersonalReviewSession、mock/useMockDraftAutosave）/ lib / styles / assets/fonts（本地 OFL .woff2）
+src/shared/         ipc-channels.ts（123 通道）、ipc-contract.ts（IpcInvokeMap）、types/（domain.ts 桶导出 + 9 个子域模块 + section-drill + wrongbook）、study-plan.ts（考期倒推每日规划）、date.ts、key-sanitizer.ts、grading-meta-strip.ts、listening-difficulty.ts、reading-difficulty.ts、replay-windows.ts、option-preview-heuristics.ts、explanation-parser.ts、topics.ts、audio-url.ts、shuffle.ts、swallow.ts、text.ts
+scripts/            顶层构建/导出脚本（build-dict / build-wordbooks / check-assets / export-seed-db / fetch-syllabus / fix-wordbook-examples / rebuild-local.ps1）、audio/*、ingest/*（含 lazynote-client、4 个 integrate-lazynote-* 与 import-2026-12.ts）、dev/*，不参与打包
+tests/              30 个 *.test.ts（203 个用例），node 环境
 docs/design/        前端视觉规范（tokens.md / components.md / motion.md）
 ```
 
@@ -101,14 +101,14 @@ docs/design/        前端视觉规范（tokens.md / components.md / motion.md�
 ### 2. 音频与种子库规则
 - `npm run dist:win` / `npm run dist:mac` 会先跑 `scripts/check-assets.mjs`：校验 `assets/raw/{cet4,cet6}` 音频完整、`assets/ambient` 含 `.opus`，并**强制校验 `resources/seed.db` 存在、合法、无非空 `-wal` 残留且文件头 journal version 非 WAL（`!== 2`）**。打包态 `seed.db` 位于只读安装目录，WAL 模式会导致 `better-sqlite3` 启动崩溃；更新 `seed.db` 后请用 `node scripts/export-seed-db.mjs` 或执行 `PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE; VACUUM;` 并删除 `-wal`/`-shm`。
 - **素材按级别分目录**：`assets/raw/cet4`、`assets/raw/cet6`，DB 的 `audio_assets.file_path` 只存级别内相对路径（`2026-06/set1.m4a`）。**取音频路径必须走 `resolveAssetFile(file_path, level)`**，否则 CET-4/CET-6 同月同套会串音。
-- **音频已统一降码率**：主力音频已转码为 Opus 24kbps 单声道（`scripts/audio/reencode-opus.ps1`，时长误差 >100ms 自动回滚）。DB 里的 `file_path` 保留原始扩展名，`resolveAssetFile()` 内置 `.opus` 扩展名兜底，老库/种子库无需数据迁移。
+- **音频已 100% 统一降码率**：全库 86 套主力音频已转码为 Opus 24kbps 单声道（`scripts/audio/reencode-opus.ps1`，含容器时长与真实 PCM 解码时长 `OK_DECODED_MATCH` 双重校验，误差 >100ms 自动回滚）。DB 里的 `file_path` 保留原始扩展名，`resolveAssetFile()` 内置 `.opus` 扩展名兜底，老库/种子库无需数据迁移。
 - **打包态只允许四类素材根**：`<userData>/assets`、`process.resourcesPath/assets`、`<exeDir>/{resources/,}assets`、`<appPath>/assets/raw/<level>`（即 app.asar 内）。开发目录（cwd 及其上溯三级）**只在非打包态**参与，且外部目录必须通过 `CET6_DEV_ASSETS` 显式开启。
 
 ### 3. 本地构建与防坑
 - **验证打包前必须确认 `<userData>/assets` 不是软链**：根目录探测会跟随软链，它若指向开发机目录，打包态会读到外部素材、把「素材没打进去」测成通过。Windows 用 `fsutil reparsepoint query "<userData>\assets"`（或 PowerShell `(Get-Item "<userData>\assets").LinkType`）确认无 reparse point，有就先删掉再测。
 - 打 portable/unpacked 包前需先 `npm run build` 生成 `out/`（`dist:win` / `rebuild:local` 已内置）。
 - 若环境拦截 electron-builder 清空输出目录，用 `npx electron-builder --win --config.directories.output=release/<新目录>` 换目录输出。
-- **每次修改后必须重建程序并更新桌面快捷方式**：直接跑 `npm run rebuild:local`（内部串 check-assets → build → `electron-builder --win --dir` → 更新桌面 `声墨四六级.lnk` → 滚动保留最近 2 份 `latest` / 时间戳目录，不误删正式发版目录）。
+- **每次修改后必须重建程序并更新桌面快捷方式**：直接跑 `npm run rebuild:local`（内部串 check-assets → build → `electron-builder --win --dir` → 更新桌面 `声墨四六级.lnk`；传入 `-PruneVersions -KeepVersionDirs 2` 可按语义化版本滚动保留最近 N 个正式发版目录）。
 
 ## 已知坑
 

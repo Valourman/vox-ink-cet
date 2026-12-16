@@ -1,6 +1,6 @@
 {
   "name": "cet6-listening-trainer",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "description": "声墨四六级 (Vox & Ink) — CET-4/6 全科真题精研桌面应用：精听声波、阅读双栏、写译批改、考纲词书与 710 分全真模考",
   "author": "cet6-listening-trainer",
@@ -42,7 +42,7 @@
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.4",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^24.0.0",
+    "@types/node": "^22.15.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",

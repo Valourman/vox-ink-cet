@@ -6,13 +6,25 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Added
 
 - 写作与翻译真题扩容至 **158 套**（CET-4 79 套 / CET-6 79 套）。
+- **精听逐句跟读录音对比（Shadowing）**：在 `TranscriptPanel` 新增非模考/非盲听/非听写态单句「跟读」入口与 `ShadowingBar` 工作条，基于 `useShadowingRecorder` 实现 `MediaRecorder`（优先 `audio/webm;codecs=opus`）单句录音、16 段实时电平条、60 秒自动截断、「原音 ⇄ 我的跟读」A/B 交替连播、时长对比及 `.webm` 导出，录音与回放期间自动触发白噪音闪避；主进程 `src/main/index.ts` 新增 `installMediaPermissionGuard()` 最小音频权限白名单守卫。
+- **考期倒推每日学习计划**：新增 `src/shared/study-plan.ts` 纯离线确定性规划引擎 `computeDailyStudyPlan()`（按距考期天数划分筑基期 / 强化期 / 冲刺期 / 常态精进 4 档策略，并对齐 `dailyGoalMinutes` 生成词汇复习与新学、薄弱专项/智能推题主课、错题均摊清零三项量化任务卡）与 `StudyPlanDrawer`，并在今日学习总控台 `TodayDashboardBar` 提供「今日计划」入口及一键跳转开练。
+- **3 步纸墨首启向导**：新增 `OnboardingWizardModal`（选择 CET-4 / CET-6 备考级别并同步核心词书、设定目标考期与每日专注时长、100% 离线可用提示与 AI 接口配置引导），支持老用户免打扰自动水合，并在设置页「偏好设置」支持随时重新打开新手引导。
+- **macOS / Linux 跨平台标题栏适配与三端 CI / 发布工作流**：主进程按 `process.platform` 差异化配置 `BrowserWindow` 标题栏（`win32` `hidden` + `titleBarOverlay`、`darwin` `hiddenInset` + `trafficLightPosition`、`linux` `default`），`preload` 注入 `data-platform`，`AppShell` 与 `styles/index.css` 适配 macOS 左上角交通灯与右侧控制按钮避让；`.github/workflows/ci.yml` 拆分为 `verify` + 三端（Windows / macOS / Linux）`package-smoke` 矩阵，新增 `.github/workflows/release.yml` 实现标签触发三端正式打包与 GitHub Draft Release 发布；`scripts/rebuild-local.ps1` 新增 `-PruneVersions` 与 `-KeepVersionDirs`。
+- **2026-12 真题入库诊断管线**：新增 `scripts/ingest/import-2026-12.ts`，支持 `--check`（输出四六级听力/阅读各套完整度与缺失题号/字段诊断表）与 `--apply`（单套达标后自动转码归档、词级时间戳对齐、入库并导出非 WAL `resources/seed.db`）。
 
 ### Fixed & Changed
 
 - 完成全仓日常体检与专项训练新功能加固：修复首题提问句复听窗误命中导语行、单元标头正则误判及模考限时锁漏洞；补齐主进程模考备份/重启/更新守卫与全场景关窗保护；消除生词表 `N+1` 无索引全表扫描与音频协议高频重复 `realpathSync`；修复独立复听播放器竞态与白噪音闪避、清理死代码并统一共享工具函数。
+- **领域类型 9 域拆分**：将 `src/shared/types/domain.ts` 无损拆分为 `common`、`paper-attempt`、`vocab-wordbook`、`reading`、`mock-exam`、`stats`、`ai-settings`、`writing-translation`、`system` 共 9 个子模块，`domain.ts` 保留纯 `export *` 桶导出，保持外部引用 100% 向下兼容。
+- **100% `typedValidatedHandle` 单轨 IPC 与 ESLint 守卫**：全仓 16 个剩余使用裸 `ipcMain.handle` 的 IPC 模块（含 `ai`、`mock-exam`、`vocab`、`writing-translation`、`wrongbook` 等）全面迁移至 `typedValidatedHandle` / `typedValidatedHandleAsync`（`helpers.ts` 增补 `voidInputSchema`），`eslint.config.mjs` 新增规则禁止在 `src/main/ipc/*.ipc.ts` 直接调用 `ipcMain.handle`。
+- **主进程 Type-Aware Lint 与 `@types/node` 对齐**：`package.json` 将 `@types/node` 对齐至 `^22.15.0`（匹配 Node.js 22 运行基线）；`eslint.config.mjs` 为 `src/main/**/*.ts` 开启 `projectService` 与 `no-floating-promises` / `no-misused-promises` 守卫并修复 `agent-runtime.ts` 浮空 Promise。
+- **导航状态机与三大核心组件 Hook 拆分**：新建 `src/renderer/src/stores/navigation.store.ts`（`useNavigationStore` 判别联合 `view` 状态机 + 宽屏状态 + 深链 `intent` + `useMockLockStore` 原子同步），`App.tsx` 由 901 行精简至 666 行；`PlayerPage.tsx` 抽离 `usePaperAttemptLifecycle` / `useOptionPreScan` / `usePlayerAiExplain`；`VocabPage.tsx` 抽离 `usePersonalReviewSession`；`MockExamArena.tsx` 抽离 `MockStageClock` 与 `useMockDraftAutosave`。
+- **全库 86 套音频 100% `.opus` 统一**：升级 `scripts/audio/reencode-opus.ps1` 支持真实 PCM 解码时长二次校验（`OK_DECODED_MATCH`），将 `assets/raw/cet4/2023-06` 最后 2 套 `.m4a` 转码为 `.opus` 并同步更新 `resources/seed.db` 的 `duration_ms` 与 `peaks`。
 
 ## [0.4.2] - 2026-12-08
 
@@ -127,7 +139,8 @@
 
 M0–M6 全里程碑与全科扩展：听力精听、阅读双栏、写作翻译 AI 批改、考纲词书 SRS、全科错题本、ECharts 学习统计、710 分全真模考与自定义主题系统。
 
-[Unreleased]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/Valourman/vox-ink-cet/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/Valourman/vox-ink-cet/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Valourman/vox-ink-cet/compare/v0.3.0...v0.4.0
