@@ -1,0 +1,170 @@
+{
+  "capturedAt": "2026-12-18T05:14:34.995Z",
+  "appVersion": "0.5.0",
+  "logicalViewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "scaleFactor": 2,
+  "pageHeights": {
+    "player-studio.png": 1080,
+    "section-drill-studio.png": 1080,
+    "reading-split.png": 1080,
+    "reading-annotated.png": 1080,
+    "writing-studio.png": 1080,
+    "writing-ocr.png": 1080,
+    "mock-exam-studio.png": 1080,
+    "library-editorial.png": 1080,
+    "writing-feedback.png": 1080,
+    "vocab-wordbook.png": 1080,
+    "stats-radar.png": 1080
+  },
+  "textures": {
+    "player-studio.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "section-drill-studio.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "reading-split.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "reading-annotated.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "writing-studio.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "writing-ocr.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "writing-qr-card.png": {
+      "width": 2048,
+      "height": 1375
+    },
+    "mock-exam-studio.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "library-editorial.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "library-hero-card.png": {
+      "width": 627,
+      "height": 450
+    },
+    "study-plan.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "study-plan-card.png": {
+      "width": 1344,
+      "height": 1058
+    },
+    "writing-feedback.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "vocab-wordbook.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "stats-radar.png": {
+      "width": 3840,
+      "height": 2160
+    },
+    "radar-cutout.png": {
+      "width": 1280,
+      "height": 850
+    }
+  },
+  "elements": {
+    "writing-qr-card": {
+      "css": {
+        "x": 448,
+        "y": 196,
+        "w": 1024,
+        "h": 688
+      },
+      "px": {
+        "x": 896,
+        "y": 392,
+        "w": 2048,
+        "h": 1375
+      },
+      "scale": 2,
+      "parentTexture": "writing-ocr.png",
+      "parentSize": {
+        "width": 3840,
+        "height": 2160
+      }
+    },
+    "library-hero-card": {
+      "css": {
+        "x": 417,
+        "y": 436,
+        "w": 314,
+        "h": 225
+      },
+      "px": {
+        "x": 833,
+        "y": 872,
+        "w": 627,
+        "h": 450
+      },
+      "scale": 2,
+      "parentTexture": "library-editorial.png",
+      "parentSize": {
+        "width": 3840,
+        "height": 2160
+      }
+    },
+    "study-plan-card": {
+      "css": {
+        "x": 624,
+        "y": 276,
+        "w": 672,
+        "h": 529
+      },
+      "px": {
+        "x": 1248,
+        "y": 551,
+        "w": 1344,
+        "h": 1058
+      },
+      "scale": 2,
+      "parentTexture": "study-plan.png",
+      "parentSize": {
+        "width": 3840,
+        "height": 2160
+      }
+    },
+    "radar-chart-card": {
+      "css": {
+        "x": 417,
+        "y": 460,
+        "w": 640,
+        "h": 425
+      },
+      "px": {
+        "x": 833,
+        "y": 920,
+        "w": 1280,
+        "h": 850
+      },
+      "scale": 2,
+      "parentTexture": "stats-radar.png",
+      "parentSize": {
+        "width": 3840,
+        "height": 2160
+      }
+    }
+  }
+}

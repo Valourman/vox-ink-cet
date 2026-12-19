@@ -1,0 +1,26 @@
+{
+  "name": "vox-ink-promo-4k",
+  "version": "0.5.0",
+  "private": true,
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "render:4k": "remotion render src/index.ts VoxInkPromo4K ../promo_vox_ink_4k.mp4 --codec=h264 --crf=16 --pixel-format=yuv420p --audio-bitrate=256k",
+    "render:1080p": "remotion render src/index.ts VoxInkPromo4K ../promo_vox_ink_1080p.mp4 --scale=0.5 --codec=h264 --crf=16 --pixel-format=yuv420p --audio-bitrate=256k",
+    "render:nobgm": "remotion render src/index.ts VoxInkPromo4K ../promo_vox_ink_1080p_nobgm.mp4 --scale=0.5 --props=props-nobgm.json --codec=h264 --crf=16 --pixel-format=yuv420p --audio-bitrate=256k",
+    "still": "remotion still src/index.ts VoxInkPromo4K",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.484",
+    "@remotion/shapes": "4.0.484",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.484",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.7",
+    "typescript": "6.0.3"
+  }
+}

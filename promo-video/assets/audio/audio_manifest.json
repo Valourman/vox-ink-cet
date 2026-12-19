@@ -1,0 +1,855 @@
+{
+  "schema_version": "5.0.0",
+  "project": "Vox & Ink v0.5.0 Promo Video",
+  "fps": 24,
+  "total_duration_sec": 60.0,
+  "total_frames": 1440,
+  "sample_rate": 48000,
+  "channels": 2,
+  "music_theory": {
+    "style": "Minimal Felt Piano + Warm Analog Ambient (Nils Frahm / Olafur Arnalds inspired)",
+    "bpm": 68.57,
+    "beat_sec": 0.875,
+    "key": "F Major / D Minor",
+    "final_chord_sec": 52.95,
+    "final_chord_frame": 1271,
+    "silence_window_sec": [
+      57.2,
+      60.0
+    ],
+    "silence_window_frames": [
+      1373,
+      1440
+    ]
+  },
+  "acts": [
+    {
+      "act": 1,
+      "name": "Warm Paper & Philosophy",
+      "start_sec": 0.0,
+      "end_sec": 8.0,
+      "start_frame": 0,
+      "end_frame": 192
+    },
+    {
+      "act": 2,
+      "name": "Dark Studio Listening",
+      "start_sec": 8.0,
+      "end_sec": 20.0,
+      "start_frame": 192,
+      "end_frame": 480
+    },
+    {
+      "act": 3,
+      "name": "Paper & Ink Reading",
+      "start_sec": 20.0,
+      "end_sec": 32.0,
+      "start_frame": 480,
+      "end_frame": 768
+    },
+    {
+      "act": 4,
+      "name": "Complete CET Workbench",
+      "start_sec": 32.0,
+      "end_sec": 46.0,
+      "start_frame": 768,
+      "end_frame": 1104
+    },
+    {
+      "act": 5,
+      "name": "Vox & Ink Fusion & Brand",
+      "start_sec": 46.0,
+      "end_sec": 60.0,
+      "start_frame": 1104,
+      "end_frame": 1440
+    }
+  ],
+  "tracks": {
+    "bgm_minimal_piano": {
+      "file": "bgm_minimal_piano.mp3",
+      "ducked": true,
+      "duck_depth_db": -4.5,
+      "duration_sec": 60.0,
+      "duration_frames_24fps": 1440,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -4.4,
+      "mean_volume_db": -22.9,
+      "lufs_active_0_55s": -20.04,
+      "tail_silence_57_2_to_60_0_rms_db": -120.0,
+      "tail_silence_57_2_to_60_0_peak_db": -120.0
+    },
+    "bgm_minimal_piano_raw": {
+      "file": "bgm_minimal_piano_raw.mp3",
+      "ducked": false,
+      "duration_sec": 60.0,
+      "duration_frames_24fps": 1440,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -3.5,
+      "mean_volume_db": -20.2,
+      "lufs_active_0_55s": -17.35,
+      "tail_silence_57_2_to_60_0_rms_db": -120.0,
+      "tail_silence_57_2_to_60_0_peak_db": -120.0
+    },
+    "vo_full": {
+      "file": "vo_full.mp3",
+      "duration_sec": 60.0,
+      "duration_frames_24fps": 1440,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.7,
+      "mean_volume_db": -21.6,
+      "lufs_active": -16.29,
+      "tail_silence_57_2_to_60_0_rms_db": -120.0,
+      "tail_silence_57_2_to_60_0_peak_db": -120.0
+    },
+    "mix_preview_check": {
+      "recommended_remotion_gain": {
+        "vo_full": 1.0,
+        "bgm_minimal_piano": 0.72,
+        "sfx_subtle": 0.35
+      },
+      "combined_peak_db": -0.85,
+      "combined_lufs_0_55s": -16.59,
+      "clipping_free": true
+    }
+  },
+  "voiceover_segments": [
+    {
+      "id": "seg1",
+      "act": 1,
+      "file": "vo_seg1.mp3",
+      "voice": "zh-CN-YunyangNeural",
+      "rate": "-2%",
+      "pitch": "-2Hz",
+      "text": "备考四六级，不必充满噪音。把专注，还给纸墨与声音。",
+      "act_window_sec": [
+        0.0,
+        8.0
+      ],
+      "start_sec": 1.05,
+      "end_sec": 5.793,
+      "duration_sec": 4.743,
+      "start_frame": 25,
+      "end_frame": 139,
+      "lufs_approx": -16.28,
+      "metrics": {
+        "duration_sec": 4.7426,
+        "duration_frames_24fps": 114,
+        "sample_rate": 48000,
+        "channels": 2,
+        "max_volume_db": -2.8,
+        "mean_volume_db": -20.1
+      },
+      "clauses": [
+        {
+          "id": "seg1_c1",
+          "segment_id": "seg1",
+          "act": 1,
+          "text": "备考四六级，不必充满噪音。",
+          "raw_text": "备考四六级，不必充满噪音。",
+          "start_sec": 1.05,
+          "end_sec": 3.374,
+          "start_frame": 25,
+          "end_frame": 81,
+          "duration_frames": 56
+        },
+        {
+          "id": "seg1_c2",
+          "segment_id": "seg1",
+          "act": 1,
+          "text": "把专注，还给纸墨与声音。",
+          "raw_text": "把专注，还给纸墨与声音。",
+          "start_sec": 3.524,
+          "end_sec": 5.793,
+          "start_frame": 85,
+          "end_frame": 139,
+          "duration_frames": 54
+        }
+      ]
+    },
+    {
+      "id": "seg2",
+      "act": 2,
+      "file": "vo_seg2.mp3",
+      "voice": "zh-CN-YunyangNeural",
+      "rate": "-2%",
+      "pitch": "-2Hz",
+      "text": "进入精听暗场，光线自然沉静。八十六套历年真题，声波与双语原文逐句联动，支持单句循环与跟读对比。",
+      "act_window_sec": [
+        8.0,
+        20.0
+      ],
+      "start_sec": 9.2,
+      "end_sec": 18.547,
+      "duration_sec": 9.347,
+      "start_frame": 221,
+      "end_frame": 445,
+      "lufs_approx": -16.2,
+      "metrics": {
+        "duration_sec": 9.3473,
+        "duration_frames_24fps": 224,
+        "sample_rate": 48000,
+        "channels": 2,
+        "max_volume_db": -3.0,
+        "mean_volume_db": -20.0
+      },
+      "clauses": [
+        {
+          "id": "seg2_c1",
+          "segment_id": "seg2",
+          "act": 2,
+          "text": "进入精听暗场，光线自然沉静。",
+          "raw_text": "进入精听暗场，光线自然沉静。",
+          "start_sec": 9.2,
+          "end_sec": 11.763,
+          "start_frame": 221,
+          "end_frame": 282,
+          "duration_frames": 61
+        },
+        {
+          "id": "seg2_c2",
+          "segment_id": "seg2",
+          "act": 2,
+          "text": "八十六套历年真题，声波与双语原文逐句联动",
+          "raw_text": "八十六套历年真题，声波与双语原文逐句联动，",
+          "start_sec": 12.251,
+          "end_sec": 16.241,
+          "start_frame": 294,
+          "end_frame": 390,
+          "duration_frames": 96
+        },
+        {
+          "id": "seg2_c3",
+          "segment_id": "seg2",
+          "act": 2,
+          "text": "支持单句循环与跟读对比。",
+          "raw_text": "支持单句循环与跟读对比。",
+          "start_sec": 16.345,
+          "end_sec": 18.547,
+          "start_frame": 392,
+          "end_frame": 445,
+          "duration_frames": 53
+        }
+      ]
+    },
+    {
+      "id": "seg3",
+      "act": 3,
+      "file": "vo_seg3.mp3",
+      "voice": "zh-CN-YunyangNeural",
+      "rate": "-5%",
+      "pitch": "-2Hz",
+      "text": "回到纸墨之间。一百四十七套真题双栏精读，六万四千词条离线瞬查，四色批注沉淀每一次思考。",
+      "act_window_sec": [
+        20.0,
+        32.0
+      ],
+      "start_sec": 21.0,
+      "end_sec": 30.229,
+      "duration_sec": 9.229,
+      "start_frame": 504,
+      "end_frame": 725,
+      "lufs_approx": -16.22,
+      "metrics": {
+        "duration_sec": 9.2291,
+        "duration_frames_24fps": 221,
+        "sample_rate": 48000,
+        "channels": 2,
+        "max_volume_db": -2.8,
+        "mean_volume_db": -20.3
+      },
+      "clauses": [
+        {
+          "id": "seg3_c1",
+          "segment_id": "seg3",
+          "act": 3,
+          "text": "回到纸墨之间。",
+          "raw_text": "回到纸墨之间。",
+          "start_sec": 21.0,
+          "end_sec": 22.262,
+          "start_frame": 504,
+          "end_frame": 534,
+          "duration_frames": 30
+        },
+        {
+          "id": "seg3_c2",
+          "segment_id": "seg3",
+          "act": 3,
+          "text": "一百四十七套真题双栏精读",
+          "raw_text": "一百四十七套真题双栏精读，",
+          "start_sec": 22.77,
+          "end_sec": 25.186,
+          "start_frame": 546,
+          "end_frame": 604,
+          "duration_frames": 58
+        },
+        {
+          "id": "seg3_c3",
+          "segment_id": "seg3",
+          "act": 3,
+          "text": "六万四千词条离线瞬查",
+          "raw_text": "六万四千词条离线瞬查，",
+          "start_sec": 25.27,
+          "end_sec": 27.593,
+          "start_frame": 606,
+          "end_frame": 662,
+          "duration_frames": 56
+        },
+        {
+          "id": "seg3_c4",
+          "segment_id": "seg3",
+          "act": 3,
+          "text": "四色批注沉淀每一次思考。",
+          "raw_text": "四色批注沉淀每一次思考。",
+          "start_sec": 27.783,
+          "end_sec": 30.229,
+          "start_frame": 667,
+          "end_frame": 725,
+          "duration_frames": 58
+        }
+      ]
+    },
+    {
+      "id": "seg4",
+      "act": 4,
+      "file": "vo_seg4.mp3",
+      "voice": "zh-CN-YunyangNeural",
+      "rate": "+5%",
+      "pitch": "-2Hz",
+      "text": "从一百五十八套写译与手写批改，到八千余条考纲词书记忆；从七百一十分全真模考，到四维能力诊断与考期计划，构成完整的四六级学习闭环。",
+      "act_window_sec": [
+        32.0,
+        46.0
+      ],
+      "start_sec": 32.8,
+      "end_sec": 44.727,
+      "duration_sec": 11.927,
+      "start_frame": 787,
+      "end_frame": 1073,
+      "lufs_approx": -16.27,
+      "metrics": {
+        "duration_sec": 11.9266,
+        "duration_frames_24fps": 286,
+        "sample_rate": 48000,
+        "channels": 2,
+        "max_volume_db": -2.9,
+        "mean_volume_db": -20.1
+      },
+      "clauses": [
+        {
+          "id": "seg4_c1",
+          "segment_id": "seg4",
+          "act": 4,
+          "text": "从一百五十八套写译与手写批改",
+          "raw_text": "从一百五十八套写译与手写批改，",
+          "start_sec": 32.8,
+          "end_sec": 35.53,
+          "start_frame": 787,
+          "end_frame": 853,
+          "duration_frames": 66
+        },
+        {
+          "id": "seg4_c2",
+          "segment_id": "seg4",
+          "act": 4,
+          "text": "到八千余条考纲词书记忆",
+          "raw_text": "到八千余条考纲词书记忆；",
+          "start_sec": 35.62,
+          "end_sec": 37.84,
+          "start_frame": 855,
+          "end_frame": 908,
+          "duration_frames": 53
+        },
+        {
+          "id": "seg4_c3",
+          "segment_id": "seg4",
+          "act": 4,
+          "text": "从七百一十分全真模考",
+          "raw_text": "从七百一十分全真模考，",
+          "start_sec": 38.061,
+          "end_sec": 40.078,
+          "start_frame": 913,
+          "end_frame": 962,
+          "duration_frames": 49
+        },
+        {
+          "id": "seg4_c4",
+          "segment_id": "seg4",
+          "act": 4,
+          "text": "到四维能力诊断与考期计划",
+          "raw_text": "到四维能力诊断与考期计划，",
+          "start_sec": 40.144,
+          "end_sec": 42.494,
+          "start_frame": 963,
+          "end_frame": 1020,
+          "duration_frames": 57
+        },
+        {
+          "id": "seg4_c5",
+          "segment_id": "seg4",
+          "act": 4,
+          "text": "构成完整的四六级学习闭环。",
+          "raw_text": "构成完整的四六级学习闭环。",
+          "start_sec": 42.585,
+          "end_sec": 44.727,
+          "start_frame": 1022,
+          "end_frame": 1073,
+          "duration_frames": 51
+        }
+      ]
+    },
+    {
+      "id": "seg5",
+      "act": 5,
+      "file": "vo_seg5.mp3",
+      "voice": "zh-CN-YunyangNeural",
+      "rate": "-6%",
+      "pitch": "-2Hz",
+      "text": "听清每一句，写好每一笔。声墨四六级，更安静的学习方式。",
+      "act_window_sec": [
+        46.0,
+        60.0
+      ],
+      "start_sec": 47.2,
+      "end_sec": 52.745,
+      "duration_sec": 5.545,
+      "start_frame": 1133,
+      "end_frame": 1266,
+      "lufs_approx": -16.1,
+      "metrics": {
+        "duration_sec": 5.545,
+        "duration_frames_24fps": 133,
+        "sample_rate": 48000,
+        "channels": 2,
+        "max_volume_db": -3.0,
+        "mean_volume_db": -20.4
+      },
+      "clauses": [
+        {
+          "id": "seg5_c1",
+          "segment_id": "seg5",
+          "act": 5,
+          "text": "听清每一句，写好每一笔。",
+          "raw_text": "听清每一句，写好每一笔。",
+          "start_sec": 47.2,
+          "end_sec": 49.33,
+          "start_frame": 1133,
+          "end_frame": 1184,
+          "duration_frames": 51
+        },
+        {
+          "id": "seg5_c2",
+          "segment_id": "seg5",
+          "act": 5,
+          "text": "声墨四六级，更安静的学习方式。",
+          "raw_text": "声墨四六级，更安静的学习方式。",
+          "start_sec": 49.832,
+          "end_sec": 52.745,
+          "start_frame": 1196,
+          "end_frame": 1266,
+          "duration_frames": 70
+        }
+      ]
+    }
+  ],
+  "subtitles": [
+    {
+      "id": "seg1_c1",
+      "segment_id": "seg1",
+      "act": 1,
+      "text": "备考四六级，不必充满噪音。",
+      "raw_text": "备考四六级，不必充满噪音。",
+      "start_sec": 1.05,
+      "end_sec": 3.374,
+      "start_frame": 25,
+      "end_frame": 81,
+      "duration_frames": 56
+    },
+    {
+      "id": "seg1_c2",
+      "segment_id": "seg1",
+      "act": 1,
+      "text": "把专注，还给纸墨与声音。",
+      "raw_text": "把专注，还给纸墨与声音。",
+      "start_sec": 3.524,
+      "end_sec": 5.793,
+      "start_frame": 85,
+      "end_frame": 139,
+      "duration_frames": 54
+    },
+    {
+      "id": "seg2_c1",
+      "segment_id": "seg2",
+      "act": 2,
+      "text": "进入精听暗场，光线自然沉静。",
+      "raw_text": "进入精听暗场，光线自然沉静。",
+      "start_sec": 9.2,
+      "end_sec": 11.763,
+      "start_frame": 221,
+      "end_frame": 282,
+      "duration_frames": 61
+    },
+    {
+      "id": "seg2_c2",
+      "segment_id": "seg2",
+      "act": 2,
+      "text": "八十六套历年真题，声波与双语原文逐句联动",
+      "raw_text": "八十六套历年真题，声波与双语原文逐句联动，",
+      "start_sec": 12.251,
+      "end_sec": 16.241,
+      "start_frame": 294,
+      "end_frame": 390,
+      "duration_frames": 96
+    },
+    {
+      "id": "seg2_c3",
+      "segment_id": "seg2",
+      "act": 2,
+      "text": "支持单句循环与跟读对比。",
+      "raw_text": "支持单句循环与跟读对比。",
+      "start_sec": 16.345,
+      "end_sec": 18.547,
+      "start_frame": 392,
+      "end_frame": 445,
+      "duration_frames": 53
+    },
+    {
+      "id": "seg3_c1",
+      "segment_id": "seg3",
+      "act": 3,
+      "text": "回到纸墨之间。",
+      "raw_text": "回到纸墨之间。",
+      "start_sec": 21.0,
+      "end_sec": 22.262,
+      "start_frame": 504,
+      "end_frame": 534,
+      "duration_frames": 30
+    },
+    {
+      "id": "seg3_c2",
+      "segment_id": "seg3",
+      "act": 3,
+      "text": "一百四十七套真题双栏精读",
+      "raw_text": "一百四十七套真题双栏精读，",
+      "start_sec": 22.77,
+      "end_sec": 25.186,
+      "start_frame": 546,
+      "end_frame": 604,
+      "duration_frames": 58
+    },
+    {
+      "id": "seg3_c3",
+      "segment_id": "seg3",
+      "act": 3,
+      "text": "六万四千词条离线瞬查",
+      "raw_text": "六万四千词条离线瞬查，",
+      "start_sec": 25.27,
+      "end_sec": 27.593,
+      "start_frame": 606,
+      "end_frame": 662,
+      "duration_frames": 56
+    },
+    {
+      "id": "seg3_c4",
+      "segment_id": "seg3",
+      "act": 3,
+      "text": "四色批注沉淀每一次思考。",
+      "raw_text": "四色批注沉淀每一次思考。",
+      "start_sec": 27.783,
+      "end_sec": 30.229,
+      "start_frame": 667,
+      "end_frame": 725,
+      "duration_frames": 58
+    },
+    {
+      "id": "seg4_c1",
+      "segment_id": "seg4",
+      "act": 4,
+      "text": "从一百五十八套写译与手写批改",
+      "raw_text": "从一百五十八套写译与手写批改，",
+      "start_sec": 32.8,
+      "end_sec": 35.53,
+      "start_frame": 787,
+      "end_frame": 853,
+      "duration_frames": 66
+    },
+    {
+      "id": "seg4_c2",
+      "segment_id": "seg4",
+      "act": 4,
+      "text": "到八千余条考纲词书记忆",
+      "raw_text": "到八千余条考纲词书记忆；",
+      "start_sec": 35.62,
+      "end_sec": 37.84,
+      "start_frame": 855,
+      "end_frame": 908,
+      "duration_frames": 53
+    },
+    {
+      "id": "seg4_c3",
+      "segment_id": "seg4",
+      "act": 4,
+      "text": "从七百一十分全真模考",
+      "raw_text": "从七百一十分全真模考，",
+      "start_sec": 38.061,
+      "end_sec": 40.078,
+      "start_frame": 913,
+      "end_frame": 962,
+      "duration_frames": 49
+    },
+    {
+      "id": "seg4_c4",
+      "segment_id": "seg4",
+      "act": 4,
+      "text": "到四维能力诊断与考期计划",
+      "raw_text": "到四维能力诊断与考期计划，",
+      "start_sec": 40.144,
+      "end_sec": 42.494,
+      "start_frame": 963,
+      "end_frame": 1020,
+      "duration_frames": 57
+    },
+    {
+      "id": "seg4_c5",
+      "segment_id": "seg4",
+      "act": 4,
+      "text": "构成完整的四六级学习闭环。",
+      "raw_text": "构成完整的四六级学习闭环。",
+      "start_sec": 42.585,
+      "end_sec": 44.727,
+      "start_frame": 1022,
+      "end_frame": 1073,
+      "duration_frames": 51
+    },
+    {
+      "id": "seg5_c1",
+      "segment_id": "seg5",
+      "act": 5,
+      "text": "听清每一句，写好每一笔。",
+      "raw_text": "听清每一句，写好每一笔。",
+      "start_sec": 47.2,
+      "end_sec": 49.33,
+      "start_frame": 1133,
+      "end_frame": 1184,
+      "duration_frames": 51
+    },
+    {
+      "id": "seg5_c2",
+      "segment_id": "seg5",
+      "act": 5,
+      "text": "声墨四六级，更安静的学习方式。",
+      "raw_text": "声墨四六级，更安静的学习方式。",
+      "start_sec": 49.832,
+      "end_sec": 52.745,
+      "start_frame": 1196,
+      "end_frame": 1266,
+      "duration_frames": 70
+    }
+  ],
+  "sfx": {
+    "paper-page-turn.mp3": {
+      "file": "sfx/paper-page-turn.mp3",
+      "source": "mixkit-free-commercial",
+      "usage": "翻页回暖 / 切入纸墨双栏阅读（Act 3 @ ~20.0s）",
+      "duration_sec": 0.4516,
+      "duration_frames_24fps": 11,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.0,
+      "mean_volume_db": -34.2,
+      "attack_peak_sec": 0.1447,
+      "attack_peak_frames_24fps": 3.47
+    },
+    "paper-slide.mp3": {
+      "file": "sfx/paper-slide.mp3",
+      "source": "mixkit-free-commercial",
+      "usage": "暖白纸张轻微滑入 / 卡片推入（Act 1 / Act 3）",
+      "duration_sec": 1.0943,
+      "duration_frames_24fps": 26,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.1,
+      "mean_volume_db": -33.9,
+      "attack_peak_sec": 0.3587,
+      "attack_peak_frames_24fps": 8.61
+    },
+    "switch-light.mp3": {
+      "file": "sfx/switch-light.mp3",
+      "source": "mixkit-free-commercial",
+      "usage": "录音棚暗场切灯瞬间（Act 2 @ ~8.0s）",
+      "duration_sec": 0.1667,
+      "duration_frames_24fps": 4,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.3,
+      "mean_volume_db": -23.1,
+      "attack_peak_sec": 0.0653,
+      "attack_peak_frames_24fps": 1.57
+    },
+    "pen-write-paper.mp3": {
+      "file": "sfx/pen-write-paper.mp3",
+      "source": "mixkit-free-commercial",
+      "usage": "手写写译作答纸面书写声（Act 4 @ ~33.2s）",
+      "duration_sec": 1.4673,
+      "duration_frames_24fps": 35,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.0,
+      "mean_volume_db": -21.1,
+      "attack_peak_sec": 0.1115,
+      "attack_peak_frames_24fps": 2.68
+    },
+    "marker-pen-line.mp3": {
+      "file": "sfx/marker-pen-line.mp3",
+      "source": "mixkit-free-commercial",
+      "usage": "四色批注荧光划线声（Act 3 @ ~28.2s）",
+      "duration_sec": 1.2401,
+      "duration_frames_24fps": 30,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.1,
+      "mean_volume_db": -22.0,
+      "attack_peak_sec": 0.0662,
+      "attack_peak_frames_24fps": 1.59
+    },
+    "shimmer-sparkle-sweep.mp3": {
+      "file": "sfx/shimmer-sparkle-sweep.mp3",
+      "source": "mixkit-free-commercial",
+      "usage": "声波与墨迹融合微光扫过（Act 5 @ ~46.4s / ~51.0s）",
+      "duration_sec": 2.9981,
+      "duration_frames_24fps": 72,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -1.9,
+      "mean_volume_db": -23.6,
+      "attack_peak_sec": 0.9133,
+      "attack_peak_frames_24fps": 21.92
+    },
+    "swoosh-slow.mp3": {
+      "file": "sfx/swoosh-slow.mp3",
+      "source": "mixkit-free-commercial",
+      "usage": "大幕平滑缓慢镜头推移空气感（转场衔接）",
+      "duration_sec": 5.5,
+      "duration_frames_24fps": 132,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.0,
+      "mean_volume_db": -20.4,
+      "attack_peak_sec": 2.0528,
+      "attack_peak_frames_24fps": 49.27
+    },
+    "air-woosh-quick.mp3": {
+      "file": "sfx/air-woosh-quick.mp3",
+      "source": "mixkit-free-commercial",
+      "usage": "轻快浮卡/词典释义/计划抽屉滑出（Act 3 / Act 4）",
+      "duration_sec": 1.5108,
+      "duration_frames_24fps": 36,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.1,
+      "mean_volume_db": -20.1,
+      "attack_peak_sec": 0.2265,
+      "attack_peak_frames_24fps": 5.44
+    },
+    "camera-lens-shutter.mp3": {
+      "file": "sfx/camera-lens-shutter.mp3",
+      "source": "mixkit-free-commercial",
+      "usage": "扫码拍手写答题纸快门瞬态（Act 4 @ ~34.8s）",
+      "duration_sec": 1.4188,
+      "duration_frames_24fps": 34,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.3,
+      "mean_volume_db": -32.4,
+      "attack_peak_sec": 0.0239,
+      "attack_peak_frames_24fps": 0.57
+    },
+    "amber-wave-pulse.mp3": {
+      "file": "sfx/amber-wave-pulse.mp3",
+      "source": "original-dsp-synthesis",
+      "usage": "深色录音棚琥珀声波呼吸脉冲纹理（Act 2 @ ~8.1s–10.5s）",
+      "duration_sec": 2.6,
+      "duration_frames_24fps": 62,
+      "sample_rate": 48000,
+      "channels": 2,
+      "max_volume_db": -2.8,
+      "mean_volume_db": -17.3,
+      "attack_peak_sec": 0.7242,
+      "attack_peak_frames_24fps": 17.38
+    }
+  },
+  "recommended_sfx_cues": [
+    {
+      "at_sec": 0.4,
+      "at_frame": 10,
+      "sfx": "paper-slide.mp3",
+      "gain": 0.24,
+      "note": "暖白纸张微动入场"
+    },
+    {
+      "at_sec": 7.92,
+      "at_frame": 190,
+      "sfx": "switch-light.mp3",
+      "gain": 0.36,
+      "note": "切入暗场录音棚灯光切换"
+    },
+    {
+      "at_sec": 8.05,
+      "at_frame": 193,
+      "sfx": "amber-wave-pulse.mp3",
+      "gain": 0.38,
+      "note": "琥珀声波脉冲展开"
+    },
+    {
+      "at_sec": 19.95,
+      "at_frame": 479,
+      "sfx": "paper-page-turn.mp3",
+      "gain": 0.38,
+      "note": "翻页回归纸墨世界"
+    },
+    {
+      "at_sec": 25.4,
+      "at_frame": 610,
+      "sfx": "air-woosh-quick.mp3",
+      "gain": 0.2,
+      "note": "离线词典释义浮卡轻出"
+    },
+    {
+      "at_sec": 28.0,
+      "at_frame": 672,
+      "sfx": "marker-pen-line.mp3",
+      "gain": 0.28,
+      "note": "四色批注优雅划线"
+    },
+    {
+      "at_sec": 32.0,
+      "at_frame": 768,
+      "sfx": "swoosh-slow.mp3",
+      "gain": 0.22,
+      "note": "平滑推进至写译工作台"
+    },
+    {
+      "at_sec": 33.1,
+      "at_frame": 794,
+      "sfx": "pen-write-paper.mp3",
+      "gain": 0.26,
+      "note": "写译与手写批改"
+    },
+    {
+      "at_sec": 34.7,
+      "at_frame": 833,
+      "sfx": "camera-lens-shutter.mp3",
+      "gain": 0.3,
+      "note": "手机扫码拍答题纸快门"
+    },
+    {
+      "at_sec": 46.3,
+      "at_frame": 1111,
+      "sfx": "shimmer-sparkle-sweep.mp3",
+      "gain": 0.24,
+      "note": "声波与墨迹交汇融合微光"
+    }
+  ]
+}

@@ -37,11 +37,13 @@
 ## 🎬 宣传片预览
 
 <div align="center">
-  <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.2" title="点击观看 / 下载 v0.4.2 48 秒 1080p 60fps 完整有声宣传片">
-    <img src="./docs/media/promo-preview.gif" width="960" alt="声墨四六级 v0.4.2 48 秒 60fps Keynote 出版级宣传片精华预览" />
+  <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.5.0" title="点击观看 / 下载 v0.5.0 60 秒 4K 24fps 极简产品宣传片">
+    <img src="./docs/media/promo-preview.gif" width="960" alt="声墨四六级 v0.5.0 60 秒 4K 24fps 极简产品宣传片精华预览（A QUIETER WAY TO LEARN.）" />
   </a>
   <p>
-    <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.4.2"><strong>▶ 查看 v0.4.2 48s 1080p 60fps 完整有声宣传片（124 BPM Deep Urban 电子配乐 + 真实电影拟音 · Keynote 出版级视觉）</strong></a>
+    <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.5.0"><strong>▶ 查看 v0.5.0 60s 4K 24fps 完整有声宣传片（Minimal Felt Piano 原创配乐 + 中文旁白 + 真实物理拟音 · A QUIETER WAY TO LEARN.）</strong></a>
+    &nbsp;·&nbsp;
+    <a href="./promo-video/README.md"><strong>🎞️ 宣传片工程与分镜说明</strong></a>
     &nbsp;·&nbsp;
     <a href="https://github.com/Valourman/vox-ink-cet/releases/tag/v0.5.0"><strong>📦 前往 Release v0.5.0 下载应用</strong></a>
   </p>

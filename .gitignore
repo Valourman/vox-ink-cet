@@ -65,12 +65,21 @@ docs/design/screens/
 .claude/
 .workbuddy-ai/
 
-# 宣传片工程重型产物与临时采集目录（源码、脚本与轻量化音频可入库）
+# 宣传片工程重型产物与临时采集目录（源码、脚本、分镜与元数据可入库）
 promo-video/node_modules/
 promo-video/out/
 promo-video/.tmp-userdata*/
 promo-video/.capture-tools/
 promo-video/public/textures/
+promo-video/project/node_modules/
+promo-video/project/.render-bundle/
+promo-video/project/.qa-bundle/
+promo-video/project/public/
+promo-video/assets/textures/
+promo-video/assets/ambient/
+promo-video/assets/fonts/
+promo-video/qa/*.png
+promo-video/*.mp4
 
 # 开源展示媒体（保留 README 用 GIF 与 WebP 截图）
 !docs/media/**
